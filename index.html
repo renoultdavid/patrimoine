@@ -21,13 +21,13 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
 
   <!-- Stylesheet -->
-  <link rel="stylesheet" href="style.css?v=20261220d" />
+  <link rel="stylesheet" href="style.css?v=20261220e" />
 
   <!-- CDN Libraries: Apache ECharts, PapaParse, Lucide Icons -->
   <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js" defer></script>
-  <script src="app.js?v=20261220d" defer></script>
+  <script src="app.js?v=20261220e" defer></script>
 </head>
 <body>
   <!-- Mobile Sidebar Backdrop -->
@@ -120,6 +120,10 @@
           <span id="breadcrumb-active" class="active-crumb">David — Patrimoine Global</span>
         </div>
         <div class="topbar-actions">
+          <button id="theme-toggle-btn" class="privacy-toggle-btn" type="button" title="Basculer entre le thème sombre et le thème clair" aria-pressed="false">
+            <i data-lucide="sun" id="theme-toggle-icon"></i>
+            <span id="theme-toggle-label">Clair</span>
+          </button>
           <button id="guide-open-btn" class="privacy-toggle-btn" type="button" title="Guide pédagogique : comprendre les enveloppes, ETF, SCPI et l'économie">
             <i data-lucide="book-open"></i>
             <span id="guide-btn-label">Guide</span>
@@ -456,6 +460,18 @@
                 <div id="pp-drawdown-chart" class="sub-chart-container" style="height: 200px;"></div>
               </div>
             </div>
+          </div>
+
+          <!-- Annual Wrapped Card (bilan de chaque année) -->
+          <div id="annual-wrapped-card" class="card sub-card" style="margin-bottom: 16px;">
+            <div class="sub-card-header">
+              <div>
+                <h3 id="wrapped-title">Bilan annuel — Mon année</h3>
+                <p class="sub-card-desc">Synthèse automatique de votre patrimoine pour chaque année</p>
+              </div>
+              <div id="wrapped-year-pills" class="bench-btn-group" role="group" aria-label="Choisir l'année du bilan"></div>
+            </div>
+            <div id="wrapped-kpis-grid" class="pro-kpi-grid"></div>
           </div>
 
           <div class="card sub-card" style="margin-bottom: 16px;">

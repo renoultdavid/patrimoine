@@ -3559,6 +3559,141 @@ html, body {
   }
 }
 
+/* ==================== LIGHT THEME (CLAIR / SOMBRE) ==================== */
+@media (max-width: 680px) {
+  #theme-toggle-label {
+    display: none;
+  }
+}
+
+body.light-theme {
+  --bg-main: #F1F5F9;
+  --bg-surface: #FFFFFF;
+  --bg-surface-hover: #F8FAFC;
+  --bg-elevated: #E2E8F0;
+  --border-subtle: rgba(15, 23, 42, 0.14);
+  --border-soft: rgba(15, 23, 42, 0.08);
+  --text-primary: #0F172A;
+  --text-secondary: #475569;
+  --text-muted: #64748B;
+  --shadow-card: 0 4px 18px rgba(15, 23, 42, 0.08);
+  background-color: var(--bg-main);
+  color: var(--text-primary);
+}
+
+body.light-theme .sidebar {
+  background: linear-gradient(180deg, #FFFFFF 0%, #F1F5F9 100%) !important;
+  border-right: 1px solid rgba(15, 23, 42, 0.12) !important;
+}
+
+body.light-theme .topbar,
+body.light-theme .card,
+body.light-theme .envelope-card,
+body.light-theme .pro-kpi-card,
+body.light-theme .brief-pill,
+body.light-theme .coin-fund-card,
+body.light-theme .xray-stock-card,
+body.light-theme .guide-dialog,
+body.light-theme .guide-card,
+body.light-theme .cmdk-dialog {
+  background: #FFFFFF;
+  color: #0F172A;
+  border-color: rgba(15, 23, 42, 0.14);
+}
+
+body.light-theme .guide-content,
+body.light-theme .guide-card p,
+body.light-theme .guide-step-tile,
+body.light-theme .guide-detail-drawer,
+body.light-theme .theme-exploded-panel {
+  color: #1E293B;
+}
+
+body.light-theme .guide-card h4,
+body.light-theme .portfolio-name,
+body.light-theme .macro-name,
+body.light-theme .hero-title,
+body.light-theme .sub-card-header h3,
+body.light-theme .xray-stock-name,
+body.light-theme .xray-stock-val,
+body.light-theme .pro-kpi-card .k-val:not(.up):not(.down) {
+  color: #0F172A;
+}
+
+body.light-theme .guide-detail-drawer,
+body.light-theme .guide-step-tile,
+body.light-theme .goal-million-box,
+body.light-theme .proj-controls-grid,
+body.light-theme .rebal-controls-row,
+body.light-theme .fee-summary-banner,
+body.light-theme .pp-perf-block,
+body.light-theme .pp-kpi-box,
+body.light-theme .fng-card,
+body.light-theme .coin-supply-box,
+body.light-theme .coin-metric-tile {
+  background: #F8FAFC;
+  border-color: rgba(15, 23, 42, 0.12);
+}
+
+body.light-theme .guide-tabs {
+  background: #F1F5F9;
+}
+
+body.light-theme .guide-tab {
+  color: #475569;
+  border-color: rgba(15, 23, 42, 0.16);
+}
+
+body.light-theme .guide-tab.active {
+  color: #0284C7;
+  background: rgba(14, 165, 233, 0.12);
+  border-color: #0284C7;
+}
+
+body.light-theme .data-table th {
+  color: #475569;
+  background: #F8FAFC;
+}
+
+body.light-theme .data-table td {
+  color: #0F172A;
+  border-color: rgba(15, 23, 42, 0.08);
+}
+
+body.light-theme .chart-card,
+body.light-theme #pro-benchmark-card,
+body.light-theme #pro-projection-card {
+  background-image: none;
+  background-color: #FFFFFF;
+}
+
+body.light-theme .portfolio-card.active,
+body.light-theme .macro-card.active {
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.14) 0%, #FFFFFF 75%) !important;
+}
+
+body.light-theme .hero-header.has-banner-bg .hero-title,
+body.light-theme .hero-header.has-banner-bg .hero-value,
+body.light-theme .hero-header.has-banner-bg .hero-subtitle {
+  color: #F8FAFC;
+}
+
+body.light-theme .theme-hero-card .theme-hero-title,
+body.light-theme .theme-hero-card .theme-hero-val,
+body.light-theme .theme-hero-card .theme-hero-sub,
+body.light-theme .theme-hero-card .theme-hero-foot {
+  color: #F8FAFC;
+}
+
+body.light-theme .guide-svg-box {
+  background: #0F172A;
+}
+
+body.light-theme .wrapped-year-pill.active {
+  background: rgba(14, 165, 233, 0.14);
+  color: #0284C7;
+}
+
 .pea-split-section {
   margin-bottom: 14px;
   padding: 12px 14px;

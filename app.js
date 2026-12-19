@@ -4342,6 +4342,7 @@ function renderImmoDavidDetail() {
 function syncInsightsCardsForPortfolio(portfolioId) {
   const scopeMap = [
     { id: 'pp-section-title', scopes: ['david_global'] },
+    { id: 'annual-wrapped-card', scopes: ['david_global'] },
     { id: 'pp-heatmap-grid', scopes: ['david_global'] },
     { id: 'pro-rebalance-card', scopes: ['david_global'] },
     { id: 'pro-fees-card', scopes: ['david_global'] },
@@ -5288,9 +5289,10 @@ function bindEvents() {
   // Collapsible left sidebar (desktop & iPad)
   initSidebarCollapse();
 
-  // Guide Académie modal + SCPI simulator
+  // Guide Académie modal + SCPI simulator + Light/Dark theme
   initGuideAcademy();
   initScpiSimulator();
+  initThemeToggle();
 
   // Chart Replay button
   document.getElementById("chart-replay-btn")?.addEventListener("click", () => {
@@ -6549,6 +6551,7 @@ function attachWidgetHelpTooltips() {
 }
 
 function renderProAnalyticsSuite(data) {
+  try { renderAnnualWrapped(data); } catch (e) { console.warn("Wrapped:", e); }
   try { renderProXirrAndDca(data); } catch (e) { console.warn("Pro XIRR/DCA:", e); }
   try { renderProBenchmark(data); } catch (e) { console.warn("Pro Benchmark:", e); }
   try { renderProRebalancer(data); } catch (e) { console.warn("Pro Rebalancer:", e); }
@@ -6694,6 +6697,7 @@ function initCommandPalette() {
       { group: "Navigation", label: "Achats BTC & ETH", sub: "Crypto", run: () => { state.selectedPortfolioId = "david_crypto"; state.selectedMacroId = null; renderAll(); document.getElementById("tab-btn-transactions")?.click(); } },
       { group: "Navigation", label: "Fondamentaux & On-Chain (BTC/ETH, Halving, Fear & Greed)", sub: "Crypto", run: () => { state.selectedPortfolioId = "david_crypto"; state.selectedMacroId = null; renderAll(); document.getElementById("tab-btn-crypto-onchain")?.click(); } },
       { group: "Navigation", label: "Marchés & Indices (Top 20 & Heatmaps)", sub: "Bourse & ETF", run: () => { state.selectedPortfolioId = "david_bourse"; state.selectedMacroId = null; renderAll(); document.getElementById("tab-btn-indices")?.click(); } },
+      { group: "Actions rapides", label: "Basculer Thème Clair / Sombre", sub: "Affichage", run: () => document.getElementById("theme-toggle-btn")?.click() },
       { group: "Actions rapides", label: "Guide Patrimoine & Économie (PEA, ETF, SCPI…)", sub: "Académie", run: () => openGuideModal("enveloppes") },
       { group: "Actions rapides", label: "Rejouer la courbe (Replay)", sub: "Animation", run: () => toggleChartReplay() },
       { group: "Actions rapides", label: "Mode Confidentialité", sub: "Masquer les €", run: () => document.getElementById("privacy-toggle-btn")?.click() },
@@ -7130,13 +7134,14 @@ const GUIDE_SECTIONS = {
       </table>
     </div>
     <div class="guide-cards-grid">
-      <div class="guide-card"><h4>Livret A &amp; LDDS <span class="guide-pill green">Précaution</span></h4><p>La base indispensable avant d'investir : épargne de sécurité (3 à 6 mois de dépenses), capital garanti par l'État, disponible en 1 clic et 100 % exonérée d'impôt.</p></div>
-      <div class="guide-card"><h4>PEA (Plan d'Épargne en Actions) <span class="guide-pill">Incontournable</span></h4><p>L'enveloppe reine en France pour investir en Bourse (ETFs S&amp;P 500, MSCI World, Émergents éligibles). Les gains composés s'accumulent sans impôt tant qu'ils restent dans le PEA.</p></div>
-      <div class="guide-card"><h4>PEA-PME <span class="guide-pill">PME / ETI</span></h4><p>Petit frère du PEA dédié aux petites et moyennes entreprises européennes. Même avantage fiscal après 5 ans, plafond de versements distinct (cumul max PEA + PEA-PME : 225 000 €).</p></div>
-      <div class="guide-card"><h4>Assurance-Vie <span class="guide-pill">Polyvalente</span></h4><p>Couteau suisse patrimonial : Fonds Euros garantis, ETF, SCPI et avantage énorme en succession (152 500 € par bénéficiaire avant 70 ans). <strong>Prélèvements sociaux : 17,2 %.</strong> Attention au <strong>seuil des 150 000 € de versements</strong> (tous contrats confondus) : au-delà, la fiscalité sur les gains passe de <strong>7,5 % à 12,8 % d'IR</strong> (après 8 ans).</p></div>
-      <div class="guide-card"><h4>PER (Plan Épargne Retraite) <span class="guide-pill warn">Long terme</span></h4><p>Permet de déduire vos versements de vos impôts dès aujourd'hui (très intéressant si votre TMI ≥ 30 %). En contrepartie, l'argent est bloqué jusqu'à la retraite.</p></div>
-      <div class="guide-card"><h4>CTO &amp; Crypto <span class="guide-pill">Liberté totale</span></h4><p>Aucune limite de montant ni d'actifs (actions US en direct, ETC Or, Bitcoin, Ethereum). Fiscalité simple : la flat tax s'applique uniquement sur les plus-values réalisées.</p></div>
+      <div class="guide-card clickable" data-detail-key="env_livrets"><h4>Livret A &amp; LDDS <span class="guide-pill green">Précaution</span></h4><p>La base indispensable avant d'investir : épargne de sécurité (3 à 6 mois de dépenses), capital garanti par l'État, disponible en 1 clic et 100 % exonérée d'impôt.</p><span class="guide-card-hint">▼ Cliquer pour les détails</span></div>
+      <div class="guide-card clickable" data-detail-key="env_pea"><h4>PEA (Plan d'Épargne en Actions) <span class="guide-pill">Chronologie</span></h4><p>L'enveloppe reine en France pour investir en Bourse (ETFs S&amp;P 500, MSCI World, Émergents éligibles). Les gains composés s'accumulent sans impôt tant qu'ils restent dans le PEA.</p><span class="guide-card-hint">▼ Cliquer pour voir le schéma 5 ans</span></div>
+      <div class="guide-card clickable" data-detail-key="env_peapme"><h4>PEA-PME <span class="guide-pill">PME / ETI</span></h4><p>Petit frère du PEA dédié aux petites et moyennes entreprises européennes. Même avantage fiscal après 5 ans, plafond de versements distinct (cumul max PEA + PEA-PME : 225 000 €).</p><span class="guide-card-hint">▼ Cliquer pour les détails</span></div>
+      <div class="guide-card clickable" data-detail-key="env_av"><h4>Assurance-Vie <span class="guide-pill">Seuil 150 k€</span></h4><p>Couteau suisse patrimonial : Fonds Euros garantis, ETF, SCPI et avantage énorme en succession (152 500 € par bénéficiaire avant 70 ans). <strong>Prélèvements sociaux : 17,2 %.</strong> Attention au <strong>seuil des 150 000 € de versements</strong> (tous contrats confondus) : au-delà, la fiscalité sur les gains passe de <strong>7,5 % à 12,8 % d'IR</strong> (après 8 ans).</p><span class="guide-card-hint">▼ Cliquer pour voir le schéma fiscal</span></div>
+      <div class="guide-card clickable" data-detail-key="env_per"><h4>PER (Plan Épargne Retraite) <span class="guide-pill warn">Long terme</span></h4><p>Permet de déduire vos versements de vos impôts dès aujourd'hui (très intéressant si votre TMI ≥ 30 %). En contrepartie, l'argent est bloqué jusqu'à la retraite.</p><span class="guide-card-hint">▼ Cliquer pour voir l'effet impôt</span></div>
+      <div class="guide-card clickable" data-detail-key="env_cto"><h4>CTO &amp; Crypto <span class="guide-pill">Liberté totale</span></h4><p>Aucune limite de montant ni d'actifs (actions US en direct, ETC Or, Bitcoin, Ethereum). Fiscalité simple : la flat tax s'applique uniquement sur les plus-values réalisées.</p><span class="guide-card-hint">▼ Cliquer pour les détails</span></div>
     </div>
+    <div id="guide-detail-slot"></div>
   `,
   bourse: () => `
     <div class="guide-cards-grid">
@@ -7175,19 +7180,21 @@ const GUIDE_SECTIONS = {
   `,
   scpi: () => `
     <div class="guide-cards-grid">
-      <div class="guide-card"><h4>Principe de la « Pierre-Papier »</h4><p>Une <strong>SCPI</strong> collecte l'argent de milliers d'épargnants pour acheter et gérer des immeubles (bureaux, santé, logistique, commerces). En échange, vous touchez votre part des <strong>loyers</strong> chaque mois ou trimestre.</p></div>
-      <div class="guide-card"><h4>Les 3 grands avantages</h4><p>① Zéro gestion locative (pas de travaux ni d'impayés à gérer).<br/>② Accessible dès quelques centaines d'euros.<br/>③ Diversification immédiate sur des dizaines d'immeubles en Europe.</p></div>
-      <div class="guide-card"><h4>Les 3 risques à connaître <span class="guide-pill warn">Important</span></h4><p>① Le <strong>capital n'est pas garanti</strong> (le prix des parts peut baisser si les taux montent).<br/>② La <strong>liquidité</strong> n'est pas instantanée.<br/>③ Les loyers en direct sont imposés comme des revenus fonciers.</p></div>
-      <div class="guide-card"><h4>SCPI « sans frais d'entrée »</h4><p>Des SCPI récentes comme <strong>Remake Live</strong> suppriment les 8 à 12 % de frais de souscription initiaux (en contrepartie de frais de gestion légèrement plus élevés et d'une pénalité si retrait anticipé avant 5 ans).</p></div>
+      <div class="guide-card clickable" data-detail-key="scpi_flow"><h4>Principe de la « Pierre-Papier » <span class="guide-pill">Schéma</span></h4><p>Une <strong>SCPI</strong> collecte l'argent de milliers d'épargnants pour acheter et gérer des immeubles (bureaux, santé, logistique, commerces). En échange, vous touchez votre part des <strong>loyers</strong> chaque mois ou trimestre.</p><span class="guide-card-hint">▼ Cliquer pour voir le circuit d'un loyer</span></div>
+      <div class="guide-card clickable" data-detail-key="scpi_pros"><h4>Les 3 grands avantages</h4><p>① Zéro gestion locative (pas de travaux ni d'impayés à gérer).<br/>② Accessible dès quelques centaines d'euros.<br/>③ Diversification immédiate sur des dizaines d'immeubles en Europe.</p><span class="guide-card-hint">▼ Cliquer pour les détails</span></div>
+      <div class="guide-card clickable" data-detail-key="scpi_risks"><h4>Les 3 risques à connaître <span class="guide-pill warn">Important</span></h4><p>① Le <strong>capital n'est pas garanti</strong> (le prix des parts peut baisser si les taux montent).<br/>② La <strong>liquidité</strong> n'est pas instantanée.<br/>③ Les loyers en direct sont imposés comme des revenus fonciers.</p><span class="guide-card-hint">▼ Cliquer pour les détails</span></div>
+      <div class="guide-card clickable" data-detail-key="scpi_nofee"><h4>SCPI « sans frais d'entrée »</h4><p>Des SCPI récentes comme <strong>Remake Live</strong> suppriment les 8 à 12 % de frais de souscription initiaux (en contrepartie de frais de gestion légèrement plus élevés et d'une pénalité si retrait anticipé avant 5 ans).</p><span class="guide-card-hint">▼ Cliquer pour comparer</span></div>
     </div>
+    <div id="guide-detail-slot"></div>
   `,
   macro: () => `
     <div class="guide-cards-grid">
-      <div class="guide-card"><h4>Inflation</h4><p>La hausse générale des prix qui réduit votre pouvoir d'achat chaque année. À 2 %/an, 100 000 € laissés sur un compte courant perdent environ 18 % de pouvoir d'achat en 10 ans.</p></div>
-      <div class="guide-card"><h4>Taux US à 10 ans (^TNX) <span class="guide-pill">Boussole mondiale</span></h4><p>Le taux auquel les États-Unis empruntent sur 10 ans. Quand ce taux grimpe vite, emprunter coûte plus cher aux entreprises et l'immobilier/la tech peuvent être chahutés.</p></div>
-      <div class="guide-card"><h4>Indice VIX (« indice de la peur »)</h4><p>Mesure la nervosité attendue sur la Bourse américaine.<br/><span class="guide-pill green">&lt; 18 Calme</span> <span class="guide-pill warn">18–25 Tension</span> <span class="guide-pill" style="border-color:#EF4444;color:#FCA5A5;">&gt; 25 Panique</span></p></div>
-      <div class="guide-card"><h4>EUR / USD</h4><p>Le prix d'1 euro en dollars. Si le <strong>dollar monte</strong> (EUR/USD baisse), vos ETF américains en euros (S&amp;P 500, World) gagnent mécaniquement de la valeur grâce à l'effet de change — et inversement.</p></div>
+      <div class="guide-card clickable" data-detail-key="macro_inflation"><h4>Inflation <span class="guide-pill">Schéma</span></h4><p>La hausse générale des prix qui réduit votre pouvoir d'achat chaque année. À 2 %/an, 100 000 € laissés sur un compte courant perdent environ 18 % de pouvoir d'achat en 10 ans.</p><span class="guide-card-hint">▼ Cliquer pour voir l'érosion</span></div>
+      <div class="guide-card clickable" data-detail-key="macro_us10y"><h4>Taux US à 10 ans (^TNX) <span class="guide-pill">Boussole mondiale</span></h4><p>Le taux auquel les États-Unis empruntent sur 10 ans. Quand ce taux grimpe vite, emprunter coûte plus cher aux entreprises et l'immobilier/la tech peuvent être chahutés.</p><span class="guide-card-hint">▼ Cliquer pour voir l'effet domino</span></div>
+      <div class="guide-card clickable" data-detail-key="macro_vix"><h4>Indice VIX (« indice de la peur »)</h4><p>Mesure la nervosité attendue sur la Bourse américaine.<br/><span class="guide-pill green">&lt; 18 Calme</span> <span class="guide-pill warn">18–25 Tension</span> <span class="guide-pill" style="border-color:#EF4444;color:#FCA5A5;">&gt; 25 Panique</span></p><span class="guide-card-hint">▼ Cliquer pour savoir comment l'interpréter</span></div>
+      <div class="guide-card clickable" data-detail-key="macro_fx"><h4>EUR / USD</h4><p>Le prix d'1 euro en dollars. Si le <strong>dollar monte</strong> (EUR/USD baisse), vos ETF américains en euros (S&amp;P 500, World) gagnent mécaniquement de la valeur grâce à l'effet de change — et inversement.</p><span class="guide-card-hint">▼ Cliquer pour un exemple chiffré</span></div>
     </div>
+    <div id="guide-detail-slot"></div>
   `,
   crypto: () => `
     <div class="guide-cards-grid">
@@ -7252,6 +7259,20 @@ function openGuideModal(tabKey = "enveloppes") {
 }
 
 const GUIDE_DETAILS = {
+  env_livrets: () => `<div class="guide-detail-drawer"><div class="guide-detail-head"><h3 style="margin:0;color:#F8FAFC;">🏦 Livret A &amp; LDDS : le matelas de sécurité</h3><button type="button" class="theme-back-btn" data-close-guide-detail>✕ Fermer</button></div><div class="guide-steps-row"><div class="guide-step-tile"><strong>Plafond cumulé</strong><span style="font-size:12px;color:#94A3B8;">22 950 € (Livret A) + 12 000 € (LDDS) = <strong>34 950 €</strong> d'épargne totalement défiscalisée (les intérêts peuvent dépasser le plafond).</span></div><div class="guide-step-tile"><strong>Rôle</strong><span style="font-size:12px;color:#94A3B8;">Couvrir 3 à 6 mois de dépenses imprévues pour ne <strong>jamais</strong> être forcé de vendre ses ETF pendant une baisse boursière.</span></div></div></div>`,
+  env_pea: () => `<div class="guide-detail-drawer"><div class="guide-detail-head"><h3 style="margin:0;color:#F8FAFC;">📅 Chronologie fiscale du PEA (150 000 € max)</h3><button type="button" class="theme-back-btn" data-close-guide-detail>✕ Fermer</button></div><div class="guide-svg-box"><svg viewBox="0 0 860 150" xmlns="http://www.w3.org/2000/svg"><line x1="60" y1="80" x2="800" y2="80" stroke="#475569" stroke-width="4"/><circle cx="100" cy="80" r="10" fill="#38BDF8"/><text x="100" y="55" text-anchor="middle" fill="#38BDF8" font-size="12" font-weight="700">Ouverture (J0)</text><text x="100" y="114" text-anchor="middle" fill="#CBD5E1" font-size="11">Prendre date dès que possible</text><circle cx="430" cy="80" r="10" fill="#F59E0B"/><text x="430" y="55" text-anchor="middle" fill="#FDE68A" font-size="12" font-weight="700">Avant 5 ans</text><text x="430" y="114" text-anchor="middle" fill="#FCA5A5" font-size="11">Retrait = clôture + PFU 31,4 %</text><circle cx="720" cy="80" r="12" fill="#10B981"/><text x="720" y="55" text-anchor="middle" fill="#6EE7B7" font-size="12" font-weight="700">Après 5 ans ✅</text><text x="720" y="114" text-anchor="middle" fill="#6EE7B7" font-size="11">0 % IR + 18,6 % PS · Retraits libres</text></svg></div></div>`,
+  env_peapme: () => `<div class="guide-detail-drawer"><div class="guide-detail-head"><h3 style="margin:0;color:#F8FAFC;">🏢 PEA-PME : compléter le PEA</h3><button type="button" class="theme-back-btn" data-close-guide-detail>✕ Fermer</button></div><p style="margin:0;color:#CBD5E1;font-size:12.5px;">Dédié aux PME et ETI européennes. Même règle fiscale magique après 5 ans (<strong>0 % IR + 18,6 % PS</strong>). Le cumul total des versements PEA + PEA-PME est plafonné à <strong>225 000 €</strong>.</p></div>`,
+  env_av: () => `<div class="guide-detail-drawer"><div class="guide-detail-head"><h3 style="margin:0;color:#F8FAFC;">🛡️ Assurance-Vie : 8 ans &amp; seuil des 150 000 €</h3><button type="button" class="theme-back-btn" data-close-guide-detail>✕ Fermer</button></div><div class="guide-svg-box"><svg viewBox="0 0 860 165" xmlns="http://www.w3.org/2000/svg"><rect x="20" y="25" width="390" height="115" rx="12" fill="rgba(16,185,129,0.12)" stroke="#10B981" stroke-width="1.6"/><text x="40" y="55" fill="#6EE7B7" font-size="13" font-weight="700">JUSQU'À 150 000 € VERSÉS (après 8 ans)</text><text x="40" y="84" fill="#F8FAFC" font-size="12">• Abattement 4 600 €/an (9 200 € couple)</text><text x="40" y="108" fill="#6EE7B7" font-size="12" font-weight="700">• Au-delà : 7,5 % IR + 17,2 % PS = 24,7 %</text><rect x="450" y="25" width="390" height="115" rx="12" fill="rgba(245,158,11,0.12)" stroke="#F59E0B" stroke-width="1.6"/><text x="470" y="55" fill="#FDE68A" font-size="13" font-weight="700">AU-DELÀ DE 150 000 € VERSÉS</text><text x="470" y="84" fill="#F8FAFC" font-size="12">• Uniquement sur la part dépassant 150 k€</text><text x="470" y="108" fill="#FDE68A" font-size="12" font-weight="700">• 12,8 % IR + 17,2 % PS = 30 %</text></svg></div></div>`,
+  env_per: () => `<div class="guide-detail-drawer"><div class="guide-detail-head"><h3 style="margin:0;color:#F8FAFC;">🎯 PER : l'effet levier fiscal</h3><button type="button" class="theme-back-btn" data-close-guide-detail>✕ Fermer</button></div><p style="margin:0;color:#CBD5E1;font-size:12.5px;">Exemple concret : avec une tranche marginale d'imposition (TMI) à <strong>30 %</strong>, verser <strong>3 000 €</strong> sur votre PER vous fait économiser <strong>900 € d'impôt immédiat</strong> — effort réel = <strong>2 100 €</strong>. L'argent reste bloqué jusqu'à la retraite (déblocage possible pour achat de résidence principale).</p></div>`,
+  env_cto: () => `<div class="guide-detail-drawer"><div class="guide-detail-head"><h3 style="margin:0;color:#F8FAFC;">🌐 CTO &amp; Crypto : liberté totale</h3><button type="button" class="theme-back-btn" data-close-guide-detail>✕ Fermer</button></div><p style="margin:0;color:#CBD5E1;font-size:12.5px;">Aucun plafond, aucun frais de tenue de compte sur les courtiers en ligne. Permet d'acheter ce qui n'est pas éligible au PEA (Or physique via ETC, actions US en direct, obligations). Les gains retirés sont soumis à la <strong>flat tax (PFU 31,4 %)</strong>.</p></div>`,
+  scpi_flow: () => `<div class="guide-detail-drawer"><div class="guide-detail-head"><h3 style="margin:0;color:#F8FAFC;">🏢 Le circuit d'un loyer SCPI</h3><button type="button" class="theme-back-btn" data-close-guide-detail>✕ Fermer</button></div><div class="guide-svg-box"><svg viewBox="0 0 860 140" xmlns="http://www.w3.org/2000/svg"><rect x="16" y="25" width="180" height="90" rx="12" fill="rgba(16,185,129,0.14)" stroke="#10B981"/><text x="106" y="64" text-anchor="middle" fill="#6EE7B7" font-size="13" font-weight="700">Locataires pros</text><text x="106" y="86" text-anchor="middle" fill="#CBD5E1" font-size="11">Santé, bureaux, logistique</text><text x="218" y="76" text-anchor="middle" fill="#10B981" font-size="20">→</text><rect x="240" y="25" width="180" height="90" rx="12" fill="rgba(56,189,248,0.14)" stroke="#38BDF8"/><text x="330" y="64" text-anchor="middle" fill="#7DD3FC" font-size="13" font-weight="700">Société de gestion</text><text x="330" y="86" text-anchor="middle" fill="#CBD5E1" font-size="11">Entretien &amp; frais déduits</text><text x="442" y="76" text-anchor="middle" fill="#38BDF8" font-size="20">→</text><rect x="464" y="25" width="180" height="90" rx="12" fill="rgba(129,140,248,0.14)" stroke="#818CF8"/><text x="554" y="64" text-anchor="middle" fill="#A5B4FC" font-size="13" font-weight="700">Distribution nette</text><text x="554" y="86" text-anchor="middle" fill="#CBD5E1" font-size="11">Au prorata de vos parts</text><text x="666" y="76" text-anchor="middle" fill="#F59E0B" font-size="20">→</text><rect x="688" y="25" width="156" height="90" rx="12" fill="rgba(245,158,11,0.14)" stroke="#F59E0B"/><text x="766" y="64" text-anchor="middle" fill="#FDE68A" font-size="13" font-weight="700">Votre compte</text><text x="766" y="86" text-anchor="middle" fill="#CBD5E1" font-size="11">Chaque mois / trim.</text></svg></div></div>`,
+  scpi_pros: () => `<div class="guide-detail-drawer"><div class="guide-detail-head"><h3 style="margin:0;color:#F8FAFC;">✅ Pourquoi beaucoup d'épargnants complètent avec des SCPI</h3><button type="button" class="theme-back-btn" data-close-guide-detail>✕ Fermer</button></div><p style="margin:0;color:#CBD5E1;font-size:12.5px;">Idéal pour diversifier hors de la Bourse et percevoir des revenus réguliers sans jamais chercher de locataire, signer un bail ou payer une toiture imprévue.</p></div>`,
+  scpi_risks: () => `<div class="guide-detail-drawer"><div class="guide-detail-head"><h3 style="margin:0;color:#F8FAFC;">⚠️ Ce qui peut faire baisser une SCPI</h3><button type="button" class="theme-back-btn" data-close-guide-detail>✕ Fermer</button></div><p style="margin:0;color:#CBD5E1;font-size:12.5px;">La hausse rapide des taux d'intérêt (2022–2024) a fait baisser la valeur de nombreux immeubles de bureaux anciens. Privilégiez un horizon <strong>8 à 10 ans minimum</strong> et des SCPI diversifiées.</p></div>`,
+  scpi_nofee: () => `<div class="guide-detail-drawer"><div class="guide-detail-head"><h3 style="margin:0;color:#F8FAFC;">💡 Frais d'entrée classiques vs SCPI à 0 %</h3><button type="button" class="theme-back-btn" data-close-guide-detail>✕ Fermer</button></div><p style="margin:0;color:#CBD5E1;font-size:12.5px;">Avec <strong>10 % de frais d'entrée</strong>, 10 000 € investis démarrent à 9 000 € (il faut ~2 ans de loyers juste pour revenir à 0). Avec <strong>0 % de frais d'entrée</strong> (ex. Remake Live), <strong>100 % travaille dès le premier jour</strong>.</p></div>`,
+  macro_inflation: () => `<div class="guide-detail-drawer"><div class="guide-detail-head"><h3 style="margin:0;color:#F8FAFC;">🔥 Pouvoir d'achat de 100 000 € laissés à 0 %</h3><button type="button" class="theme-back-btn" data-close-guide-detail>✕ Fermer</button></div><div class="guide-svg-box"><svg viewBox="0 0 860 140" xmlns="http://www.w3.org/2000/svg"><text x="20" y="34" fill="#CBD5E1" font-size="12">Aujourd'hui</text><rect x="160" y="20" width="600" height="22" rx="5" fill="#10B981"/><text x="772" y="35" fill="#6EE7B7" font-size="12" font-weight="700">100 k€</text><text x="20" y="76" fill="#CBD5E1" font-size="12">Dans 10 ans (2 %)</text><rect x="160" y="62" width="492" height="22" rx="5" fill="#F59E0B"/><text x="664" y="77" fill="#FDE68A" font-size="12" font-weight="700">82 k€</text><text x="20" y="118" fill="#CBD5E1" font-size="12">Dans 20 ans (2 %)</text><rect x="160" y="104" width="403" height="22" rx="5" fill="#EF4444"/><text x="575" y="119" fill="#FCA5A5" font-size="12" font-weight="700">67 k€ (−33 %)</text></svg></div></div>`,
+  macro_us10y: () => `<div class="guide-detail-drawer"><div class="guide-detail-head"><h3 style="margin:0;color:#F8FAFC;">🧭 L'effet domino du taux US à 10 ans</h3><button type="button" class="theme-back-btn" data-close-guide-detail>✕ Fermer</button></div><p style="margin:0;color:#CBD5E1;font-size:12.5px;">Quand le taux US 10 ans <strong>monte</strong> : les placements sans risque deviennent plus attirants et les crédits coûtent plus cher → pression sur les actions tech et l'immobilier. Quand il <strong>baisse</strong> : bouffée d'air frais pour les marchés !</p></div>`,
+  macro_vix: () => `<div class="guide-detail-drawer"><div class="guide-detail-head"><h3 style="margin:0;color:#F8FAFC;">🌡️ Comment lire le VIX en un coup d'œil</h3><button type="button" class="theme-back-btn" data-close-guide-detail>✕ Fermer</button></div><p style="margin:0;color:#CBD5E1;font-size:12.5px;">Un VIX bas (<strong>&lt; 18</strong>) signale un marché serein. Un pic soudain (<strong>&gt; 25–30</strong>) correspond souvent à une panique boursière temporaire — historiquement, les investisseurs patients qui maintiennent leur DCA à ce moment-là achètent au rabais.</p></div>`,
+  macro_fx: () => `<div class="guide-detail-drawer"><div class="guide-detail-head"><h3 style="margin:0;color:#F8FAFC;">💱 Exemple concret de l'effet de change EUR / USD</h3><button type="button" class="theme-back-btn" data-close-guide-detail>✕ Fermer</button></div><p style="margin:0;color:#CBD5E1;font-size:12.5px;">Si le S&amp;P 500 fait <strong>+10 % en dollars</strong> mais que le dollar baisse de <strong>−5 % face à l'euro</strong> (EUR/USD monte), votre ETF S&amp;P 500 en euros n'affiche que <strong>~+4,5 %</strong>. À l'inverse, quand le dollar se renforce, il amplifie vos gains en euros.</p></div>`,
   bourse_act_obl: () => `
     <div class="guide-detail-drawer">
       <div class="guide-detail-head">
@@ -7642,6 +7663,116 @@ function initGuideAcademy() {
   });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && !modal.classList.contains("hidden")) close();
+  });
+}
+
+/* ==================== ANNUAL WRAPPED & LIGHT/DARK THEME ==================== */
+
+function renderAnnualWrapped(data) {
+  const pillsEl = document.getElementById("wrapped-year-pills");
+  const kpiEl = document.getElementById("wrapped-kpis-grid");
+  const titleEl = document.getElementById("wrapped-title");
+  if (!pillsEl || !kpiEl) return;
+
+  const hist = (data?.history || []).filter((h) => h.dateObj instanceof Date && Number.isFinite(h.david) && h.david > 0);
+  if (hist.length < 2) return;
+
+  const years = [...new Set(hist.map((h) => h.dateObj.getFullYear()))].sort((a, b) => b - a);
+  if (!state.wrappedYear || !years.includes(state.wrappedYear)) {
+    state.wrappedYear = years[0];
+  }
+  const yr = state.wrappedYear;
+  if (titleEl) titleEl.textContent = `Bilan annuel — Mon année ${yr}`;
+
+  pillsEl.innerHTML = years
+    .map((y) => `<button type="button" class="bench-btn wrapped-year-pill${y === yr ? " active" : ""}" data-wrap-year="${y}">${y}</button>`)
+    .join("");
+  pillsEl.querySelectorAll("[data-wrap-year]").forEach((b) => {
+    b.addEventListener("click", () => {
+      state.wrappedYear = Number(b.dataset.wrapYear);
+      renderAnnualWrapped(data);
+    });
+  });
+
+  // Relevés de l'année + dernier relevé de l'année précédente comme base de départ
+  const prevYearLast = hist.filter((h) => h.dateObj.getFullYear() === yr - 1).slice(-1)[0];
+  const yrPts = hist.filter((h) => h.dateObj.getFullYear() === yr);
+  const startPt = prevYearLast || yrPts[0];
+  const endPt = yrPts[yrPts.length - 1];
+  const deltaEur = endPt.david - startPt.david;
+  const deltaPct = startPt.david > 0 ? (deltaEur / startPt.david) * 100 : 0;
+
+  // Meilleur / pire mois + ratio de mois positifs
+  let best = null;
+  let worst = null;
+  let posMonths = 0;
+  let totMonths = 0;
+  const seq = prevYearLast ? [prevYearLast, ...yrPts] : yrPts;
+  for (let i = 1; i < seq.length; i++) {
+    const d = seq[i].david - seq[i - 1].david;
+    const p = seq[i - 1].david > 0 ? (d / seq[i - 1].david) * 100 : 0;
+    const lbl = seq[i].dateObj.toLocaleDateString("fr-FR", { month: "short" });
+    totMonths++;
+    if (d >= 0) posMonths++;
+    if (!best || d > best.d) best = { lbl, d, p };
+    if (!worst || d < worst.d) worst = { lbl, d, p };
+  }
+
+  // Total investi dans l'année (Bourse + Crypto)
+  const bourseInv = (state.transactionsByOwner?.david || [])
+    .filter((t) => t.dateObj instanceof Date && t.dateObj.getFullYear() === yr && Number.isFinite(t.valPru) && t.valPru > 0 && t.valPru < 15000)
+    .reduce((s, t) => s + t.valPru, 0);
+  const cryptoInv = (state.transactionsByOwner?.crypto || [])
+    .filter((t) => t.dateObj instanceof Date && t.dateObj.getFullYear() === yr && Number.isFinite(t.valPru) && t.valPru > 0)
+    .reduce((s, t) => s + t.valPru, 0);
+  const totalInv = bourseInv + cryptoInv;
+
+  kpiEl.innerHTML = `
+    <div class="pro-kpi-card">
+      <span class="k-label">Variation nette ${yr}</span>
+      <span class="k-val ${deltaEur >= 0 ? "up" : "down"} money-mask tabular-nums">${formatSignedEur(deltaEur, 0)}</span>
+      <span class="k-sub">${formatPct(deltaPct, 1)} (<span class="money-mask">${formatEur(startPt.david, 0)}</span> → <span class="money-mask">${formatEur(endPt.david, 0)}</span>)</span>
+    </div>
+    <div class="pro-kpi-card">
+      <span class="k-label">Meilleur mois (${yr})</span>
+      <span class="k-val up money-mask tabular-nums">${best ? formatSignedEur(best.d, 0) : "—"}</span>
+      <span class="k-sub">${best ? `${best.lbl} (${formatPct(best.p, 1)})` : "—"}</span>
+    </div>
+    <div class="pro-kpi-card">
+      <span class="k-label">Pire mois (${yr})</span>
+      <span class="k-val ${worst && worst.d < 0 ? "down" : "up"} money-mask tabular-nums">${worst ? formatSignedEur(worst.d, 0) : "—"}</span>
+      <span class="k-sub">${worst ? `${worst.lbl} (${formatPct(worst.p, 1)})` : "—"}</span>
+    </div>
+    <div class="pro-kpi-card">
+      <span class="k-label">Achats Bourse &amp; Crypto (${yr})</span>
+      <span class="k-val money-mask tabular-nums">${formatEur(totalInv, 0)}</span>
+      <span class="k-sub">${posMonths} / ${totMonths} mois en hausse</span>
+    </div>
+  `;
+}
+
+function initThemeToggle() {
+  const btn = document.getElementById("theme-toggle-btn");
+  if (!btn || btn.dataset.bound) return;
+  btn.dataset.bound = "1";
+  let isLight = false;
+  try { isLight = localStorage.getItem("patrimoine_theme") === "light"; } catch (_) {}
+
+  const apply = (light) => {
+    document.body.classList.toggle("light-theme", light);
+    btn.setAttribute("aria-pressed", light ? "true" : "false");
+    const icon = document.getElementById("theme-toggle-icon");
+    const lbl = document.getElementById("theme-toggle-label");
+    if (icon) icon.setAttribute("data-lucide", light ? "moon" : "sun");
+    if (lbl) lbl.textContent = light ? "Sombre" : "Clair";
+    if (window.lucide) window.lucide.createIcons();
+  };
+  apply(isLight);
+
+  btn.addEventListener("click", () => {
+    isLight = !isLight;
+    try { localStorage.setItem("patrimoine_theme", isLight ? "light" : "dark"); } catch (_) {}
+    apply(isLight);
   });
 }
 
