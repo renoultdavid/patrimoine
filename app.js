@@ -7140,13 +7140,38 @@ const GUIDE_SECTIONS = {
   `,
   bourse: () => `
     <div class="guide-cards-grid">
-      <div class="guide-card"><h4>Action vs Obligation</h4><p>Une <strong>action</strong> = une micro-part d'entreprise (Apple, LVMH) : fort potentiel à long terme, mais ça monte et descend. Une <strong>obligation</strong> = un prêt à un État ou une entreprise contre des intérêts réguliers : plus calme et prévisible.</p></div>
-      <div class="guide-card"><h4>Indice (S&amp;P 500, MSCI World)</h4><p>Un panier automatique des plus grandes entreprises : le <strong>S&amp;P 500</strong> suit les 500 géants américains ; le <strong>MSCI World</strong> suit ~1 400 grandes entreprises de 23 pays développés (~70 % USA).</p></div>
-      <div class="guide-card"><h4>C'est quoi un ETF ? <span class="guide-pill green">Clé</span></h4><p>Un fonds coté en Bourse qui réplique un indice automatiquement pour des frais minuscules (~0,15 % à 0,40 %/an contre ~2 % pour un fonds bancaire classique). 1 seul achat = des centaines d'entreprises diversifiées !</p></div>
-      <div class="guide-card"><h4>Capitalisant (Acc) vs Distribuant (Dist)</h4><p>Un ETF <strong>capitalisant</strong> (ex. CW8, DCAM) réinvestit automatiquement les dividendes dans le fonds (effet boule de neige maximal). Un ETF <strong>distribuant</strong> (ex. EWLD) les verse en espèces.</p></div>
-      <div class="guide-card"><h4>DCA (Investissement programmé)</h4><p>Investir la même somme chaque mois, qu'il pleuve ou qu'il fasse soleil. On évite de stresser sur le « bon moment » et on achète automatiquement plus de parts quand les prix baissent.</p></div>
-      <div class="guide-card"><h4>Fonds Euros</h4><p>La poche sécurisée de l'Assurance-Vie (principalement des obligations d'État et d'entreprises) : le capital est garanti et les intérêts acquis chaque année sont définitivement sécurisés.</p></div>
+      <div class="guide-card clickable" data-detail-key="bourse_act_obl">
+        <h4>Action vs Obligation <span class="guide-pill">Schéma</span></h4>
+        <p>Une <strong>action</strong> = une micro-part d'entreprise (Apple, LVMH) : fort potentiel à long terme, mais ça monte et descend. Une <strong>obligation</strong> = un prêt à un État ou une entreprise contre des intérêts réguliers : plus calme et prévisible.</p>
+        <span class="guide-card-hint">▼ Cliquer pour voir le schéma</span>
+      </div>
+      <div class="guide-card clickable" data-detail-key="bourse_indices">
+        <h4>Indice (S&amp;P 500, MSCI World) <span class="guide-pill">Carte</span></h4>
+        <p>Un panier automatique des plus grandes entreprises : le <strong>S&amp;P 500</strong> suit les 500 géants américains ; le <strong>MSCI World</strong> suit ~1 400 grandes entreprises de 23 pays développés (~70 % USA).</p>
+        <span class="guide-card-hint">▼ Cliquer pour voir la répartition</span>
+      </div>
+      <div class="guide-card clickable" data-detail-key="bourse_etf">
+        <h4>C'est quoi un ETF ? <span class="guide-pill green">Clé</span></h4>
+        <p>Un fonds coté en Bourse qui réplique un indice automatiquement pour des frais minuscules (~0,15 % à 0,40 %/an contre ~2 % pour un fonds bancaire classique). 1 seul achat = des centaines d'entreprises diversifiées !</p>
+        <span class="guide-card-hint">▼ Cliquer pour voir le schéma &amp; frais</span>
+      </div>
+      <div class="guide-card clickable" data-detail-key="bourse_acc_dist">
+        <h4>Capitalisant (Acc) vs Distribuant (Dist) <span class="guide-pill">Schéma</span></h4>
+        <p>Un ETF <strong>capitalisant</strong> (ex. CW8, DCAM) réinvestit automatiquement les dividendes dans le fonds (effet boule de neige maximal). Un ETF <strong>distribuant</strong> (ex. EWLD) les verse en espèces.</p>
+        <span class="guide-card-hint">▼ Cliquer pour comparer les 2 boucles</span>
+      </div>
+      <div class="guide-card clickable" data-detail-key="bourse_dca">
+        <h4>DCA (Investissement programmé) <span class="guide-pill">Courbe</span></h4>
+        <p>Investir la même somme chaque mois, qu'il pleuve ou qu'il fasse soleil. On évite de stresser sur le « bon moment » et on achète automatiquement plus de parts quand les prix baissent.</p>
+        <span class="guide-card-hint">▼ Cliquer pour voir l'effet lissage</span>
+      </div>
+      <div class="guide-card clickable" data-detail-key="bourse_fe">
+        <h4>Fonds Euros <span class="guide-pill">Effet cliquet</span></h4>
+        <p>La poche sécurisée de l'Assurance-Vie (principalement des obligations d'État et d'entreprises) : le capital est garanti et les intérêts acquis chaque année sont définitivement sécurisés.</p>
+        <span class="guide-card-hint">▼ Cliquer pour voir l'effet cliquet</span>
+      </div>
     </div>
+    <div id="guide-detail-slot"></div>
   `,
   scpi: () => `
     <div class="guide-cards-grid">
@@ -7227,6 +7252,166 @@ function openGuideModal(tabKey = "enveloppes") {
 }
 
 const GUIDE_DETAILS = {
+  bourse_act_obl: () => `
+    <div class="guide-detail-drawer">
+      <div class="guide-detail-head">
+        <div>
+          <h3 style="margin:0;font-size:17px;color:#F8FAFC;">⚖️ Action vs Obligation : le duo de base de tout portefeuille</h3>
+          <span style="font-size:12px;color:#94A3B8;">Les actions font grandir le capital ; les obligations amortissent les chocs.</span>
+        </div>
+        <button type="button" class="theme-back-btn" data-close-guide-detail>✕ Fermer</button>
+      </div>
+      <div class="guide-svg-box">
+        <svg viewBox="0 0 860 190" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Comparatif Action vs Obligation">
+          <rect x="16" y="20" width="390" height="150" rx="14" fill="rgba(56,189,248,0.1)" stroke="#38BDF8" stroke-width="1.6"/>
+          <text x="36" y="50" fill="#38BDF8" font-size="14" font-weight="700" font-family="Inter, sans-serif">📈 ACTION = Être copropriétaire</text>
+          <text x="36" y="76" fill="#E2E8F0" font-size="12" font-family="Inter, sans-serif">Vous possédez une part d'entreprise (Apple, LVMH…)</text>
+          <path d="M36 142 L90 120 L135 135 L195 100 L250 112 L315 78 L370 86" fill="none" stroke="#38BDF8" stroke-width="3" stroke-linecap="round"/>
+          <text x="36" y="160" fill="#94A3B8" font-size="11" font-family="Inter, sans-serif">Secousses à court terme · Rendement historique ~7–10 %/an</text>
+
+          <rect x="454" y="20" width="390" height="150" rx="14" fill="rgba(129,140,248,0.1)" stroke="#818CF8" stroke-width="1.6"/>
+          <text x="474" y="50" fill="#A5B4FC" font-size="14" font-weight="700" font-family="Inter, sans-serif">🛡️ OBLIGATION = Être prêteur</text>
+          <text x="474" y="76" fill="#E2E8F0" font-size="12" font-family="Inter, sans-serif">Vous prêtez à un État ou une entreprise contre intérêt</text>
+          <path d="M474 134 L540 128 L610 122 L680 116 L750 110 L810 104" fill="none" stroke="#A5B4FC" stroke-width="3" stroke-linecap="round"/>
+          <text x="474" y="160" fill="#94A3B8" font-size="11" font-family="Inter, sans-serif">Très stable · Rendement modéré ~2–4 %/an</text>
+        </svg>
+        <div class="guide-svg-caption">Un portefeuille équilibré (ex. 60 % Actions / 40 % Obligations ou Fonds €) profite de la croissance boursière tout en gardant un coussin de sécurité.</div>
+      </div>
+    </div>
+  `,
+  bourse_indices: () => `
+    <div class="guide-detail-drawer">
+      <div class="guide-detail-head">
+        <div>
+          <h3 style="margin:0;font-size:17px;color:#F8FAFC;">🌍 Que contiennent vraiment S&amp;P 500, MSCI World &amp; Émergents ?</h3>
+          <span style="font-size:12px;color:#94A3B8;">Les indices se mettent à jour tout seuls : les entreprises qui déclinent sortent, les gagnantes entrent.</span>
+        </div>
+        <button type="button" class="theme-back-btn" data-close-guide-detail>✕ Fermer</button>
+      </div>
+      <div class="guide-svg-box">
+        <svg viewBox="0 0 860 190" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Répartition géographique des indices">
+          <text x="16" y="34" fill="#F8FAFC" font-size="13" font-weight="700">🇺🇸 S&amp;P 500 (500 géants US)</text>
+          <rect x="260" y="18" width="560" height="26" rx="6" fill="#38BDF8"/>
+          <text x="540" y="36" text-anchor="middle" fill="#0B0F17" font-size="12" font-weight="700">100 % États-Unis</text>
+
+          <text x="16" y="92" fill="#F8FAFC" font-size="13" font-weight="700">🌍 MSCI World (~1 400 titres)</text>
+          <rect x="260" y="76" width="398" height="26" rx="6" fill="#38BDF8"/>
+          <rect x="662" y="76" width="158" height="26" rx="6" fill="#10B981"/>
+          <text x="459" y="94" text-anchor="middle" fill="#0B0F17" font-size="12" font-weight="700">~71 % USA</text>
+          <text x="741" y="94" text-anchor="middle" fill="#0B0F17" font-size="11.5" font-weight="700">~29 % Autres</text>
+
+          <text x="16" y="150" fill="#F8FAFC" font-size="13" font-weight="700">🌏 Émergents (AEEM)</text>
+          <rect x="260" y="134" width="170" height="26" rx="6" fill="#A78BFA"/>
+          <rect x="434" y="134" width="130" height="26" rx="6" fill="#F59E0B"/>
+          <rect x="568" y="134" width="120" height="26" rx="6" fill="#EC4899"/>
+          <rect x="692" y="134" width="128" height="26" rx="6" fill="#64748B"/>
+          <text x="345" y="152" text-anchor="middle" fill="#0B0F17" font-size="11" font-weight="700">Chine</text>
+          <text x="499" y="152" text-anchor="middle" fill="#0B0F17" font-size="11" font-weight="700">Inde</text>
+          <text x="628" y="152" text-anchor="middle" fill="#0B0F17" font-size="11" font-weight="700">Taïwan</text>
+          <text x="756" y="152" text-anchor="middle" fill="#F8FAFC" font-size="11" font-weight="700">Autres</text>
+        </svg>
+        <div class="guide-svg-caption">💡 Comme le MSCI World contient déjà ~71 % d'entreprises américaines, combiner <strong>S&amp;P 500 + MSCI World</strong> renforce fortement le poids des États-Unis (visible dans ton onglet <em>Exposition géographique réelle</em>).</div>
+      </div>
+    </div>
+  `,
+  bourse_etf: () => `
+    <div class="guide-detail-drawer">
+      <div class="guide-detail-head">
+        <div>
+          <h3 style="margin:0;font-size:17px;color:#F8FAFC;">🧺 Pourquoi l'ETF a révolutionné l'épargne</h3>
+          <span style="font-size:12px;color:#94A3B8;">Un seul clic pour acheter le marché entier, pour presque zéro frais.</span>
+        </div>
+        <button type="button" class="theme-back-btn" data-close-guide-detail>✕ Fermer</button>
+      </div>
+      <div class="guide-svg-box">
+        <svg viewBox="0 0 860 175" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Fonctionnement d'un ETF et impact des frais">
+          <rect x="14" y="25" width="160" height="115" rx="14" fill="rgba(56,189,248,0.16)" stroke="#38BDF8" stroke-width="1.6"/>
+          <text x="94" y="65" text-anchor="middle" fill="#38BDF8" font-size="13" font-weight="700">1 SEUL ACHAT</text>
+          <text x="94" y="92" text-anchor="middle" fill="#F8FAFC" font-size="18" font-weight="700">ETF (ex. CW8)</text>
+          <text x="94" y="116" text-anchor="middle" fill="#94A3B8" font-size="11">Frais ~0,20 % / an</text>
+          <text x="200" y="90" text-anchor="middle" fill="#10B981" font-size="22">→</text>
+          <rect x="226" y="25" width="240" height="115" rx="14" fill="rgba(16,185,129,0.12)" stroke="#10B981" stroke-width="1.6"/>
+          <text x="346" y="55" text-anchor="middle" fill="#6EE7B7" font-size="13" font-weight="700">PANIER DIVERSIFIÉ</text>
+          <text x="346" y="84" text-anchor="middle" fill="#E2E8F0" font-size="12">Apple · Microsoft · Nvidia</text>
+          <text x="346" y="104" text-anchor="middle" fill="#E2E8F0" font-size="12">LVMH · ASML · Nestlé…</text>
+          <text x="346" y="124" text-anchor="middle" fill="#94A3B8" font-size="11">+ 1 394 autres sociétés</text>
+
+          <rect x="500" y="25" width="346" height="115" rx="14" fill="rgba(15,20,28,0.8)" stroke="#475569" stroke-width="1.4"/>
+          <text x="520" y="52" fill="#F8FAFC" font-size="12.5" font-weight="700">💸 Impact des frais (100 k€ sur 20 ans à 7 %)</text>
+          <text x="520" y="80" fill="#6EE7B7" font-size="11.5">ETF (0,20 %/an)</text>
+          <rect x="645" y="68" width="180" height="16" rx="4" fill="#10B981"/>
+          <text x="645" y="98" fill="#6EE7B7" font-size="10.5" font-family="JetBrains Mono, monospace">~372 000 €</text>
+          <text x="520" y="118" fill="#FCA5A5" font-size="11.5">Fonds banque (2 %)</text>
+          <rect x="645" y="106" width="128" height="16" rx="4" fill="#EF4444"/>
+          <text x="645" y="135" fill="#FCA5A5" font-size="10.5" font-family="JetBrains Mono, monospace">~265 000 € (−107 k€ !)</text>
+        </svg>
+      </div>
+    </div>
+  `,
+  bourse_acc_dist: () => `
+    <div class="guide-detail-drawer">
+      <div class="guide-detail-head">
+        <div>
+          <h3 style="margin:0;font-size:17px;color:#F8FAFC;">🔄 Capitalisant (Acc) vs Distribuant (Dist)</h3>
+          <span style="font-size:12px;color:#94A3B8;">La différence se joue sur ce que devient chaque dividende versé par les entreprises.</span>
+        </div>
+        <button type="button" class="theme-back-btn" data-close-guide-detail>✕ Fermer</button>
+      </div>
+      <div class="guide-steps-row">
+        <div class="guide-step-tile" style="border-color:rgba(16,185,129,0.45);">
+          <strong style="color:#10B981;">♾️ Capitalisant (Acc) — ex. CW8, DCAM</strong>
+          <p style="margin:4px 0 0;font-size:12.5px;color:#CBD5E1;">Les dividendes sont <strong>automatiquement réinvestis</strong> dans l'ETF → votre part grossit toute seule sans aucun clic ni frottement. <strong>Idéal en phase de construction de patrimoine.</strong></p>
+        </div>
+        <div class="guide-step-tile" style="border-color:rgba(56,189,248,0.45);">
+          <strong style="color:#38BDF8;">💵 Distribuant (Dist) — ex. EWLD</strong>
+          <p style="margin:4px 0 0;font-size:12.5px;color:#CBD5E1;">Les dividendes sont <strong>versés en euros</strong> sur votre compte espèces → pratique si vous cherchez un <strong>complément de revenu</strong> régulier (ex. à la retraite).</p>
+        </div>
+      </div>
+    </div>
+  `,
+  bourse_dca: () => `
+    <div class="guide-detail-drawer">
+      <div class="guide-detail-head">
+        <div>
+          <h3 style="margin:0;font-size:17px;color:#F8FAFC;">📅 Comment le DCA transforme une baisse en opportunité</h3>
+          <span style="font-size:12px;color:#94A3B8;">En investissant la même somme chaque mois (ex. 200 €), vous achetez automatiquement plus de parts quand c'est moins cher.</span>
+        </div>
+        <button type="button" class="theme-back-btn" data-close-guide-detail>✕ Fermer</button>
+      </div>
+      <div class="guide-svg-box">
+        <svg viewBox="0 0 860 185" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Schéma du DCA">
+          <path d="M40 70 Q180 55 260 110 T500 135 T700 65 L820 45" fill="none" stroke="#38BDF8" stroke-width="3"/>
+          <circle cx="80" cy="67" r="6" fill="#38BDF8"/><text x="80" y="52" text-anchor="middle" fill="#CBD5E1" font-size="11">100 € → 2,0 parts</text>
+          <circle cx="260" cy="110" r="8" fill="#10B981"/><text x="260" y="136" text-anchor="middle" fill="#6EE7B7" font-size="11.5" font-weight="700">66 € → 3,0 parts 🔥</text>
+          <circle cx="480" cy="136" r="9" fill="#10B981"/><text x="480" y="162" text-anchor="middle" fill="#6EE7B7" font-size="11.5" font-weight="700">50 € → 4,0 parts 🔥</text>
+          <circle cx="700" cy="65" r="6" fill="#38BDF8"/><text x="700" y="48" text-anchor="middle" fill="#CBD5E1" font-size="11">100 € → 2,0 parts</text>
+        </svg>
+        <div class="guide-svg-caption">Même si le cours finit exactement au même prix qu'au départ (100 €), votre prix moyen d'achat est tombé à <strong>~73 €</strong> → vous êtes déjà en gain !</div>
+      </div>
+    </div>
+  `,
+  bourse_fe: () => `
+    <div class="guide-detail-drawer">
+      <div class="guide-detail-head">
+        <div>
+          <h3 style="margin:0;font-size:17px;color:#F8FAFC;">🪜 L'effet cliquet du Fonds Euros</h3>
+          <span style="font-size:12px;color:#94A3B8;">Chaque euro d'intérêt gagné en fin d'année est verrouillé pour toujours.</span>
+        </div>
+        <button type="button" class="theme-back-btn" data-close-guide-detail>✕ Fermer</button>
+      </div>
+      <div class="guide-svg-box">
+        <svg viewBox="0 0 860 175" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Schéma effet cliquet fonds euros">
+          <path d="M50 140 H200 V120 H350 V98 H500 V74 H650 V50 H800" fill="none" stroke="#10B981" stroke-width="4" stroke-linejoin="round"/>
+          <text x="125" y="158" text-anchor="middle" fill="#94A3B8" font-size="11.5">Année 1</text>
+          <text x="275" y="158" text-anchor="middle" fill="#94A3B8" font-size="11.5">Année 2 (+3 %)</text>
+          <text x="425" y="158" text-anchor="middle" fill="#94A3B8" font-size="11.5">Année 3 (+3 %)</text>
+          <text x="575" y="158" text-anchor="middle" fill="#94A3B8" font-size="11.5">Année 4 (+3 %)</text>
+          <text x="725" y="158" text-anchor="middle" fill="#94A3B8" font-size="11.5">Année 5 (+3 %)</text>
+          <text x="425" y="34" text-anchor="middle" fill="#6EE7B7" font-size="13" font-weight="700">🔒 Ne redescend jamais — les gains s'empilent marche après marche</text>
+        </svg>
+      </div>
+    </div>
+  `,
   btc_blockchain: () => `
     <div class="guide-detail-drawer">
       <div class="guide-detail-head">
