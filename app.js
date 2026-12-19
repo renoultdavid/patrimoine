@@ -7166,11 +7166,28 @@ const GUIDE_SECTIONS = {
   `,
   crypto: () => `
     <div class="guide-cards-grid">
-      <div class="guide-card"><h4>Blockchain &amp; Bitcoin (BTC)</h4><p>Un registre numérique public et infalsifiable partagé par des milliers d'ordinateurs. Bitcoin est souvent comparé à de l'<strong>« or numérique »</strong> car son offre est mathématiquement limitée à <strong>21 000 000</strong> d'unités.</p></div>
-      <div class="guide-card"><h4>Halving Bitcoin (~tous les 4 ans)</h4><p>Tous les 210 000 blocs, la récompense versée aux mineurs est <strong>divisée par 2</strong> (actuellement 3,125 → 1,5625 BTC en ~2028), ce qui ralentit la création de nouveaux bitcoins.</p></div>
-      <div class="guide-card"><h4>Ethereum (ETH) &amp; Proof of Stake</h4><p>Une plateforme programmable (« smart contracts »). En <strong>Proof of Stake</strong>, vous pouvez mettre vos ETH en <strong>staking</strong> (comme Bitvavo Earn) pour sécuriser le réseau et recevoir un petit rendement.</p></div>
-      <div class="guide-card"><h4>Volatilité &amp; règle d'or <span class="guide-pill warn">Prudence</span></h4><p>Des hausses de +100 % comme des chutes de −60 % sont normales en crypto. Règle classique : ne consacrer qu'une <strong>petite poche</strong> (ex. 2 à 5 % du patrimoine) à un horizon long terme.</p></div>
+      <div class="guide-card clickable" data-detail-key="btc_blockchain">
+        <h4>Blockchain &amp; Bitcoin (BTC) <span class="guide-pill">Schémas</span></h4>
+        <p>Un registre numérique public et infalsifiable partagé par des milliers d'ordinateurs. Bitcoin est souvent comparé à de l'<strong>« or numérique »</strong> car son offre est mathématiquement limitée à <strong>21 000 000</strong> d'unités.</p>
+        <span class="guide-card-hint">▼ Cliquer pour voir les schémas simples</span>
+      </div>
+      <div class="guide-card clickable" data-detail-key="btc_halving">
+        <h4>Halving Bitcoin (~tous les 4 ans) <span class="guide-pill warn">Graphique</span></h4>
+        <p>Tous les 210 000 blocs, la récompense versée aux mineurs est <strong>divisée par 2</strong> (actuellement 3,125 → 1,5625 BTC en ~2028), ce qui ralentit la création de nouveaux bitcoins.</p>
+        <span class="guide-card-hint">▼ Cliquer pour voir la courbe du Halving</span>
+      </div>
+      <div class="guide-card clickable" data-detail-key="eth_pos">
+        <h4>Ethereum (ETH) &amp; Proof of Stake <span class="guide-pill green">Comparatif</span></h4>
+        <p>Une plateforme programmable (« smart contracts »). En <strong>Proof of Stake</strong>, vous pouvez mettre vos ETH en <strong>staking</strong> (comme Bitvavo Earn) pour sécuriser le réseau et recevoir un petit rendement.</p>
+        <span class="guide-card-hint">▼ Cliquer pour comparer PoW vs PoS</span>
+      </div>
+      <div class="guide-card clickable" data-detail-key="crypto_risk">
+        <h4>Volatilité &amp; règle d'or <span class="guide-pill warn">Prudence</span></h4>
+        <p>Des hausses de +100 % comme des chutes de −60 % sont normales en crypto. Règle classique : ne consacrer qu'une <strong>petite poche</strong> (ex. 2 à 5 % du patrimoine) à un horizon long terme.</p>
+        <span class="guide-card-hint">▼ Cliquer pour les règles pratiques</span>
+      </div>
     </div>
+    <div id="guide-detail-slot"></div>
   `,
   simulateurs: () => `
     <div class="guide-card">
@@ -7209,11 +7226,200 @@ function openGuideModal(tabKey = "enveloppes") {
   if (window.lucide) window.lucide.createIcons();
 }
 
+const GUIDE_DETAILS = {
+  btc_blockchain: () => `
+    <div class="guide-detail-drawer">
+      <div class="guide-detail-head">
+        <div>
+          <h3 style="margin:0;font-size:17px;color:#F8FAFC;">🔗 Comprendre la Blockchain en 30 secondes</h3>
+          <span style="font-size:12px;color:#94A3B8;">Imagine un grand cahier comptable photocopié à l'identique sur des milliers d'ordinateurs dans le monde.</span>
+        </div>
+        <button type="button" class="theme-back-btn" data-close-guide-detail>✕ Fermer</button>
+      </div>
+
+      <div class="guide-svg-box">
+        <svg viewBox="0 0 860 190" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Schéma des 4 étapes de la blockchain">
+          <defs>
+            <linearGradient id="gBlue" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#0EA5E9" stop-opacity="0.28"/><stop offset="100%" stop-color="#0F172A" stop-opacity="0.95"/></linearGradient>
+            <linearGradient id="gGreen" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#10B981" stop-opacity="0.28"/><stop offset="100%" stop-color="#0F172A" stop-opacity="0.95"/></linearGradient>
+            <linearGradient id="gAmber" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#F59E0B" stop-opacity="0.28"/><stop offset="100%" stop-color="#0F172A" stop-opacity="0.95"/></linearGradient>
+            <linearGradient id="gViolet" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#818CF8" stop-opacity="0.28"/><stop offset="100%" stop-color="#0F172A" stop-opacity="0.95"/></linearGradient>
+          </defs>
+          <!-- Step 1 -->
+          <rect x="10" y="25" width="180" height="130" rx="14" fill="url(#gBlue)" stroke="#38BDF8" stroke-width="1.6"/>
+          <text x="100" y="55" text-anchor="middle" fill="#38BDF8" font-size="13" font-weight="700" font-family="Inter, sans-serif">1. TRANSACTION</text>
+          <text x="100" y="88" text-anchor="middle" fill="#F8FAFC" font-size="22">👤 → 👤</text>
+          <text x="100" y="114" text-anchor="middle" fill="#E2E8F0" font-size="12" font-family="Inter, sans-serif">Alice envoie 0,01 BTC</text>
+          <text x="100" y="133" text-anchor="middle" fill="#94A3B8" font-size="11" font-family="Inter, sans-serif">à Bob (sans banque)</text>
+          <!-- Arrow -->
+          <path d="M196 90 L224 90" stroke="#475569" stroke-width="2.5" marker-end="url(#arr)"/>
+          <text x="210" y="82" text-anchor="middle" fill="#38BDF8" font-size="16">→</text>
+          <!-- Step 2 -->
+          <rect x="230" y="25" width="180" height="130" rx="14" fill="url(#gAmber)" stroke="#F59E0B" stroke-width="1.6"/>
+          <text x="320" y="55" text-anchor="middle" fill="#F59E0B" font-size="13" font-weight="700" font-family="Inter, sans-serif">2. VÉRIFICATION</text>
+          <text x="320" y="88" text-anchor="middle" fill="#F8FAFC" font-size="22">🖥 🖥 🖥</text>
+          <text x="320" y="114" text-anchor="middle" fill="#E2E8F0" font-size="12" font-family="Inter, sans-serif">Le réseau contrôle</text>
+          <text x="320" y="133" text-anchor="middle" fill="#94A3B8" font-size="11" font-family="Inter, sans-serif">qu'Alice possède les fonds</text>
+          <text x="420" y="82" text-anchor="middle" fill="#F59E0B" font-size="16">→</text>
+          <!-- Step 3 -->
+          <rect x="440" y="25" width="180" height="130" rx="14" fill="url(#gViolet)" stroke="#818CF8" stroke-width="1.6"/>
+          <text x="530" y="55" text-anchor="middle" fill="#A5B4FC" font-size="13" font-weight="700" font-family="Inter, sans-serif">3. MISE EN BLOC</text>
+          <text x="530" y="88" text-anchor="middle" fill="#F8FAFC" font-size="22">📦 #842 105</text>
+          <text x="530" y="114" text-anchor="middle" fill="#E2E8F0" font-size="12" font-family="Inter, sans-serif">Scellée avec une</text>
+          <text x="530" y="133" text-anchor="middle" fill="#94A3B8" font-size="11" font-family="JetBrains Mono, monospace">empreinte : #A7F39C</text>
+          <text x="630" y="82" text-anchor="middle" fill="#10B981" font-size="16">→</text>
+          <!-- Step 4 -->
+          <rect x="650" y="25" width="200" height="130" rx="14" fill="url(#gGreen)" stroke="#10B981" stroke-width="1.6"/>
+          <text x="750" y="55" text-anchor="middle" fill="#10B981" font-size="13" font-weight="700" font-family="Inter, sans-serif">4. CHAÎNÉ À VIE</text>
+          <text x="750" y="88" text-anchor="middle" fill="#F8FAFC" font-size="22">🔒 ⇄ 🔒 ⇄ 🔒</text>
+          <text x="750" y="114" text-anchor="middle" fill="#E2E8F0" font-size="12" font-family="Inter, sans-serif">Ajouté à la chaîne</text>
+          <text x="750" y="133" text-anchor="middle" fill="#94A3B8" font-size="11" font-family="Inter, sans-serif">visible par tous, immuable</text>
+        </svg>
+        <div class="guide-svg-caption">💡 <strong>En une phrase :</strong> une blockchain est une suite de <em>blocs</em> de transactions reliés entre eux par une empreinte mathématique unique. Personne ne peut la réécrire en secret.</div>
+      </div>
+
+      <div class="guide-svg-box">
+        <svg viewBox="0 0 860 155" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Pourquoi une blockchain est infalsifiable">
+          <text x="14" y="24" fill="#F8FAFC" font-size="13" font-weight="700" font-family="Inter, sans-serif">🛡️ Pourquoi personne ne peut tricher ? (L'effet domino)</text>
+          <!-- Block 1 tampered -->
+          <rect x="14" y="42" width="240" height="96" rx="12" fill="rgba(239,68,68,0.14)" stroke="#EF4444" stroke-width="1.8"/>
+          <text x="30" y="68" fill="#FCA5A5" font-size="12" font-weight="700" font-family="Inter, sans-serif">BLOC #101 (MODIFIÉ ❌)</text>
+          <text x="30" y="92" fill="#E2E8F0" font-size="11.5" font-family="Inter, sans-serif">Fraude : 0,01 → 100 BTC</text>
+          <text x="30" y="114" fill="#FCA5A5" font-size="11" font-family="JetBrains Mono, monospace">Empreinte : #A7F3 → #Z9Q1 !</text>
+          <text x="275" y="95" text-anchor="middle" fill="#EF4444" font-size="20">≠</text>
+          <!-- Block 2 broken -->
+          <rect x="298" y="42" width="250" height="96" rx="12" fill="rgba(239,68,68,0.08)" stroke="#EF4444" stroke-dasharray="5 4" stroke-width="1.5"/>
+          <text x="314" y="68" fill="#FCA5A5" font-size="12" font-weight="700" font-family="Inter, sans-serif">BLOC #102 (CASSÉ ❌)</text>
+          <text x="314" y="92" fill="#CBD5E1" font-size="11.5" font-family="Inter, sans-serif">Attendait l'empreinte #A7F3</text>
+          <text x="314" y="114" fill="#94A3B8" font-size="11" font-family="JetBrains Mono, monospace">Lien rompu → Rejeté</text>
+          <text x="570" y="95" text-anchor="middle" fill="#EF4444" font-size="20">≠</text>
+          <!-- Block 3 rejected -->
+          <rect x="594" y="42" width="252" height="96" rx="12" fill="rgba(16,185,129,0.08)" stroke="#10B981" stroke-width="1.5"/>
+          <text x="610" y="68" fill="#6EE7B7" font-size="12" font-weight="700" font-family="Inter, sans-serif">LE RÉSEAU COMPARE ✅</text>
+          <text x="610" y="92" fill="#E2E8F0" font-size="11.5" font-family="Inter, sans-serif">15 000+ ordinateurs ont la</text>
+          <text x="610" y="114" fill="#6EE7B7" font-size="11.5" font-weight="700" font-family="Inter, sans-serif">vraie copie → Fraude annulée</text>
+        </svg>
+        <div class="guide-svg-caption">Modifier une seule ligne d'un ancien bloc change son empreinte numérique et <strong>casse tous les blocs suivants</strong>. La majorité des ordinateurs rejette instantanément la copie truquée.</div>
+      </div>
+
+      <div class="guide-steps-row">
+        <div class="guide-step-tile"><strong>🏦 Sans banque centrale</strong><span style="font-size:12px;color:#94A3B8;">Aucun pays ni entreprise ne peut bloquer un virement ou « imprimer » des bitcoins supplémentaires.</span></div>
+        <div class="guide-step-tile"><strong>💎 21 000 000 max</strong><span style="font-size:12px;color:#94A3B8;">Contrairement à l'euro ou au dollar, la quantité totale de BTC est gravée dans le code pour toujours.</span></div>
+        <div class="guide-step-tile"><strong>🔑 Clé publique vs privée</strong><span style="font-size:12px;color:#94A3B8;">Clé publique = votre <em>IBAN</em> (on peut la partager). Clé privée = votre <em>code secret</em> (ne jamais la donner !).</span></div>
+      </div>
+    </div>
+  `,
+  btc_halving: () => `
+    <div class="guide-detail-drawer">
+      <div class="guide-detail-head">
+        <div>
+          <h3 style="margin:0;font-size:17px;color:#F8FAFC;">⛏️ L'escalier du Halving Bitcoin (2009 → 2028)</h3>
+          <span style="font-size:12px;color:#94A3B8;">Tous les 4 ans, l'arrivée de nouveaux bitcoins sur le marché est divisée par deux.</span>
+        </div>
+        <button type="button" class="theme-back-btn" data-close-guide-detail>✕ Fermer</button>
+      </div>
+      <div class="guide-svg-box">
+        <svg viewBox="0 0 860 220" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Graphique du halving Bitcoin">
+          <text x="16" y="24" fill="#94A3B8" font-size="11.5" font-family="Inter, sans-serif">Nouveaux BTC créés par bloc (toutes les ~10 min)</text>
+          <!-- Baseline -->
+          <line x1="40" y1="180" x2="830" y2="180" stroke="#475569" stroke-width="1.5"/>
+          <!-- Step bars -->
+          <rect x="60" y="42" width="110" height="138" rx="6" fill="rgba(245,158,11,0.35)" stroke="#F59E0B" stroke-width="1.5"/>
+          <text x="115" y="36" text-anchor="middle" fill="#FDE68A" font-size="12" font-weight="700">50 BTC</text>
+          <text x="115" y="200" text-anchor="middle" fill="#94A3B8" font-size="11.5">2009</text>
+
+          <rect x="190" y="111" width="110" height="69" rx="6" fill="rgba(245,158,11,0.35)" stroke="#F59E0B" stroke-width="1.5"/>
+          <text x="245" y="104" text-anchor="middle" fill="#FDE68A" font-size="12" font-weight="700">25 BTC</text>
+          <text x="245" y="200" text-anchor="middle" fill="#94A3B8" font-size="11.5">2012</text>
+
+          <rect x="320" y="145" width="110" height="35" rx="6" fill="rgba(245,158,11,0.4)" stroke="#F59E0B" stroke-width="1.5"/>
+          <text x="375" y="138" text-anchor="middle" fill="#FDE68A" font-size="12" font-weight="700">12,5 BTC</text>
+          <text x="375" y="200" text-anchor="middle" fill="#94A3B8" font-size="11.5">2016</text>
+
+          <rect x="450" y="162" width="110" height="18" rx="5" fill="rgba(245,158,11,0.45)" stroke="#F59E0B" stroke-width="1.5"/>
+          <text x="505" y="154" text-anchor="middle" fill="#FDE68A" font-size="12" font-weight="700">6,25 BTC</text>
+          <text x="505" y="200" text-anchor="middle" fill="#94A3B8" font-size="11.5">2020</text>
+
+          <rect x="580" y="170" width="110" height="10" rx="4" fill="#38BDF8" stroke="#7DD3FC" stroke-width="1.5"/>
+          <text x="635" y="158" text-anchor="middle" fill="#38BDF8" font-size="12" font-weight="700">3,125 BTC</text>
+          <text x="635" y="200" text-anchor="middle" fill="#38BDF8" font-size="11.5" font-weight="700">2024 (actuel)</text>
+
+          <rect x="710" y="175" width="110" height="5" rx="2" fill="rgba(16,185,129,0.65)" stroke="#10B981" stroke-width="1.2"/>
+          <text x="765" y="164" text-anchor="middle" fill="#6EE7B7" font-size="12" font-weight="700">1,5625 BTC</text>
+          <text x="765" y="200" text-anchor="middle" fill="#6EE7B7" font-size="11.5">~2028</text>
+        </svg>
+        <div class="guide-svg-caption">À chaque Halving, si la <strong>demande</strong> reste identique mais que la <strong>nouvelle offre</strong> est divisée par 2, la rareté augmente mécaniquement (même logique économique que l'or).</div>
+      </div>
+    </div>
+  `,
+  eth_pos: () => `
+    <div class="guide-detail-drawer">
+      <div class="guide-detail-head">
+        <div>
+          <h3 style="margin:0;font-size:17px;color:#F8FAFC;">⚡ Proof of Work (Bitcoin) vs Proof of Stake (Ethereum)</h3>
+          <span style="font-size:12px;color:#94A3B8;">Les deux grandes méthodes pour sécuriser une blockchain.</span>
+        </div>
+        <button type="button" class="theme-back-btn" data-close-guide-detail>✕ Fermer</button>
+      </div>
+      <div class="guide-steps-row">
+        <div class="guide-step-tile" style="border-color:rgba(245,158,11,0.4);">
+          <strong style="color:#F59E0B;">₿ Proof of Work (Bitcoin)</strong>
+          <p style="margin:4px 0 0;font-size:12.5px;color:#CBD5E1;">Des ordinateurs spécialisés (« mineurs ») dépensent de l'électricité pour résoudre des énigmes mathématiques et sceller chaque bloc. Ultra-robuste et éprouvé depuis 2009.</p>
+        </div>
+        <div class="guide-step-tile" style="border-color:rgba(129,140,248,0.4);">
+          <strong style="color:#A5B4FC;">Ξ Proof of Stake (Ethereum)</strong>
+          <p style="margin:4px 0 0;font-size:12.5px;color:#CBD5E1;">Plus besoin de fermes de serveurs : les détenteurs déposent leurs ETH en garantie (« <strong>staking</strong> ») pour valider les transactions. <strong>99,9 % d'énergie en moins</strong> et un petit rendement versé (ex. Bitvavo Earn).</p>
+        </div>
+      </div>
+    </div>
+  `,
+  crypto_risk: () => `
+    <div class="guide-detail-drawer">
+      <div class="guide-detail-head">
+        <div>
+          <h3 style="margin:0;font-size:17px;color:#F8FAFC;">🛡️ Les 4 règles d'or pour investir sereinement en crypto</h3>
+          <span style="font-size:12px;color:#94A3B8;">Comment profiter du potentiel sans mettre en danger son patrimoine.</span>
+        </div>
+        <button type="button" class="theme-back-btn" data-close-guide-detail>✕ Fermer</button>
+      </div>
+      <div class="guide-steps-row">
+        <div class="guide-step-tile"><strong>1. Petite poche</strong><span style="font-size:12px;color:#94A3B8;">2 % à 5 % du patrimoine global suffit largement pour s'exposer sans empêcher de dormir.</span></div>
+        <div class="guide-step-tile"><strong>2. DCA patient</strong><span style="font-size:12px;color:#94A3B8;">Acheter régulièrement de petites sommes lisse les prix face aux montagnes russes.</span></div>
+        <div class="guide-step-tile"><strong>3. Rester sur les piliers</strong><span style="font-size:12px;color:#94A3B8;">Bitcoin &amp; Ethereum concentrent l'essentiel du marché et survivent aux cycles baissiers.</span></div>
+        <div class="guide-step-tile"><strong>4. Fiscalité simple</strong><span style="font-size:12px;color:#94A3B8;">En France, les échanges <em>crypto ↔ crypto</em> ne sont pas imposés : seule la reconversion en euros déclenche la flat tax (31,4 %).</span></div>
+      </div>
+    </div>
+  `,
+};
+
 function renderGuideTab(tabKey) {
   const content = document.getElementById("guide-content");
   if (!content) return;
   document.querySelectorAll(".guide-tab").forEach((t) => t.classList.toggle("active", t.dataset.guideTab === tabKey));
   content.innerHTML = (GUIDE_SECTIONS[tabKey] || GUIDE_SECTIONS.enveloppes)();
+
+  // Brancher les cartes cliquables avec tiroir de détail & schémas en dessous
+  content.querySelectorAll("[data-detail-key]").forEach((card) => {
+    card.addEventListener("click", () => {
+      const key = card.dataset.detailKey;
+      const slot = document.getElementById("guide-detail-slot");
+      if (!slot || !GUIDE_DETAILS[key]) return;
+      const alreadyOpen = card.classList.contains("active-guide-card");
+      content.querySelectorAll("[data-detail-key]").forEach((c) => c.classList.remove("active-guide-card"));
+      if (alreadyOpen) {
+        slot.innerHTML = "";
+        return;
+      }
+      card.classList.add("active-guide-card");
+      slot.innerHTML = GUIDE_DETAILS[key]();
+      slot.querySelector("[data-close-guide-detail]")?.addEventListener("click", () => {
+        card.classList.remove("active-guide-card");
+        slot.innerHTML = "";
+      });
+      setTimeout(() => slot.scrollIntoView({ behavior: "smooth", block: "nearest" }), 40);
+    });
+  });
+
   if (tabKey === "simulateurs") {
     const updateCi = () => {
       const dca = Number(document.getElementById("g-ci-dca")?.value) || 200;
