@@ -1,0 +1,7236 @@
+/* ==========================================================================
+   Patrimoine & Bourse — Application Logic
+   100% Static (GitHub Pages ready) — CSV Google Sheets + CoinGecko + ECharts
+   ========================================================================== */
+
+const URL_RELAIS =
+  'https://script.google.com/macros/s/AKfycbwL2aQVpHj6WTizptwuTrTrZ4ghizarMbGBTW2g4JcMyhmD6TMP1yyULvB2C3MuHyg/exec';
+
+const CSV_URL =
+  'https://docs.google.com/spreadsheets/d/e/2PACX-1vS_MBx3T7aXYHJP-MHAxD-z4TGTDU-_BUZ_qoKnShxSdanTvSeauIZnZqC0Ins72lgMX-DAk95yEGVl/pub?gid=2051716530&single=true&output=csv';
+
+const TRANSACTIONS_URLS = {
+  david:
+    'https://docs.google.com/spreadsheets/d/e/2PACX-1vS_MBx3T7aXYHJP-MHAxD-z4TGTDU-_BUZ_qoKnShxSdanTvSeauIZnZqC0Ins72lgMX-DAk95yEGVl/pub?gid=506843529&single=true&output=csv',
+  crypto:
+    'https://docs.google.com/spreadsheets/d/e/2PACX-1vS_MBx3T7aXYHJP-MHAxD-z4TGTDU-_BUZ_qoKnShxSdanTvSeauIZnZqC0Ins72lgMX-DAk95yEGVl/pub?gid=970088830&single=true&output=csv',
+  vero:
+    'https://docs.google.com/spreadsheets/d/e/2PACX-1vS_MBx3T7aXYHJP-MHAxD-z4TGTDU-_BUZ_qoKnShxSdanTvSeauIZnZqC0Ins72lgMX-DAk95yEGVl/pub?gid=1198709616&single=true&output=csv',
+  alexis:
+    'https://docs.google.com/spreadsheets/d/e/2PACX-1vS_MBx3T7aXYHJP-MHAxD-z4TGTDU-_BUZ_qoKnShxSdanTvSeauIZnZqC0Ins72lgMX-DAk95yEGVl/pub?gid=448966120&single=true&output=csv',
+};
+
+const IMMO_DAVID_CSV_URL =
+  'https://docs.google.com/spreadsheets/d/e/2PACX-1vS_MBx3T7aXYHJP-MHAxD-z4TGTDU-_BUZ_qoKnShxSdanTvSeauIZnZqC0Ins72lgMX-DAk95yEGVl/pub?gid=1250881757&single=true&output=csv';
+
+const BILAN_PERSO_CSV_URL =
+  'https://docs.google.com/spreadsheets/d/e/2PACX-1vS_MBx3T7aXYHJP-MHAxD-z4TGTDU-_BUZ_qoKnShxSdanTvSeauIZnZqC0Ins72lgMX-DAk95yEGVl/pub?gid=0&single=true&output=csv';
+
+const COINGECKO_URL =
+  'https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum&vs_currencies=eur&include_24hr_change=true';
+
+const REFRESH_INTERVAL_MS = 15 * 60 * 1000; // 15 minutes
+const PFU_RATE = 0.314; // 31.4% PFU (Crypto / CTO)
+const PS_AV_RATE = 0.172; // 17.2% Prélèvements sociaux (Assurance-Vie / PEA)
+
+const COLORS = {
+  up: '#10B981',
+  down: '#EF4444',
+  accent: '#38BDF8',
+  warn: '#F59E0B',
+  purple: '#A78BFA',
+  pink: '#F472B6',
+  teal: '#2DD4BF',
+  slate: '#94A3B8',
+  border: '#475569',
+  bgMain: '#1E222A',
+  bgSurface: '#353B45',
+};
+
+// Application State
+const state = {
+  rawData: null,
+  transactionsByOwner: {
+    david: [],
+    crypto: [],
+    vero: [],
+    alexis: [],
+  },
+  immoDavidDetail: {
+    summary: [],
+    moves: [],
+  },
+  etfSummary: [],
+  cryptoSummary: { btc: null, eth: null },
+  bilanPerso: {
+    david: [],
+    alexis: [],
+    monthLabel: '',
+  },
+  marketIndices: {
+    activeIndex: 'sp500',
+    sp500: { level: NaN, varPct: NaN, capMrd: NaN, items: [] },
+    msci: { capMrd: NaN, items: [] },
+    em: { capMrd: NaN, items: [] },
+  },
+  txFilters: {
+    owner: 'david',
+    asset: 'ALL',
+    org: 'ALL',
+    inPortfolioOnly: true,
+  },
+  cryptoPrices: {
+    btc: { eur: null, change24h: null },
+    eth: { eur: null, change24h: null },
+  },
+  selectedPortfolioId: 'david_global',
+  selectedMacroId: null,
+  chartMode: "line",
+  lastTvChartKey: null,
+  explorerCategory: null,
+  selectedSupportName: null,
+  macroHistoryCache: {},
+  relayCache: {},
+  intradayPortfolioCache: {},
+  taxModeNet: false,
+  period: 'MAX',
+  comparePru: false,
+  assetFilter: 'ALL',
+  activeTab: 'avoirs',
+  lastUpdated: null,
+  refreshTimer: null,
+  charts: {
+    main: null,
+    geoDonut: null,
+    allocationBar: null,
+  },
+};
+
+/* ==================== NUMBER & DATE UTILITIES ==================== */
+
+/**
+ * Nettoie un nombre au format français (espaces insécables, €, virgule décimale).
+ */
+function parseFrenchNumber(val) {
+  if (val === null || val === undefined) return NaN;
+  if (typeof val === 'number') return val;
+  const cleaned = String(val)
+    .replace(/[\u00A0\u202F\s]/g, '')
+    .replace(/€/g, '')
+    .replace(/%/g, '')
+    .replace(/,/g, '.')
+    .trim();
+  if (!cleaned || cleaned === '-' || cleaned === '—') return NaN;
+  const num = parseFloat(cleaned);
+  return Number.isFinite(num) ? num : NaN;
+}
+
+/**
+ * Parse une date DD/MM/YYYY en objet Date UTC-safe.
+ */
+function parseFrDate(str) {
+  if (!str) return null;
+  const parts = String(str).trim().split('/');
+  if (parts.length !== 3) return null;
+  const day = parseInt(parts[0], 10);
+  const month = parseInt(parts[1], 10) - 1;
+  let year = parseInt(parts[2], 10);
+  if (!Number.isFinite(day) || !Number.isFinite(month) || !Number.isFinite(year)) return null;
+  if (year < 100) year += 2000;
+  return new Date(year, month, day);
+}
+
+function formatEur(val, decimals = 0) {
+  if (!Number.isFinite(val)) return '-- €';
+  return new Intl.NumberFormat('fr-FR', {
+    style: 'currency',
+    currency: 'EUR',
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  }).format(val);
+}
+
+function formatSignedEur(val, decimals = 0) {
+  if (!Number.isFinite(val)) return '-- €';
+  const sign = val > 0 ? '+' : '';
+  return `${sign}${formatEur(val, decimals)}`;
+}
+
+function formatPct(val, decimals = 2) {
+  if (!Number.isFinite(val)) return '-- %';
+  const sign = val > 0 ? '+' : '';
+  return `${sign}${val.toFixed(decimals).replace('.', ',')} %`;
+}
+
+function formatMonthLabel(dateObj) {
+  return dateObj.toLocaleDateString('fr-FR', { month: 'short', year: 'numeric' });
+}
+
+function formatShortDate(dateObj) {
+  return dateObj.toLocaleDateString('fr-FR', { month: 'short', year: '2-digit' });
+}
+
+/* ==================== CSV PARSING (_DATA_API) ==================== */
+
+function parseCsvRows(rows) {
+  // Bloc A: Colonnes A (0) et B (1), lignes 2 à 24+ (index 1 à 34)
+  const kv = {};
+  for (let r = 1; r < Math.min(rows.length, 35); r++) {
+    const key = (rows[r][0] || '').trim();
+    const rawVal = rows[r][1];
+    if (key) {
+      kv[key] = parseFrenchNumber(rawVal);
+    }
+  }
+
+  // Bloc B: Colonnes D (3) et E (4), lignes 2 à 8 (index 1 à 7)
+  const geoAndEtf = [];
+  for (let r = 1; r < Math.min(rows.length, 12); r++) {
+    const label = (rows[r][3] || '').trim();
+    const amount = parseFrenchNumber(rows[r][4]);
+    if (label && Number.isFinite(amount)) {
+      geoAndEtf.push({ label, amount });
+    }
+  }
+
+  // Bloc C: Colonnes G à K (6 à 10), lignes 2 à 3 (index 1 à 2)
+  const scpi = [];
+  for (let r = 1; r < Math.min(rows.length, 6); r++) {
+    const titulaire = (rows[r][6] || '').trim();
+    if (!titulaire) continue;
+    const investi = parseFrenchNumber(rows[r][7]);
+    const fraisBaisse = parseFrenchNumber(rows[r][8]);
+    const loyersHausse = parseFrenchNumber(rows[r][9]);
+    const netAvoir = parseFrenchNumber(rows[r][10]);
+    if (Number.isFinite(investi) || Number.isFinite(netAvoir)) {
+      scpi.push({
+        titulaire,
+        investi: Number.isFinite(investi) ? investi : 0,
+        fraisBaisse: Number.isFinite(fraisBaisse) ? fraisBaisse : 0,
+        loyersHausse: Number.isFinite(loyersHausse) ? loyersHausse : 0,
+        netAvoir: Number.isFinite(netAvoir) ? netAvoir : 0,
+      });
+    }
+  }
+
+  // Bloc D: À partir de la colonne M (index 12)
+  // Ligne 1 (index 0) contient les en-têtes
+  const history = [];
+  for (let r = 1; r < rows.length; r++) {
+    const row = rows[r];
+    if (!row || row.length <= 13) continue;
+    const dateStr = (row[12] || '').trim();
+    const dateObj = parseFrDate(dateStr);
+    if (!dateObj) continue;
+
+    const david = parseFrenchNumber(row[13]);
+    const vero = parseFrenchNumber(row[14]);
+    const total = parseFrenchNumber(row[16]);
+
+    // Colonnes S à X (index 19 à 24)
+    const monetaire = parseFrenchNumber(row[19]);
+    const immo = parseFrenchNumber(row[20]);
+    const actions = parseFrenchNumber(row[21]);
+    const obligations = parseFrenchNumber(row[22]);
+    const crypto = parseFrenchNumber(row[23]);
+    const or = parseFrenchNumber(row[24]);
+
+    history.push({
+      dateStr,
+      dateObj,
+      timestamp: dateObj.getTime(),
+      david: Number.isFinite(david) ? david : null,
+      vero: Number.isFinite(vero) ? vero : null,
+      total: Number.isFinite(total) ? total : null,
+      alloc: {
+        monetaire: Number.isFinite(monetaire) ? monetaire : 0,
+        immo: Number.isFinite(immo) ? immo : 0,
+        actions: Number.isFinite(actions) ? actions : 0,
+        obligations: Number.isFinite(obligations) ? obligations : 0,
+        crypto: Number.isFinite(crypto) ? crypto : 0,
+        or: Number.isFinite(or) ? or : 0,
+      },
+    });
+  }
+
+  // Tri chronologique croissant (janvier 2023 -> novembre 2026)
+  history.sort((a, b) => a.timestamp - b.timestamp);
+
+  // Calcul d'une série consolidée continue (utile quand Véro n'est pas relevée tous les mois)
+  let lastVero = null;
+  history.forEach((pt) => {
+    if (pt.vero !== null) lastVero = pt.vero;
+    pt.totalEstimated =
+      pt.total !== null
+        ? pt.total
+        : pt.david !== null && lastVero !== null
+          ? pt.david + lastVero
+          : null;
+  });
+
+  return { kv, geoAndEtf, scpi, history };
+}
+
+/* ==================== PORTFOLIO COMPUTATION ==================== */
+
+function getTaxDeduction(pv, rate) {
+  if (!Number.isFinite(pv) || pv <= 0) return 0;
+  return pv * rate;
+}
+
+function buildPortfolios(data) {
+  const { kv, scpi, history } = data;
+  const latestHist = history.length ? history[history.length - 1] : null;
+  const latestTotalRow = [...history].reverse().find((h) => h.total !== null) || latestHist;
+
+  const bourseDavidBrut = kv.BOURSE_DAVID_BRUT || 0;
+  const bourseDavidPru = kv.BOURSE_DAVID_PRU || 0;
+  const bourseDavidPv = Number.isFinite(kv.BOURSE_DAVID_PV)
+    ? kv.BOURSE_DAVID_PV
+    : bourseDavidBrut - bourseDavidPru;
+  const bourseDavidJour = kv.BOURSE_DAVID_JOUR || 0;
+
+  const cryptoDavidBrut = kv.CRYPTO_DAVID_BRUT || 0;
+  const cryptoDavidPru = kv.CRYPTO_DAVID_PRU || 0;
+  const cryptoDavidPv = Number.isFinite(kv.CRYPTO_DAVID_PV)
+    ? kv.CRYPTO_DAVID_PV
+    : cryptoDavidBrut - cryptoDavidPru;
+
+  const bourseVeroBrut = kv.BOURSE_VERO_BRUT || 0;
+  const bourseVeroPru = kv.BOURSE_VERO_PRU || 0;
+  const bourseVeroPv = bourseVeroBrut - bourseVeroPru;
+  const bourseVeroJour = kv.BOURSE_VERO_JOUR || 0;
+
+  const bourseAlexisBrut = kv.BOURSE_ALEXIS_BRUT || 0;
+  const bourseAlexisPru = kv.BOURSE_ALEXIS_PRU || 0;
+  const bourseAlexisPv = bourseAlexisBrut - bourseAlexisPru;
+  const bourseAlexisJour = kv.BOURSE_ALEXIS_JOUR || 0;
+
+  const immoInvesti = scpi.reduce((acc, s) => acc + s.investi, 0);
+  const immoNet = scpi.reduce((acc, s) => acc + s.netAvoir, 0);
+  const immoPv = immoNet - immoInvesti;
+
+  // Ventilation fiscale : 17,2 % PS sur PEA et Assurance-Vie/PER/SCPI, 31,4 % PFU sur Crypto
+  const bourseDavidTax = getTaxDeduction(bourseDavidPv, PS_AV_RATE);
+  const cryptoDavidTax = getTaxDeduction(cryptoDavidPv, PFU_RATE);
+  const bourseVeroTax = getTaxDeduction(bourseVeroPv, PS_AV_RATE);
+  const bourseAlexisTax = getTaxDeduction(bourseAlexisPv, PS_AV_RATE);
+  const immoTax = getTaxDeduction(immoPv, PS_AV_RATE);
+
+  const davidGlobalNet = latestHist && latestHist.david !== null
+    ? latestHist.david
+    : bourseDavidBrut - bourseDavidTax + (cryptoDavidBrut - cryptoDavidTax);
+  const davidImmoRow = scpi.find((s) => s.titulaire.toLowerCase().includes('david'));
+  const davidImmoPvNet = davidImmoRow ? davidImmoRow.netAvoir - davidImmoRow.investi : 0;
+  const davidGlobalTax = bourseDavidTax + cryptoDavidTax + getTaxDeduction(davidImmoPvNet, PS_AV_RATE);
+  const davidGlobalBrut = davidGlobalNet + davidGlobalTax;
+  const davidGlobalPvBrut = bourseDavidPv + cryptoDavidPv + davidImmoPvNet + getTaxDeduction(davidImmoPvNet, PS_AV_RATE);
+  const davidGlobalPru = davidGlobalBrut - davidGlobalPvBrut;
+
+  const totalFoyerNet =
+    (latestTotalRow?.totalEstimated ?? davidGlobalNet + (bourseVeroBrut - bourseVeroTax)) +
+    (bourseAlexisBrut - bourseAlexisTax);
+  const totalFoyerTax = bourseDavidTax + cryptoDavidTax + bourseVeroTax + bourseAlexisTax + immoTax;
+  const totalFoyerBrut = totalFoyerNet + totalFoyerTax;
+  const totalFoyerPvBrut = bourseDavidPv + cryptoDavidPv + bourseVeroPv + bourseAlexisPv + immoPv + immoTax;
+  const totalFoyerPru = totalFoyerBrut - totalFoyerPvBrut;
+  const totalFoyerJour = bourseDavidJour + bourseVeroJour + bourseAlexisJour;
+
+  const cryptoTx = state.transactionsByOwner.crypto || [];
+  const btcParts = cryptoTx
+    .filter((t) => t.inPortfolio && t.ticker.toUpperCase().includes('BTC') && Number.isFinite(t.nbParts))
+    .reduce((s, t) => s + t.nbParts, 0);
+  const ethParts = cryptoTx
+    .filter((t) => t.inPortfolio && t.ticker.toUpperCase().includes('ETH') && Number.isFinite(t.nbParts))
+    .reduce((s, t) => s + t.nbParts, 0);
+  const btcPrice = state.cryptoPrices.btc.eur;
+  const ethPrice = state.cryptoPrices.eth.eur;
+  const btcChg = state.cryptoPrices.btc.change24h;
+  const ethChg = state.cryptoPrices.eth.change24h;
+  let cryptoDavidJour = NaN;
+  if (Number.isFinite(btcPrice) && Number.isFinite(btcChg) && Number.isFinite(ethPrice) && Number.isFinite(ethChg)) {
+    const bVal = btcParts * btcPrice;
+    const eVal = ethParts * ethPrice;
+    cryptoDavidJour = (bVal - bVal / (1 + btcChg / 100)) + (eVal - eVal / (1 + ethChg / 100));
+  }
+
+  const rawList = [
+    {
+      id: 'david_global',
+      name: 'David — Patrimoine Global',
+      shortName: 'David — Global',
+      tag: 'Global',
+      subtitle: 'Actions/ETF, Obligations, SCPI, Monétaire, Crypto & Or',
+      icon: 'user-check',
+      brut: davidGlobalBrut,
+      pru: davidGlobalPru,
+      pv: davidGlobalPvBrut,
+      jour: bourseDavidJour,
+      tax: davidGlobalTax,
+      taxNote: '17,2 % PS (PEA/AV) + 31,4 % PFU Crypto',
+      historyKey: 'david',
+    },
+    {
+      id: 'david_bourse',
+      name: 'David — Bourse & ETF',
+      shortName: 'David — Bourse & ETF',
+      tag: 'PEA / AV / PER',
+      subtitle: 'Fortuneo, Linxea Spirit 2 & PER',
+      favicon: 'icons/Fortuneo.jpg',
+      brut: bourseDavidBrut,
+      pru: bourseDavidPru,
+      pv: bourseDavidPv,
+      jour: bourseDavidJour,
+      tax: bourseDavidTax,
+      taxNote: '17,2 % PS (PEA & Assurance-Vie)',
+      historyKey: 'actions',
+    },
+    {
+      id: 'david_crypto',
+      name: 'David — Crypto',
+      shortName: 'David — Crypto',
+      tag: 'BTC / ETH',
+      subtitle: 'Actifs numériques (Bitcoin, Ethereum)',
+      favicon: 'icons/Bitcoin.jpg',
+      brut: cryptoDavidBrut,
+      pru: cryptoDavidPru,
+      pv: cryptoDavidPv,
+      jour: cryptoDavidJour,
+      tax: cryptoDavidTax,
+      taxNote: 'PFU 31,4 % sur plus-value nette',
+      historyKey: 'crypto',
+    },
+    {
+      id: 'immo_scpi',
+      name: 'Immobilier SCPI / SCI',
+      shortName: 'Immobilier SCPI',
+      tag: 'Remake Live',
+      subtitle: 'SCPI active de David (Linxea Spirit 2 — Remake Live)',
+      favicon: 'icons/remakelive.jpg',
+      brut: latestHist?.alloc?.immo > 0 ? latestHist.alloc.immo : immoNet,
+      pru: 26801.5,
+      pv: (latestHist?.alloc?.immo > 0 ? latestHist.alloc.immo : immoNet) - 26801.5,
+      jour: NaN,
+      tax: 0,
+      taxNote: 'SCPI active Remake Live (nette de frais)',
+      historyKey: 'immo',
+    },
+  ];
+
+  return rawList.map((p) => {
+    const val = state.taxModeNet ? p.brut - p.tax : p.brut;
+    const pvNet = state.taxModeNet ? p.pv - p.tax : p.pv;
+    const pvPct = p.pru > 0 ? (pvNet / p.pru) * 100 : 0;
+    const dayPct = val > 0 && Number.isFinite(p.jour) ? (p.jour / val) * 100 : NaN;
+    return {
+      ...p,
+      displayVal: val,
+      displayPv: pvNet,
+      pvPct,
+      dayPct,
+    };
+  });
+}
+
+/* ==================== RENDERING: SIDEBAR ==================== */
+
+function renderSidebarPortfolios(portfolios) {
+  const container = document.getElementById('portfolio-list');
+  container.innerHTML = '';
+
+  portfolios.forEach((p) => {
+    const isActive = !state.selectedMacroId && p.id === state.selectedPortfolioId;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `portfolio-card${isActive ? ' active' : ''}`;
+    btn.setAttribute('role', 'option');
+    btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+
+    const iconHtml = p.favicon
+      ? `<img src="${p.favicon}" alt="" loading="lazy" />`
+      : `<i data-lucide="${p.icon || 'wallet'}"></i>`;
+
+    const pvClass = p.displayPv > 0 ? 'up' : p.displayPv < 0 ? 'down' : 'neutral';
+    const dayClass = p.jour > 0 ? 'up' : p.jour < 0 ? 'down' : 'neutral';
+    const dayStr = Number.isFinite(p.jour) ? `${formatSignedEur(p.jour, 0)}` : '—';
+
+    btn.innerHTML = `
+      <div class="portfolio-card-top">
+        <div class="portfolio-name-wrap">
+          <span class="portfolio-mini-icon">${iconHtml}</span>
+          <span class="portfolio-name">${p.shortName}</span>
+        </div>
+        <span class="portfolio-card-val tabular-nums">${formatEur(p.displayVal, 0)}</span>
+      </div>
+      <div class="portfolio-card-bottom">
+        <span class="pv-text ${pvClass} tabular-nums">PV <span class="money-mask">${formatSignedEur(p.displayPv, 0)}</span> (${formatPct(p.pvPct, 1)})</span>
+        <span class="day-text ${dayClass} money-mask tabular-nums">${dayStr}</span>
+      </div>
+    `;
+
+    btn.addEventListener('click', () => {
+      state.selectedPortfolioId = p.id;
+      state.selectedMacroId = null;
+      state.selectedSupportName = null;
+      setDefaultPeriod(p.id === 'immo_scpi' ? 'MAX' : '1J');
+      if (p.id !== 'david_global') {
+        state.explorerCategory = null;
+      }
+      // Synchronise le titulaire de l'onglet "Achats par actif" avec le portefeuille cliqué
+      let nextOwner = state.txFilters.owner;
+      if (p.id === 'david_crypto') nextOwner = 'crypto';
+      else if (p.id === 'david_bourse' || p.id === 'david_global') nextOwner = 'david';
+      if (nextOwner !== state.txFilters.owner) {
+        state.txFilters.owner = nextOwner;
+        state.txFilters.asset = 'ALL';
+        state.txFilters.org = 'ALL';
+      }
+      closeMobileSidebar();
+      renderAll();
+    });
+
+    container.appendChild(btn);
+  });
+}
+
+function buildMiniSparklineSvg(points, isUp) {
+  if (!points || points.length < 2) return '';
+  const w = 56;
+  const h = 22;
+  const vals = points.map((p) => p.value);
+  const min = Math.min(...vals);
+  const max = Math.max(...vals);
+  const span = max - min || 1;
+  const coords = vals
+    .map((v, i) => {
+      const x = (i / (vals.length - 1)) * w;
+      const y = h - 2 - ((v - min) / span) * (h - 4);
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(' ');
+  const color = isUp ? COLORS.up : COLORS.down;
+  return `<svg class="macro-sparkline" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><polyline fill="none" stroke="${color}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" points="${coords}"/></svg>`;
+}
+
+function renderMacroWidgets(kv) {
+  const container = document.getElementById('macro-list');
+  const vix = kv.MACRO_VIX;
+  let vixClass = 'calm';
+  let vixLabel = 'Calme';
+  if (Number.isFinite(vix)) {
+    if (vix > 25) {
+      vixClass = 'panic';
+      vixLabel = 'Panique';
+    } else if (vix >= 18) {
+      vixClass = 'tension';
+      vixLabel = 'Tension';
+    }
+  }
+
+  const btc = state.cryptoPrices.btc;
+  const eth = state.cryptoPrices.eth;
+  const sp500Idx = state.marketIndices?.sp500;
+  const msciIdx = state.marketIndices?.msci;
+  const cw8Item = state.etfSummary?.find((e) => e.name.startsWith('CW8'));
+
+  const items = [
+    {
+      id: 'sp500',
+      icon: '<img src="icons/SP500.jpg" alt="S&P 500" style="width:18px;height:18px;border-radius:4px;object-fit:cover;" />',
+      label: 'S&P 500',
+      sub: sp500Idx && Number.isFinite(sp500Idx.capMrd) ? `Cap. ${formatEur(sp500Idx.capMrd, 0).replace('€', 'Mrd $')}` : 'Indice US (^GSPC)',
+      val: sp500Idx && Number.isFinite(sp500Idx.level) ? sp500Idx.level.toFixed(2).replace('.', ',') : '--',
+      extra:
+        sp500Idx && Number.isFinite(sp500Idx.varPct)
+          ? `<span class="crypto-change ${sp500Idx.varPct >= 0 ? 'up' : 'down'} tabular-nums">${formatPct(sp500Idx.varPct, 2)}</span>`
+          : '',
+    },
+    {
+      id: 'eurusd',
+      icon: '<img src="icons/EURUS.jpg" alt="EUR/USD" style="width:18px;height:18px;border-radius:4px;object-fit:cover;" />',
+      label: 'EUR / USD',
+      sub: 'Taux de change (BCE / Yahoo)',
+      val: Number.isFinite(kv.MACRO_EURUSD) ? kv.MACRO_EURUSD.toFixed(4).replace('.', ',') : '--',
+      extra: '',
+    },
+    {
+      id: 'us10y',
+      icon: '<i data-lucide="landmark"></i>',
+      label: 'Taux US 10 ans',
+      sub: 'US10Y Treasury (^TNX)',
+      val: Number.isFinite(kv.MACRO_US10Y) ? `${kv.MACRO_US10Y.toFixed(3).replace('.', ',')} %` : '--',
+      extra: '',
+    },
+    {
+      id: 'vix',
+      icon: '<i data-lucide="activity"></i>',
+      label: 'Indice VIX',
+      sub: 'Volatilité S&P 500 (^VIX)',
+      val: Number.isFinite(vix) ? vix.toFixed(2).replace('.', ',') : '--',
+      extra: Number.isFinite(vix) ? `<span class="vix-badge ${vixClass}">${vixLabel}</span>` : '',
+    },
+    {
+      id: 'btc',
+      icon: '<img src="icons/Bitcoin.jpg" alt="BTC" style="width:18px;height:18px;border-radius:50%;object-fit:cover;" />',
+      label: 'Bitcoin (BTC)',
+      sub: 'CoinGecko Live',
+      val: btc.eur ? formatEur(btc.eur, 0) : 'Chargement...',
+      extra:
+        btc.change24h !== null
+          ? `<span class="crypto-change ${btc.change24h >= 0 ? 'up' : 'down'} tabular-nums">${formatPct(btc.change24h, 2)} (24h)</span>`
+          : '',
+    },
+    {
+      id: 'eth',
+      icon: '<span style="color:#627EEA;font-weight:700;">Ξ</span>',
+      label: 'Ethereum (ETH)',
+      sub: 'CoinGecko Live',
+      val: eth.eur ? formatEur(eth.eur, 0) : 'Chargement...',
+      extra:
+        eth.change24h !== null
+          ? `<span class="crypto-change ${eth.change24h >= 0 ? 'up' : 'down'} tabular-nums">${formatPct(eth.change24h, 2)} (24h)</span>`
+          : '',
+    },
+  ];
+
+  container.innerHTML = items
+    .map((item) => {
+      const sparkPts = state.macroHistoryCache[`${item.id}_1J`] || state.relayCache[`${MACRO_META[item.id]?.yahooSymbol}_1d`];
+      const sparkUp = sparkPts && sparkPts.length >= 2 ? sparkPts[sparkPts.length - 1].value >= sparkPts[0].value : true;
+      const sparkSvg = sparkPts ? buildMiniSparklineSvg(sparkPts, sparkUp) : '';
+      return `
+    <button type="button" class="macro-card${state.selectedMacroId === item.id ? ' active' : ''}" data-macro-id="${item.id}">
+      <div class="macro-left">
+        <div class="macro-icon">${item.icon}</div>
+        <div>
+          <span class="macro-label">${item.label}</span>
+          <span class="macro-sub">${item.sub}</span>
+        </div>
+      </div>
+      ${sparkSvg}
+      <div class="macro-right">
+        <span class="macro-val tabular-nums">${item.val}</span>
+        ${item.extra}
+      </div>
+    </button>
+  `;
+    })
+    .join('');
+
+  container.querySelectorAll('.macro-card').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.selectedMacroId = btn.dataset.macroId;
+      setDefaultPeriod('1J');
+      closeMobileSidebar();
+      renderAll();
+      loadMacroChart(state.selectedMacroId);
+    });
+  });
+
+  renderEtfSidebarWidgets();
+}
+
+function renderEtfSidebarWidgets() {
+  const container = document.getElementById('etf-sidebar-list');
+  if (!container) return;
+
+  const findEtf = (prefix) => state.etfSummary?.find((e) => e.name.startsWith(prefix));
+
+  const etfItems = [
+    { id: 'etf_sp5', ticker: 'SP5.PA', label: 'S&P 500 (AV/PER)', sub: 'Amundi SP5.PA', ref: findEtf('SP5 Av'), iconImg: 'icons/SP500.jpg' },
+    { id: 'etf_cw8', ticker: 'CW8.PA', label: 'MSCI World (CW8)', sub: 'Amundi CW8.PA', ref: findEtf('CW8') },
+    { id: 'etf_ewld', ticker: 'EWLD.PA', label: 'MSCI World (EWLD)', sub: 'Amundi EWLD.PA', ref: findEtf('EWLD') },
+    { id: 'etf_aeem', ticker: 'AEEM.PA', label: 'Émergents (AEEM)', sub: 'Amundi AEEM.PA', ref: findEtf('AEEM'), iconImg: 'icons/emergingmarkets.jpg' },
+    { id: 'etf_gold', ticker: 'GOLD.MI', label: 'Or Physique (GOLD)', sub: 'Amundi GOLD.MI', ref: findEtf('GOLD'), iconImg: 'icons/gold.jpg' },
+  ];
+
+  container.innerHTML = etfItems
+    .map((item) => {
+      const sparkPts = state.macroHistoryCache[`${item.id}_1J`] || state.relayCache[`${item.ticker}_1d`];
+      const sparkUp = sparkPts && sparkPts.length >= 2 ? sparkPts[sparkPts.length - 1].value >= sparkPts[0].value : true;
+      const sparkSvg = sparkPts ? buildMiniSparklineSvg(sparkPts, sparkUp) : '';
+      const lastVal =
+        sparkPts && sparkPts.length
+          ? sparkPts[sparkPts.length - 1].value
+          : item.ref && Number.isFinite(item.ref.cours)
+            ? item.ref.cours
+            : NaN;
+      const iconHtml = item.iconImg
+        ? `<img src="${item.iconImg}" alt="${item.label}" style="width:18px;height:18px;border-radius:4px;object-fit:cover;" />`
+        : '<i data-lucide="line-chart"></i>';
+
+      return `
+    <button type="button" class="macro-card${state.selectedMacroId === item.id ? ' active' : ''}" data-macro-id="${item.id}">
+      <div class="macro-left">
+        <div class="macro-icon">${iconHtml}</div>
+        <div>
+          <span class="macro-label">${item.label}</span>
+          <span class="macro-sub">${item.sub}</span>
+        </div>
+      </div>
+      ${sparkSvg}
+      <div class="macro-right">
+        <span class="macro-val tabular-nums">${Number.isFinite(lastVal) ? formatEur(lastVal, 2) : '--'}</span>
+      </div>
+    </button>
+  `;
+    })
+    .join('');
+
+  container.querySelectorAll('.macro-card').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.selectedMacroId = btn.dataset.macroId;
+      setDefaultPeriod('1J');
+      closeMobileSidebar();
+      renderAll();
+      loadMacroChart(state.selectedMacroId);
+    });
+  });
+}
+
+/* ==================== RENDERING: HERO HEADER ==================== */
+
+function renderHeroHeader(portfolio, kv) {
+  document.getElementById('breadcrumb-active').textContent = portfolio.name;
+  document.getElementById('hero-title').textContent = portfolio.name;
+  document.getElementById('hero-tag').textContent = portfolio.tag;
+  document.getElementById('hero-subtitle').textContent = portfolio.subtitle;
+
+  // Réafficher les badges portefeuille (masqués sur les pages Indices & Macro)
+  document.getElementById('hero-pv-pill')?.classList.remove('hidden');
+  document.getElementById('hero-pru-pill')?.classList.remove('hidden');
+  document.querySelector('.tax-toggle')?.classList.remove('hidden');
+
+  const iconBadge = document.getElementById('hero-icon-badge');
+  if (portfolio.favicon) {
+    iconBadge.innerHTML = `<img src="${portfolio.favicon}" alt="" />`;
+  } else {
+    iconBadge.innerHTML = `<i data-lucide="${portfolio.icon || 'landmark'}"></i>`;
+  }
+
+  animateHeroOdometer(portfolio.displayVal, 2);
+
+  const taxNote = document.getElementById('hero-tax-note');
+  if (state.taxModeNet) {
+    taxNote.textContent = `Net d'impôts (${portfolio.taxNote})`;
+    taxNote.classList.remove('hidden');
+  } else {
+    taxNote.classList.add('hidden');
+  }
+
+  // Day pill
+  const dayPill = document.getElementById('hero-day-pill');
+  const dayValEl = document.getElementById('hero-day-value');
+  dayPill.classList.remove('up', 'down', 'neutral');
+  if (Number.isFinite(portfolio.jour)) {
+    dayPill.classList.add(portfolio.jour > 0 ? 'up' : portfolio.jour < 0 ? 'down' : 'neutral');
+    dayValEl.textContent = `${formatSignedEur(portfolio.jour, 2)} (${formatPct(portfolio.dayPct, 2)})`;
+  } else {
+    dayPill.classList.add('neutral');
+    dayValEl.textContent = 'N/A (mensuel)';
+  }
+
+  // PV pill
+  const pvPill = document.getElementById('hero-pv-pill');
+  const pvValEl = document.getElementById('hero-pv-value');
+  pvPill.classList.remove('up', 'down', 'neutral');
+  pvPill.classList.add(portfolio.displayPv > 0 ? 'up' : portfolio.displayPv < 0 ? 'down' : 'neutral');
+  pvValEl.textContent = `${formatSignedEur(portfolio.displayPv, 2)} (${formatPct(portfolio.pvPct, 2)})`;
+
+  // PRU pill
+  document.getElementById('hero-pru-value').textContent = formatEur(portfolio.pru, 2);
+
+  // ATH Badge (masqué pour Crypto et Immobilier)
+  const athBadge = document.getElementById('ath-badge');
+  const athText = document.getElementById('ath-text');
+  const showAth = portfolio.id === 'david_global' || portfolio.id === 'david_bourse';
+  athBadge.classList.toggle('hidden', !showAth);
+  if (showAth) {
+    const ath = kv.BOURSE_DAVID_ATH;
+    const boursePv = kv.BOURSE_DAVID_PV;
+    const bourseBrut = kv.BOURSE_DAVID_BRUT;
+    if (Number.isFinite(ath) && ath > 0) {
+      const refVal = ath < bourseBrut * 0.7 ? boursePv : bourseBrut;
+      const distPct = ((refVal - ath) / ath) * 100;
+      athBadge.classList.toggle('at-ath', distPct >= -0.5);
+      athText.textContent = `ATH Bourse David : ${formatEur(ath, 0)} (${formatPct(distPct, 1)})`;
+    } else {
+      athText.textContent = 'ATH : --';
+    }
+  }
+
+  // Boutons rapides BTC & ETH dans le bandeau supérieur uniquement pour David — Crypto
+  const cryptoChipsEl = document.getElementById('crypto-hero-chips');
+  if (cryptoChipsEl) {
+    if (portfolio.id === 'david_crypto') {
+      cryptoChipsEl.classList.remove('hidden');
+      const btcInfo = getCryptoCoinStats('btc');
+      const ethInfo = getCryptoCoinStats('eth');
+      const chipHtml = (coin) => {
+        const sparkPts = state.macroHistoryCache[`${coin.id}_1J`];
+        const sparkSvg = sparkPts
+          ? buildMiniSparklineSvg(sparkPts, sparkPts[sparkPts.length - 1].value >= sparkPts[0].value)
+          : '';
+        const chgCls = Number.isFinite(coin.change24h) ? (coin.change24h >= 0 ? 'up' : 'down') : '';
+        return `
+        <button type="button" class="crypto-chip-btn" data-open-macro="${coin.id}">
+          <span class="crypto-chip-icon ${coin.id}">${coin.symbol}</span>
+          <span class="crypto-chip-meta">
+            <span class="crypto-chip-name">${coin.name} · ${coin.weightPct.toFixed(1).replace('.', ',')} %</span>
+            <span class="crypto-chip-val tabular-nums">${formatEur(coin.val, 0)} <span class="${chgCls}" style="font-size:11px;">${Number.isFinite(coin.change24h) ? formatPct(coin.change24h, 2) : ''}</span></span>
+          </span>
+          ${sparkSvg}
+        </button>
+      `;
+      };
+      // Indicateurs revenus passifs Bitvavo Earn (BTC & Staking ETH)
+      const cryptoTxs = state.transactionsByOwner.crypto || [];
+      const calcEarn = (sym) => {
+        const rows = cryptoTxs.filter(
+          (t) =>
+            String(t.organisme || '').toLowerCase().includes('earn') &&
+            String(t.ticker || '').toUpperCase().includes(sym)
+        );
+        const valEur = rows.reduce((s, t) => s + (Number.isFinite(t.valActuelle) ? t.valActuelle : 0), 0);
+        const qty = rows.reduce((s, t) => s + (Number.isFinite(t.nbParts) ? t.nbParts : 0), 0);
+        return { count: rows.length, valEur, qty };
+      };
+      const earnBtc = calcEarn('BTC');
+      const earnEth = calcEarn('ETH');
+      const earnChipHtml = (label, sym, cls, stats) => `
+        <div class="crypto-chip-btn" style="cursor:default;" title="${stats.count} versements Bitvavo Earn (${stats.qty.toFixed(6).replace('.', ',')} ${sym})">
+          <span class="crypto-chip-icon ${cls}" style="font-size:11px;">✦</span>
+          <span class="crypto-chip-meta">
+            <span class="crypto-chip-name">${label} · ${stats.count}</span>
+            <span class="crypto-chip-val up tabular-nums">+${formatEur(stats.valEur, 2)}</span>
+          </span>
+        </div>
+      `;
+
+      cryptoChipsEl.innerHTML =
+        chipHtml(btcInfo) +
+        chipHtml(ethInfo) +
+        earnChipHtml('Earn BTC', 'BTC', 'btc', earnBtc) +
+        earnChipHtml('Staking ETH', 'ETH', 'eth', earnEth);
+      cryptoChipsEl.querySelectorAll('[data-open-macro]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.selectedMacroId = btn.dataset.openMacro;
+          renderAll();
+          loadMacroChart(state.selectedMacroId);
+        });
+      });
+    } else {
+      cryptoChipsEl.classList.add('hidden');
+      cryptoChipsEl.innerHTML = '';
+    }
+  }
+}
+
+function getCryptoCoinStats(coinId) {
+  const isBtc = coinId === 'btc';
+  const tickerMatch = isBtc ? 'BTC' : 'ETH';
+  const txList = state.transactionsByOwner.crypto || [];
+  const partsTx = txList
+    .filter((t) => t.inPortfolio && t.ticker.toUpperCase().includes(tickerMatch) && Number.isFinite(t.nbParts))
+    .reduce((s, t) => s + t.nbParts, 0);
+  const sumObj = state.cryptoSummary?.[coinId] || {};
+  const live = state.cryptoPrices?.[coinId] || {};
+  const parts = Number.isFinite(sumObj.q) && sumObj.q > 0 ? sumObj.q : partsTx;
+  const price = Number.isFinite(live.eur) ? live.eur : NaN;
+  const val = Number.isFinite(price) && parts > 0 ? price * parts : sumObj.val || 0;
+  const pru = Number.isFinite(sumObj.pru) ? sumObj.pru : 0;
+  const prm = Number.isFinite(sumObj.prm) ? sumObj.prm : parts > 0 && pru > 0 ? pru / parts : 0;
+  const gain = Number.isFinite(sumObj.val) && pru > 0 ? val - pru : sumObj.gainT || 0;
+  const gainPct = pru > 0 ? (gain / pru) * 100 : 0;
+
+  const otherId = isBtc ? 'eth' : 'btc';
+  const otherSum = state.cryptoSummary?.[otherId] || {};
+  const otherLive = state.cryptoPrices?.[otherId] || {};
+  const otherPartsTx = txList
+    .filter((t) => t.inPortfolio && t.ticker.toUpperCase().includes(isBtc ? 'ETH' : 'BTC') && Number.isFinite(t.nbParts))
+    .reduce((s, t) => s + t.nbParts, 0);
+  const otherParts = Number.isFinite(otherSum.q) && otherSum.q > 0 ? otherSum.q : otherPartsTx;
+  const otherVal = Number.isFinite(otherLive.eur) && otherParts > 0 ? otherLive.eur * otherParts : otherSum.val || 0;
+  const totVal = val + otherVal;
+
+  return {
+    id: coinId,
+    name: isBtc ? 'Bitcoin (BTC)' : 'Ethereum (ETH)',
+    symbol: isBtc ? '₿' : 'Ξ',
+    color: isBtc ? '#F7931A' : '#627EEA',
+    parts,
+    price,
+    val,
+    pru,
+    prm,
+    gain,
+    gainPct,
+    change24h: Number.isFinite(live.change24h) ? live.change24h : NaN,
+    weightPct: totVal > 0 ? (val / totVal) * 100 : 50,
+  };
+}
+
+/* ==================== RENDERING: MAIN ECHART ==================== */
+
+function filterHistoryByPeriod(history, period) {
+  if (!history.length || period === 'MAX') return history;
+  const latest = history[history.length - 1].dateObj;
+  let cutoff = new Date(latest);
+
+  if (period === '3M') cutoff.setMonth(cutoff.getMonth() - 3);
+  else if (period === '6M') cutoff.setMonth(cutoff.getMonth() - 6);
+  else if (period === '1Y') cutoff.setFullYear(cutoff.getFullYear() - 1);
+  else if (period === '3Y') cutoff.setFullYear(cutoff.getFullYear() - 3);
+  else if (period === 'YTD') cutoff = new Date(latest.getFullYear(), 0, 1);
+
+  const filtered = history.filter((h) => h.dateObj >= cutoff);
+  return filtered.length ? filtered : history;
+}
+
+function renderMainChart(portfolio, data) {
+  const el = document.getElementById('main-chart');
+  if (!state.charts.main) {
+    state.charts.main = echarts.init(el);
+  }
+
+  let dates = [];
+  let seriesName = portfolio.shortName;
+  let values = [];
+
+  if ((state.period === '1J' || state.period === '1S') && state.assetFilter === 'ALL') {
+    const cacheKey = `${portfolio.id}_${state.period}_${state.taxModeNet ? 'net' : 'brut'}`;
+    const cachedIntraday = state.intradayPortfolioCache[cacheKey];
+    if (cachedIntraday && cachedIntraday.length >= 2) {
+      dates = cachedIntraday.map((p) =>
+        p.dateObj.toLocaleString('fr-FR', {
+          day: state.period === '1S' ? '2-digit' : undefined,
+          month: state.period === '1S' ? '2-digit' : undefined,
+          hour: '2-digit',
+          minute: '2-digit',
+        })
+      );
+      values = cachedIntraday.map((p) => Math.round(p.value));
+      seriesName = `${portfolio.shortName} (Intraday 15 min)`;
+    } else if (state.period === '1J') {
+      const todayVal = Math.round(portfolio.displayVal);
+      const yesterdayVal = Number.isFinite(portfolio.jour)
+        ? Math.round(portfolio.displayVal - portfolio.jour)
+        : todayVal;
+      dates = ['Clôture veille', "Aujourd'hui (Direct)"];
+      values = [yesterdayVal, todayVal];
+      // Lancer le calcul intraday 15 min en arrière-plan
+      loadIntradayPortfolioChart(portfolio);
+    } else {
+      const pts = filterHistoryByPeriod(data.history, '3M');
+      const slicePts = pts.slice(-2);
+      dates = slicePts.map((p) => formatShortDate(p.dateObj));
+      values = slicePts.map((p) =>
+        portfolio.historyKey === 'totalEstimated'
+          ? p.totalEstimated
+          : portfolio.historyKey === 'david'
+            ? p.david
+            : portfolio.historyKey === 'vero'
+              ? p.vero
+              : p.alloc[portfolio.historyKey] ?? p.david
+      );
+      if (state.assetFilter === 'ALL' && portfolio.id !== 'immo_scpi') {
+        dates.push("Aujourd'hui");
+        values.push(Math.round(portfolio.displayVal));
+      }
+      loadIntradayPortfolioChart(portfolio);
+    }
+  } else {
+    const pts = filterHistoryByPeriod(
+      data.history,
+      state.period === '1M' || state.period === '1S' ? '3M' : state.period
+    );
+    const slicePts = state.period === '1M' || state.period === '1S' ? pts.slice(-2) : pts;
+    dates = slicePts.map((p) => formatShortDate(p.dateObj));
+
+    if (state.assetFilter !== 'ALL') {
+      const filterLabels = {
+        actions: 'Actions / ETF (David)',
+        immo: 'Immobilier SCPI / SCI (David)',
+        obligations: 'Obligations / Fonds Euros (David)',
+        monetaire: 'Monétaire / Livrets (David)',
+        crypto: 'Cryptomonnaie (David)',
+        or: 'Or (David)',
+      };
+      seriesName = filterLabels[state.assetFilter] || seriesName;
+      values = slicePts.map((p) => p.alloc[state.assetFilter]);
+    } else if (portfolio.historyKey === 'totalEstimated') {
+      values = slicePts.map((p) => p.totalEstimated);
+    } else if (portfolio.historyKey === 'david') {
+      values = slicePts.map((p) => p.david);
+    } else if (portfolio.historyKey === 'vero') {
+      values = slicePts.map((p) => p.vero);
+    } else {
+      values = slicePts.map((p) => p.alloc[portfolio.historyKey] ?? p.david);
+    }
+
+    if ((state.period === '1M' || state.period === '1S') && state.assetFilter === 'ALL' && portfolio.id !== 'immo_scpi') {
+      dates.push("Aujourd'hui");
+      values.push(Math.round(portfolio.displayVal));
+    }
+  }
+
+  const isCrypto1J = portfolio.id === 'david_crypto' && state.period === '1J' && values.length >= 2;
+  const baselineVal = isCrypto1J ? values[0] : null;
+  let splitRatio = 0.5;
+  let yMinC = undefined;
+  let yMaxC = undefined;
+  if (isCrypto1J) {
+    const rawMin = Math.min(...values, baselineVal);
+    const rawMax = Math.max(...values, baselineVal);
+    const pad = (rawMax - rawMin || Math.abs(baselineVal) * 0.01 || 1) * 0.08;
+    yMinC = rawMin - pad;
+    yMaxC = rawMax + pad;
+    splitRatio = Math.min(1, Math.max(0, (yMaxC - baselineVal) / (yMaxC - yMinC)));
+  }
+
+  const lineObj = {
+    name: seriesName,
+    type: 'line',
+    smooth: isCrypto1J ? false : 0.25,
+    connectNulls: true,
+    symbol: 'circle',
+    symbolSize: 6,
+    showSymbol: false,
+    data: values,
+    lineStyle: {
+      width: 2.2,
+      color: isCrypto1J
+        ? new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: COLORS.up },
+            { offset: splitRatio, color: COLORS.up },
+            { offset: Math.min(1, splitRatio + 0.0001), color: COLORS.down },
+            { offset: 1, color: COLORS.down },
+          ])
+        : COLORS.accent,
+    },
+    itemStyle: {
+      color: isCrypto1J ? (params) => (params.value >= baselineVal ? COLORS.up : COLORS.down) : COLORS.accent,
+    },
+    areaStyle: {
+      color: isCrypto1J
+        ? new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: 'rgba(16, 185, 129, 0.28)' },
+            { offset: splitRatio, color: 'rgba(16, 185, 129, 0.04)' },
+            { offset: Math.min(1, splitRatio + 0.0001), color: 'rgba(239, 68, 68, 0.04)' },
+            { offset: 1, color: 'rgba(239, 68, 68, 0.28)' },
+          ])
+        : new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: 'rgba(56, 189, 248, 0.36)' },
+            { offset: 1, color: 'rgba(56, 189, 248, 0.02)' },
+          ]),
+    },
+  };
+
+  const series = [lineObj];
+
+  if (isCrypto1J) {
+    series.push({
+      name: 'Minuit 00:00',
+      type: 'line',
+      symbol: 'none',
+      silent: true,
+      data: dates.map(() => baselineVal),
+      lineStyle: { type: 'dotted', color: '#94A3B8', width: 1.5 },
+      endLabel: {
+        show: true,
+        formatter: () => `Minuit 00:00 · ${formatEur(baselineVal, 0)}`,
+        color: '#F8FAFC',
+        backgroundColor: 'rgba(53, 59, 69, 0.94)',
+        borderColor: '#475569',
+        borderWidth: 1,
+        borderRadius: 4,
+        padding: [3, 7],
+        fontSize: 11,
+        offset: [-6, 0],
+      },
+    });
+  }
+
+  // Optional: Superposer Capital Investi (PRU)
+  if (state.comparePru && Number.isFinite(portfolio.pru) && portfolio.pru > 0) {
+    series.push({
+      name: 'Capital investi (PRU actuel)',
+      type: 'line',
+      symbol: 'none',
+      data: dates.map(() => Math.round(portfolio.pru)),
+      lineStyle: {
+        width: 2,
+        type: 'dashed',
+        color: COLORS.warn,
+      },
+      itemStyle: {
+        color: COLORS.warn,
+      },
+    });
+  }
+
+  const option = {
+    animation: !isCrypto1J,
+    backgroundColor: 'transparent',
+    tooltip: {
+      trigger: 'axis',
+      backgroundColor: '#1E222A',
+      borderColor: '#475569',
+      textStyle: { color: '#F8FAFC', fontFamily: 'Inter, sans-serif', fontSize: 12 },
+      formatter: isCrypto1J
+        ? (params) => {
+            const p = params[0];
+            if (!p || p.value === null || p.value === undefined) return '';
+            const delta = p.value - baselineVal;
+            const pct = baselineVal !== 0 ? (delta / baselineVal) * 100 : 0;
+            const col = delta >= 0 ? '#10B981' : '#EF4444';
+            return `
+              <div style="font-size:11px;color:#94A3B8;margin-bottom:4px;">${p.axisValue}</div>
+              <div><strong>${formatEur(p.value, 2)}</strong></div>
+              <div style="font-size:11.5px;color:#94A3B8;">Minuit 00:00 : ${formatEur(baselineVal, 2)}</div>
+              <div style="font-weight:700;color:${col};margin-top:2px;">${formatSignedEur(delta, 2)} (${formatPct(pct, 2)})</div>
+            `;
+          }
+        : undefined,
+      valueFormatter: (value) => (value !== null && value !== undefined ? formatEur(value, 0) : '—'),
+    },
+    legend: {
+      show: state.comparePru,
+      top: 0,
+      right: 10,
+      textStyle: { color: '#94A3B8', fontSize: 12 },
+    },
+    grid: {
+      left: 16,
+      right: isCrypto1J ? 148 : 18,
+      top: state.comparePru ? 36 : 16,
+      bottom: 24,
+      containLabel: true,
+    },
+    xAxis: {
+      type: 'category',
+      boundaryGap: false,
+      data: dates,
+      axisLine: { lineStyle: { color: '#475569' } },
+      axisLabel: { color: '#94A3B8', fontSize: 11 },
+    },
+    yAxis: {
+      type: 'value',
+      scale: true,
+      min: yMinC,
+      max: yMaxC,
+      splitLine: { lineStyle: { color: 'rgba(71, 85, 105, 0.35)', type: 'dashed' } },
+      axisLabel: {
+        color: '#94A3B8',
+        fontSize: 11,
+        formatter: (val) =>
+          isCrypto1J || val < 10000
+            ? `${Math.round(val).toLocaleString('fr-FR')} €`
+            : `${Math.round(val / 1000)} k€`,
+      },
+    },
+    series,
+  };
+
+  state.charts.main.setOption(option, true);
+}
+
+/* ==================== TAB 1: AVOIRS & ENVELOPPES (EXPLORER + SUNBURST) ==================== */
+
+const EXPLORER_CATEGORIES = {
+  monetaire: { label: 'Liquidités / Monétaire', icon: '💶', color: '#2DD4BF', order: 1 },
+  actions: { label: 'Actions / ETF', icon: '📈', color: '#38BDF8', order: 2 },
+  obligations: { label: 'Obligations / Fonds Euros', icon: '🛡️', color: '#A78BFA', order: 3 },
+  immo: { label: 'Immobilier (SCPI / SCI)', icon: '🏢', color: '#10B981', order: 4 },
+  crypto: { label: 'Cryptomonnaies', icon: '₿', color: '#F59E0B', order: 5 },
+  or: { label: 'Or / Mat. premières', icon: '🪙', color: '#F472B6', order: 6 },
+};
+
+function normalizeCategoryKey(rawCat, name) {
+  const c = (rawCat || '').toLowerCase().trim();
+  const n = (name || '').toLowerCase().trim();
+  // Priorité stricte à la colonne "allocation" (col3) du tableur
+  if (c.includes('crypto')) return 'crypto';
+  if (c.includes('monétaire') || c.includes('monetaire')) return 'monetaire';
+  if (c.includes('mat') || c.includes('première') || c === 'or') return 'or';
+  if (c.includes('immobilier') || c.includes('immo')) return 'immo';
+  if (c.includes('obligation')) return 'obligations';
+  if (c.includes('action')) return 'actions';
+  // Repli sans faux positifs (ex: ne jamais tester "sci" qui matche "msci" !)
+  if (n.includes('livret') || n.includes('ldds') || n.includes('visa') || n.includes('mastercard') || n.includes('chèque') || n.includes('liquide')) return 'monetaire';
+  if (n.includes('exchange') || n.includes('bitcoin') || n.includes('ethereum')) return 'crypto';
+  if (n.includes('gold') || n.includes('cto')) return 'or';
+  if (n.includes('scpi') || n.includes('remake') || n.includes('pierval') || n.includes('epargne pierre') || n.includes('capim')) return 'immo';
+  if (n.includes('fonds euro')) return 'obligations';
+  return 'actions';
+}
+
+function renderSupportHero(env) {
+  const hist = env.history || [];
+  const filtered = filterHistoryByPeriod(hist, state.period === '1J' || state.period === '1S' ? '3M' : state.period);
+  const currentVal = state.taxModeNet ? env.net : env.brut;
+  const catMeta = EXPLORER_CATEGORIES[env.catKey] || EXPLORER_CATEGORIES.actions;
+
+  document.getElementById('breadcrumb-active').textContent = `${catMeta.label} › ${env.name}`;
+  document.getElementById('hero-title').textContent = env.name;
+  document.getElementById('hero-tag').textContent = catMeta.label;
+  document.getElementById('hero-subtitle').textContent = env.detail || 'Historique mensuel du solde (source : Bilan perso)';
+  document.getElementById('hero-icon-badge').innerHTML = env.favicon
+    ? `<img src="${env.favicon}" alt="" style="width:24px;height:24px;border-radius:6px;object-fit:contain;" />`
+    : `<span style="font-size:20px;">${env.emoji || catMeta.icon}</span>`;
+  document.getElementById('hero-value').textContent = formatEur(currentVal, 2);
+  document.getElementById('hero-tax-note').classList.toggle('hidden', !state.taxModeNet || env.tax <= 0);
+  if (state.taxModeNet && env.tax > 0) {
+    document.getElementById('hero-tax-note').textContent = `Fiscalité estimée : ${formatEur(env.tax, 0)}`;
+  }
+  document.getElementById('ath-text').textContent = `Période : ${state.period}`;
+
+  const dayPill = document.getElementById('hero-day-pill');
+  const dayValEl = document.getElementById('hero-day-value');
+  const pvPill = document.getElementById('hero-pv-pill');
+  const pvValEl = document.getElementById('hero-pv-value');
+  dayPill.classList.remove('up', 'down', 'neutral');
+  pvPill.classList.remove('up', 'down', 'neutral');
+
+  if (filtered.length >= 2) {
+    const prev = filtered[filtered.length - 2].value;
+    const last = filtered[filtered.length - 1].value;
+    const deltaM = last - prev;
+    const pctM = prev !== 0 ? (deltaM / Math.abs(prev)) * 100 : 0;
+    const dayLbl = dayPill.querySelector('.delta-label');
+    if (dayLbl) dayLbl.textContent = 'Relevé mensuel';
+    dayPill.classList.add(deltaM > 0 ? 'up' : deltaM < 0 ? 'down' : 'neutral');
+    dayValEl.textContent = `M-1 : ${formatSignedEur(deltaM, 0)} (${formatPct(pctM, 1)})`;
+
+    const vals = filtered.map((p) => p.value);
+    const minVal = Math.min(...vals);
+    const maxVal = Math.max(...vals);
+    const pvLbl = pvPill.querySelector('.delta-label');
+    if (pvLbl) pvLbl.textContent = `Fourchette (${filtered.length} mois)`;
+    pvPill.classList.add('neutral');
+    pvValEl.textContent = `Min ${formatEur(minVal, 0)} / Max ${formatEur(maxVal, 0)}`;
+  } else {
+    dayPill.classList.add('neutral');
+    dayValEl.textContent = `${filtered.length} relevé`;
+    pvPill.classList.add('neutral');
+    pvValEl.textContent = '--';
+  }
+
+  document.getElementById('hero-pru-value').textContent = formatEur(currentVal - (state.taxModeNet ? env.ben - env.tax : env.ben), 0);
+}
+
+function renderSupportChart(env) {
+  const el = document.getElementById('main-chart');
+  if (!state.charts.main) {
+    state.charts.main = echarts.init(el);
+  }
+  const hist = env.history || [];
+  const filtered = filterHistoryByPeriod(hist, state.period === '1J' || state.period === '1S' ? '3M' : state.period);
+  if (!filtered.length) {
+    state.charts.main.clear();
+    return;
+  }
+
+  const catMeta = EXPLORER_CATEGORIES[env.catKey] || EXPLORER_CATEGORIES.actions;
+  const dates = filtered.map((p) => formatShortDate(p.dateObj));
+  const values = filtered.map((p) => p.value);
+
+  state.charts.main.setOption(
+    {
+      backgroundColor: 'transparent',
+      tooltip: {
+        trigger: 'axis',
+        backgroundColor: '#1E222A',
+        borderColor: '#475569',
+        textStyle: { color: '#F8FAFC', fontFamily: 'Inter, sans-serif', fontSize: 12 },
+        valueFormatter: (v) => formatEur(v, 0),
+      },
+      legend: { show: false },
+      grid: { left: 16, right: showBaseline ? 115 : 18, top: 18, bottom: 24, containLabel: true },
+      xAxis: {
+        type: 'category',
+        boundaryGap: false,
+        data: dates,
+        axisLine: { lineStyle: { color: '#475569' } },
+        axisLabel: { color: '#94A3B8', fontSize: 11 },
+      },
+      yAxis: {
+        type: 'value',
+        scale: true,
+        splitLine: { lineStyle: { color: 'rgba(71, 85, 105, 0.35)', type: 'dashed' } },
+        axisLabel: {
+          color: '#94A3B8',
+          fontSize: 11,
+          formatter: (val) => (Math.abs(val) >= 1000 ? `${(val / 1000).toFixed(val % 1000 === 0 ? 0 : 1)} k€` : `${val} €`),
+        },
+      },
+      series: [
+        {
+          name: env.name,
+          type: 'line',
+          smooth: 0.25,
+          symbol: 'circle',
+          symbolSize: 6,
+          showSymbol: false,
+          data: values,
+          lineStyle: { width: 2.5, color: catMeta.color },
+          itemStyle: { color: catMeta.color },
+          areaStyle: {
+            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+              { offset: 0, color: `${catMeta.color}55` },
+              { offset: 1, color: `${catMeta.color}05` },
+            ]),
+          },
+        },
+      ],
+    },
+    true
+  );
+
+}
+
+function cleanShortLabel(raw) {
+  let s = String(raw || "")
+    .replace(/\b[A-Z]{2}[A-Z0-9]{8,10}\b/g, "")
+    .replace(/\b(ETF|UCITS|EUR D|EUR C|Acc|Dist|Swap|CM|CA|Suravenir|Spirica|Amundi|Mark|Emerg)\b/gi, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const low = s.toLowerCase();
+  if (low.includes("remake")) return "Remake Live";
+  if (low.includes("sp500") && low.includes("avenir")) return "AV S&P 500";
+  if (low.includes("msci") && low.includes("spirit")) return "AV Émergents";
+  if (low.includes("emerg") || low.includes("aeem")) return "AV Émergents";
+  if (low.includes("fonds euro") && low.includes("spirit")) return "Spirit Fonds €";
+  if (low.includes("fonds euro") && low.includes("avenir")) return "Avenir Fonds €";
+  if (low.includes("per")) return "PER S&P 500";
+  if (low.includes("pea-pme")) return "PEA-PME";
+  if (low.includes("pea")) return "PEA Fortuneo";
+  if (low.includes("livret a")) return "Livret A";
+  if (low.includes("ldds")) return "LDDS";
+  if (low.includes("chèque")) return "Chèque";
+  if (low.includes("visa")) return "Visa Premier";
+  if (low.includes("mastercard")) return "Mastercard";
+  if (low.includes("exchange") || low.includes("crypto")) return "Crypto";
+  if (low.includes("cto")) return "Or (CTO)";
+  if (low.includes("parts soci")) return "Parts Soc.";
+  if (low.includes("liquide")) return "Liquide";
+  return s.length > 16 ? s.slice(0, 15) + "…" : s;
+}
+
+function renderExplorerSunburst(supports) {
+  const el = document.getElementById("explorer-sunburst");
+  if (!el) return;
+  if (!state.charts.sunburst) {
+    state.charts.sunburst = echarts.init(el);
+    state.charts.sunburst.on("click", (params) => {
+      if (!params.data) return;
+      // Clic sur le centre (retour en arrière d'un niveau)
+      if (params.data.isCenterBack) {
+        if (state.selectedSupportName) {
+          state.selectedSupportName = null;
+        } else if (state.explorerCategory) {
+          state.explorerCategory = null;
+        }
+        renderAll();
+        return;
+      }
+      // Clic sur une catégorie -> zoomer dans la catégorie
+      if (params.data.catKey && !params.data.supportName) {
+        state.explorerCategory = params.data.catKey;
+        state.selectedSupportName = null;
+        renderAll();
+        return;
+      }
+      // Clic sur un support -> afficher sa courbe mensuelle
+      if (params.data.supportName) {
+        state.explorerCategory = params.data.catKey;
+        state.selectedSupportName = params.data.supportName;
+        state.selectedMacroId = null;
+        renderAll();
+      }
+    });
+  }
+
+  const grouped = {};
+  supports.forEach((env) => {
+    const k = env.catKey || "actions";
+    if (!grouped[k]) grouped[k] = [];
+    grouped[k].push(env);
+  });
+
+  const isDrilled = Boolean(state.explorerCategory);
+  const treeData = Object.keys(grouped)
+    .sort((a, b) => (EXPLORER_CATEGORIES[a]?.order || 99) - (EXPLORER_CATEGORIES[b]?.order || 99))
+    .filter((k) => !isDrilled || state.explorerCategory === k)
+    .map((k) => {
+      const meta = EXPLORER_CATEGORIES[k] || EXPLORER_CATEGORIES.actions;
+      const children = grouped[k]
+        .map((env) => ({
+          name: cleanShortLabel(env.name),
+          fullName: cleanShortLabel(env.name),
+          value: Math.max(0, Math.round(state.taxModeNet ? env.net : env.brut)),
+          catKey: k,
+          supportName: env.name,
+          itemStyle: { color: meta.color, opacity: env.name === state.selectedSupportName ? 1 : 0.85 },
+        }))
+        .filter((c) => c.value > 0);
+      const shortCat = meta.label.split("/")[0].replace("(SCPI", "").trim();
+      return {
+        name: shortCat,
+        fullName: meta.label,
+        catKey: k,
+        itemStyle: { color: meta.color },
+        children,
+      };
+    });
+
+  const totValSb = treeData.reduce((s, cat) => s + cat.children.reduce((a, c) => a + c.value, 0), 0);
+  const centerLabel = isDrilled
+    ? `← Retour\n${formatEur(totValSb, 0)}`
+    : `Global\n${formatEur(totValSb, 0)}`;
+
+  const seriesList = [
+    {
+      name: "Patrimoine",
+      type: "sunburst",
+      radius: ["26%", "92%"],
+      sort: "desc",
+      nodeClick: false,
+      emphasis: { focus: "ancestor" },
+      itemStyle: { borderRadius: 5, borderColor: "#1E222A", borderWidth: 2 },
+      label: {
+        color: "#F8FAFC",
+        overflow: "truncate",
+      },
+      levels: [
+        {},
+        { r0: "22%", r: "52%", label: { rotate: 0, fontWeight: 700, minAngle: 18, fontSize: 10.5 } },
+        { r0: "52%", r: "96%", label: { rotate: "radial", align: "center", minAngle: 14, fontSize: 9.5, width: 98, overflow: "truncate" } },
+      ],
+      data: treeData,
+    },
+    {
+      name: "Centre",
+      type: "pie",
+      radius: ["0%", "21%"],
+      silent: !isDrilled,
+      label: {
+        show: true,
+        position: "center",
+        color: isDrilled ? "#38BDF8" : "#F8FAFC",
+        fontSize: 11.5,
+        fontWeight: 700,
+        lineHeight: 16,
+      },
+      itemStyle: {
+        color: isDrilled ? "rgba(56, 189, 248, 0.14)" : "#272C36",
+        borderColor: isDrilled ? "#38BDF8" : "#475569",
+        borderWidth: 1.5,
+      },
+      data: [{ value: 1, name: centerLabel, isCenterBack: true }],
+    },
+  ];
+
+  state.charts.sunburst.setOption(
+    {
+      backgroundColor: "transparent",
+      tooltip: {
+        trigger: "item",
+        backgroundColor: "#1E222A",
+        borderColor: "#475569",
+        textStyle: { color: "#F8FAFC", fontSize: 12 },
+        formatter: (p) => {
+          if (p.data?.isCenterBack) return isDrilled ? "Cliquer pour revenir à la vue globale" : `Total : ${formatEur(totValSb, 0)}`;
+          const title = p.data?.fullName || p.name;
+          const pct = totValSb > 0 ? ((p.value / totValSb) * 100).toFixed(1).replace(".", ",") : "0";
+          return `<strong>${title}</strong><br/>${formatEur(p.value, 0)} (${pct} %)`;
+        },
+      },
+      series: seriesList,
+    },
+    true
+  );
+}
+
+function expandDavidSupportsForExplorer(rawSupports) {
+  const expanded = [];
+  rawSupports.forEach((env) => {
+    const subs = env.subLines || [];
+    const distinctCats = new Set(subs.map((s) => s.catKey));
+    // Si un contrat (ex: AV Spirit 2, AV Avenir 2) contient plusieurs classes d'actifs, on le ventile !
+    if (subs.length > 1 && distinctCats.size > 1) {
+      const sumBrut = subs.reduce((a, s) => a + s.value, 0) || 1;
+      subs.forEach((s) => {
+        const ratio = s.value / sumBrut;
+        const taxShare = env.tax * ratio;
+        const benShare = env.ben * ratio;
+        expanded.push({
+          ...env,
+          name: `${env.name.split(' ')[0]} ${env.name.split(' ')[1] || ''} — ${s.label}`.trim(),
+          catKey: s.catKey,
+          brut: s.value,
+          net: Math.max(0, s.value - taxShare),
+          ben: benShare,
+          tax: taxShare,
+          history: s.history && s.history.length ? s.history : env.history,
+          detail: env.name,
+        });
+      });
+    } else {
+      expanded.push({
+        ...env,
+        catKey: normalizeCategoryKey(env.category, env.name),
+      });
+    }
+  });
+  return expanded;
+}
+
+function renderEnvelopesTab(data) {
+  const { kv, geoAndEtf, scpi } = data;
+  const container = document.getElementById('envelopes-grid');
+  const explorerPanel = document.getElementById('explorer-panel');
+
+  // Vue hiérarchique interactive (Explorer + Sunburst) pour "David — Patrimoine Global"
+  if (state.selectedPortfolioId === 'david_global' && state.bilanPerso.david.length > 0) {
+    explorerPanel?.classList.remove('hidden');
+
+    const supports = expandDavidSupportsForExplorer(state.bilanPerso.david);
+    const totDavid = supports.reduce((s, e) => s + (state.taxModeNet ? e.net : e.brut), 0);
+
+    // Breadcrumb
+    const bcEl = document.getElementById('explorer-breadcrumb');
+    const resetBtn = document.getElementById('explorer-reset-btn');
+    if (bcEl) {
+      const catMeta = state.explorerCategory ? EXPLORER_CATEGORIES[state.explorerCategory] : null;
+      let html = `<button type="button" class="crumb-btn${!state.explorerCategory && !state.selectedSupportName ? ' active' : ''}" data-crumb="root">Patrimoine Global (${formatEur(totDavid, 0)})</button>`;
+      if (catMeta) {
+        html += `<span class="crumb-sep">›</span><button type="button" class="crumb-btn${!state.selectedSupportName ? ' active' : ''}" data-crumb="cat">${catMeta.icon} ${catMeta.label}</button>`;
+      }
+      if (state.selectedSupportName) {
+        html += `<span class="crumb-sep">›</span><span class="crumb-btn active">${state.selectedSupportName}</span>`;
+      }
+      bcEl.innerHTML = html;
+      bcEl.querySelector('[data-crumb="root"]')?.addEventListener('click', () => {
+        state.explorerCategory = null;
+        state.selectedSupportName = null;
+        renderAll();
+      });
+      bcEl.querySelector('[data-crumb="cat"]')?.addEventListener('click', () => {
+        state.selectedSupportName = null;
+        renderAll();
+      });
+    }
+    if (resetBtn) {
+      resetBtn.classList.toggle('hidden', !state.explorerCategory && !state.selectedSupportName);
+      resetBtn.onclick = () => {
+        state.explorerCategory = null;
+        state.selectedSupportName = null;
+        renderAll();
+      };
+    }
+
+    // Category KPI cards
+    const catsContainer = document.getElementById('explorer-categories');
+    if (catsContainer) {
+      const byCat = {};
+      supports.forEach((e) => {
+        if (!byCat[e.catKey]) byCat[e.catKey] = { sum: 0, count: 0 };
+        byCat[e.catKey].sum += state.taxModeNet ? e.net : e.brut;
+        byCat[e.catKey].count += 1;
+      });
+      catsContainer.innerHTML = Object.keys(byCat)
+        .sort((a, b) => byCat[b].sum - byCat[a].sum)
+        .map((k) => {
+          const meta = EXPLORER_CATEGORIES[k] || EXPLORER_CATEGORIES.actions;
+          const pct = totDavid > 0 ? (byCat[k].sum / totDavid) * 100 : 0;
+          const isActive = state.explorerCategory === k;
+          return `
+          <button type="button" class="cat-card${isActive ? ' active' : ''}" data-cat-key="${k}">
+            <div class="cat-card-top">
+              <span class="cat-card-title"><span class="cat-dot" style="background:${meta.color}"></span>${meta.icon} ${meta.label}</span>
+              <span class="pill-count">${pct.toFixed(1).replace('.', ',')} %</span>
+            </div>
+            <span class="cat-card-val tabular-nums">${formatEur(byCat[k].sum, 0)}</span>
+            <span class="cat-card-sub">${byCat[k].count} support${byCat[k].count > 1 ? 's' : ''} — cliquer pour détailler</span>
+          </button>
+        `;
+        })
+        .join('');
+
+      catsContainer.querySelectorAll('.cat-card').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const k = btn.dataset.catKey;
+          state.explorerCategory = state.explorerCategory === k ? null : k;
+          state.selectedSupportName = null;
+          renderAll();
+        });
+      });
+    }
+
+    renderExplorerSunburst(supports);
+    setTimeout(() => state.charts.sunburst?.resize(), 20);
+
+    // Vue par 6 thèmes visuels avec fonds IA floutés + tiroir éclaté par enveloppe
+    const THEMES = [
+      {
+        key: 'actions',
+        label: 'Actions & ETF',
+        sub: 'PEA, Assurance-Vie, PER, PEA-PME',
+        icon: '📈',
+        color: '#38BDF8',
+        bg: 'icons/themes/actions.jpg?v=2',
+        pills: ['PEA 150 k€', 'AV sans plafond', 'PER déductible IR'],
+      },
+      {
+        key: 'obligations',
+        label: 'Obligations & Fonds Euros',
+        sub: 'Capital garanti en Assurance-Vie',
+        icon: '🛡️',
+        color: '#818CF8',
+        bg: 'icons/themes/obligations.jpg?v=2',
+        pills: ['Capital garanti', 'Abattement 8 ans', 'Pas de plafond'],
+      },
+      {
+        key: 'immo',
+        label: 'Immobilier SCPI / SCI',
+        sub: 'Revenus passifs & pierre-papier',
+        icon: '🏢',
+        color: '#10B981',
+        bg: 'icons/themes/immo.jpg?v=2',
+        pills: ['Loyers mensuels', 'Remake Live', 'Long terme'],
+      },
+      {
+        key: 'livrets',
+        label: "Livrets d'épargne",
+        sub: 'Épargne de précaution réglementée',
+        icon: '🏦',
+        color: '#14B8A6',
+        bg: 'icons/themes/livrets.jpg?v=2',
+        pills: ['Exonéré IR & PS', 'Dispo immédiate', 'Livret A & LDDS'],
+      },
+      {
+        key: 'comptes',
+        label: 'Comptes courants & Cartes',
+        sub: 'Liquidités du quotidien & espèces',
+        icon: '💳',
+        color: '#06B6D4',
+        bg: 'icons/themes/comptes.jpg?v=2',
+        pills: ['Dispo 24h/24', '0 % impôt', 'Sans plafond'],
+      },
+      {
+        key: 'crypto',
+        label: 'Crypto & Or',
+        sub: 'Bitcoin, Ethereum & matières premières',
+        icon: '₿',
+        color: '#F59E0B',
+        bg: 'icons/themes/crypto.jpg?v=2',
+        pills: ['PFU 31,4 %', 'Pas de plafond', 'Haute volatilité'],
+      },
+    ];
+
+    const getSupportThemeKey = (env) => {
+      const n = String(env.name || '').toLowerCase();
+      if (env.catKey === 'actions') return 'actions';
+      if (env.catKey === 'obligations') return 'obligations';
+      if (env.catKey === 'immo') return 'immo';
+      if (env.catKey === 'crypto' || env.catKey === 'or') return 'crypto';
+      if (n.includes('livret') || n.includes('ldds') || n.includes('lep')) return 'livrets';
+      return 'comptes';
+    };
+
+    const getSupportMetaInfo = (env) => {
+      const n = String(env.name || '').toLowerCase();
+      const d = String(env.detail || '').toLowerCase();
+      let icon = env.favicon || null;
+      let pills = [];
+      let bg = null;
+
+      if (n.includes('fortuneo') && n.includes('pea')) {
+        icon = 'icons/Fortuneo.jpg';
+        bg = 'icons/themes/sub_world.jpg?v=1';
+        pills = ['Plafond 150 000 €', 'PS 18,6 % > 5 ans', 'Exonéré IR', 'CW8 · EWLD · DCAM'];
+      } else if (n.includes('pea-pme') || n.includes('pea pme')) {
+        icon = 'icons/Fortuneo.jpg';
+        bg = 'icons/themes/sub_peapme.jpg?v=1';
+        pills = ['Plafond 225 000 €', 'Exonéré IR > 5 ans'];
+      } else if (n.includes('pea')) {
+        icon = 'icons/Fortuneo.jpg';
+        bg = 'icons/themes/sub_world.jpg?v=1';
+        pills = ['Plafond 150 000 €', 'PS 18,6 % > 5 ans', 'Exonéré IR', 'CW8 · EWLD · DCAM'];
+      } else if (n.includes('livret a')) {
+        icon = 'icons/Fortuneo.jpg';
+        pills = ['Plafond 22 950 €', '0 % impôt & PS', 'Dispo immédiate'];
+      } else if (n.includes('ldds')) {
+        icon = 'icons/Fortuneo.jpg';
+        pills = ['Plafond 12 000 €', '0 % impôt & PS', 'Dispo immédiate'];
+      } else if (n.includes('chèque') || n.includes('cheque') || d.includes('hello')) {
+        icon = 'icons/HelloBank.jpg';
+        pills = ['Compte courant', '0 % impôt', 'Dispo immédiate'];
+      } else if (n.includes('mastercard')) {
+        icon = 'icons/Fortuneo.jpg';
+        pills = ['Carte bancaire', 'Sans plafond légal'];
+      } else if (n.includes('visa')) {
+        icon = 'icons/HelloBank.jpg';
+        pills = ['Hello Bank', 'Carte bancaire', 'Sans plafond légal'];
+      } else if (n.includes('parts soc')) {
+        icon = 'icons/banquepopulaire.jpg';
+        pills = ['Banque Populaire', 'Déblocable sur demande'];
+      } else if (n.includes('remake')) {
+        icon = 'icons/remakelive.jpg';
+        pills = ['SCPI sans frais entrée', 'Loyers mensuels', 'Pas de plafond'];
+      } else if (n.includes('émergent') || n.includes('emerg')) {
+        icon = 'icons/emergingmarkets.jpg';
+        bg = 'icons/themes/sub_emergents.jpg?v=1';
+        pills = ['Assurance-Vie', 'Abattement 4 600 € > 8 ans'];
+      } else if (n.includes('sp500') || n.includes('s&p') || d.includes('sp500') || d.includes('s&p')) {
+        icon = 'icons/SP500.jpg';
+        bg = 'icons/themes/sub_sp500.jpg?v=1';
+        if (n.includes('per')) {
+          pills = ['Déductible IR', 'Bloqué retraite', 'Pas de plafond'];
+        } else {
+          pills = ['Assurance-Vie', 'Abattement 4 600 € > 8 ans'];
+        }
+      } else if (n.includes('fonds euro')) {
+        pills = ['Capital garanti', 'Abattement 8 ans', 'Pas de plafond'];
+      } else if (n.includes('crypto')) {
+        icon = 'icons/Bitvavo.jpg';
+        pills = ['PFU 31,4 %', 'Pas de plafond', 'BTC / ETH'];
+      } else if (n.includes('or') || n.includes('gold')) {
+        icon = 'icons/gold.jpg';
+        pills = ['CTO · PFU 31,4 %', 'Pas de plafond', 'Valeur refuge'];
+      } else if (n.includes('liquide')) {
+        pills = ['Espèces', 'Dispo immédiate', '0 % impôt'];
+      }
+
+      if (d.includes('fortuneo') && !icon) icon = 'icons/Fortuneo.jpg';
+      if (d.includes('banque populaire') && !icon) icon = 'icons/banquepopulaire.jpg';
+      if (d.includes('hello') && !icon) icon = 'icons/HelloBank.jpg';
+
+      return { icon, pills, bg };
+    };
+
+    const grouped = {};
+    THEMES.forEach((t) => { grouped[t.key] = { meta: t, items: [], sum: 0 }; });
+    supports.forEach((env) => {
+      const tk = getSupportThemeKey(env);
+      grouped[tk].items.push(env);
+      grouped[tk].sum += state.taxModeNet ? env.net : env.brut;
+    });
+
+    const activeTheme = state.activeThemeKey || null;
+
+    const buildChildCards = (g, t) =>
+      g.items
+        .slice()
+        .sort((a, b) => (state.taxModeNet ? b.net : b.brut) - (state.taxModeNet ? a.net : a.brut))
+        .map((env) => {
+          const val = state.taxModeNet ? env.net : env.brut;
+          const pv = state.taxModeNet ? env.ben - env.tax : env.ben;
+          const pru = val - pv;
+          const pvPct = pru > 0 && pv !== 0 ? (pv / pru) * 100 : 0;
+          const share = totDavid > 0 ? (val / totDavid) * 100 : 0;
+          const pvClass = pv > 0 ? 'up' : pv < 0 ? 'down' : '';
+          const metaInfo = getSupportMetaInfo(env);
+          const isWideLight = metaInfo.icon && metaInfo.icon.includes('Fortuneo');
+          const isWideDark = metaInfo.icon && metaInfo.icon.includes('banquepopulaire');
+          const logoCls = isWideLight ? 'env-logo-contain' : isWideDark ? 'env-logo-contain-dark' : 'env-logo-full';
+          const logoHtml = metaInfo.icon
+            ? `<img src="${metaInfo.icon}" alt="${escapeHtml(env.name)}" class="${logoCls}" loading="lazy" />`
+            : `<span>${env.emoji || t.icon}</span>`;
+          const isSelected = state.selectedSupportName === env.name;
+          const sparkPts = env.history && env.history.length >= 2 ? env.history.slice(-12) : null;
+          const sparkSvg = sparkPts
+            ? buildMiniSparklineSvg(sparkPts, sparkPts[sparkPts.length - 1].value >= sparkPts[0].value)
+            : '';
+          const cleanName = cleanShortLabel(env.name);
+          const cleanSub = String(env.detail || t.label)
+            .replace(/\bLU[0-9A-Z]{8,}\b/gi, '')
+            .replace(/\bFR[0-9A-Z]{8,}\b/gi, '')
+            .replace(/\s+/g, ' ')
+            .trim();
+
+          const bgLayer = metaInfo.bg
+            ? `<div class="env-child-bg" style="background-image:url('${metaInfo.bg}');"></div><div class="env-child-overlay"></div>`
+            : '';
+
+          return `
+          <article class="envelope-card themed-child clickable${isSelected ? ' active-support' : ''}" data-support-name="${escapeHtml(env.name)}" style="--theme-accent:${t.color};">
+            ${bgLayer}
+            <div class="env-child-content">
+            <div class="envelope-header">
+              <div class="envelope-id">
+                <div class="envelope-logo" style="overflow:hidden;padding:0;">${logoHtml}</div>
+                <div>
+                  <span class="envelope-name">${escapeHtml(cleanName)}</span>
+                  <span class="envelope-provider">${escapeHtml(cleanSub || t.label)}</span>
+                </div>
+              </div>
+              ${sparkSvg || `<span class="envelope-badge">${share.toFixed(1).replace('.', ',')} %</span>`}
+            </div>
+
+            ${metaInfo.pills.length ? `<div class="theme-badges-row" style="margin:6px 0 8px;">${metaInfo.pills.map((p) => `<span class="fiscal-pill">${p}</span>`).join('')}</div>` : ''}
+
+            <div class="envelope-metrics">
+              <div>
+                <span class="env-metric-label">${state.taxModeNet ? 'Valeur Nette' : 'Valeur Brute'}</span>
+                <span class="env-metric-val money-mask tabular-nums">${formatEur(val, 0)}</span>
+              </div>
+              <div>
+                <span class="env-metric-label">${pv !== 0 ? 'Plus-value latente' : 'Relevés'}</span>
+                <span class="env-metric-val ${pvClass} tabular-nums">${
+            pv !== 0 ? `<span class="money-mask">${formatSignedEur(pv, 0)}</span> (${formatPct(pvPct, 1)})` : `${env.history?.length || 0} mois`
+          }</span>
+              </div>
+              <div>
+                <span class="env-metric-label">Capital / PRU</span>
+                <span class="env-metric-val money-mask tabular-nums" style="font-size:13px;color:var(--text-secondary);">${formatEur(pru, 0)}</span>
+              </div>
+              <div>
+                <span class="env-metric-label">Poids dans David</span>
+                <span class="env-metric-val tabular-nums" style="font-size:13px;color:${t.color};">${share.toFixed(1).replace('.', ',')} %</span>
+              </div>
+            </div>
+
+            <div class="progress-track">
+              <div class="progress-fill" style="width:${Math.min(100, Math.max(3, share))}%;background:${t.color};"></div>
+            </div>
+
+            <div class="envelope-footer">
+              <span>Cliquer pour voir l'évolution du solde (${env.history?.length || 0} mois)</span>
+            </div>
+            </div>
+          </article>
+        `;
+        })
+        .join('');
+
+    if (activeTheme && grouped[activeTheme]) {
+      const g = grouped[activeTheme];
+      const t = g.meta;
+      const pct = totDavid > 0 ? (g.sum / totDavid) * 100 : 0;
+      const inlineEnv = state.inlineSupportName
+        ? g.items.find((e) => e.name === state.inlineSupportName)
+        : null;
+
+      let inlineDrawerHtml = '';
+      if (inlineEnv) {
+        const iVal = state.taxModeNet ? inlineEnv.net : inlineEnv.brut;
+        const iPv = state.taxModeNet ? inlineEnv.ben - inlineEnv.tax : inlineEnv.ben;
+        const iPru = iVal - iPv;
+        const iPvPct = iPru > 0 && iPv !== 0 ? (iPv / iPru) * 100 : 0;
+        const iHist = inlineEnv.history || [];
+        let m1Text = '—';
+        let m1Cls = '';
+        if (iHist.length >= 2) {
+          const prevM = iHist[iHist.length - 2].value;
+          const lastM = iHist[iHist.length - 1].value;
+          const dM = lastM - prevM;
+          const pM = prevM !== 0 ? (dM / Math.abs(prevM)) * 100 : 0;
+          m1Text = `${formatSignedEur(dM, 0)} (${formatPct(pM, 1)})`;
+          m1Cls = dM > 0 ? 'up' : dM < 0 ? 'down' : '';
+        }
+        const lastDateStr = iHist.length ? formatShortDate(iHist[iHist.length - 1].dateObj) : '';
+
+        // Si PEA Fortuneo : afficher la répartition détaillée des 3 ETF MSCI World (CW8, EWLD, DCAM)
+        let peaSplitHtml = '';
+        const iNameLow = String(inlineEnv.name || '').toLowerCase();
+        if (iNameLow.includes('pea') && !iNameLow.includes('pme')) {
+          const peaTxs = (state.transactionsByOwner?.david || []).filter((tx) => {
+            const tk = String(tx.ticker || '').toUpperCase();
+            return tx.inPortfolio && (tk.includes('CW8') || tk.includes('EWLD') || tk.includes('DCAM'));
+          });
+          const etfDefs = [
+            { key: 'CW8', label: 'Amundi MSCI World (CW8)', color: '#38BDF8', type: 'Capitalisant' },
+            { key: 'EWLD', label: 'Amundi MSCI World (EWLD)', color: '#10B981', type: 'Distribuant' },
+            { key: 'DCAM', label: 'Amundi PEA Monde (DCAM)', color: '#A78BFA', type: 'Capitalisant' },
+          ];
+          const buckets = etfDefs.map((def) => {
+            const rows = peaTxs.filter((tx) => String(tx.ticker || '').toUpperCase().includes(def.key));
+            const val = rows.reduce((s, r) => s + (Number.isFinite(r.valActuelle) ? r.valActuelle : 0), 0);
+            const pru = rows.reduce((s, r) => s + (Number.isFinite(r.valPru) ? r.valPru : 0), 0);
+            return { ...def, count: rows.length, val, pru, pv: val - pru };
+          }).filter((b) => b.count > 0);
+          const sumPea = buckets.reduce((s, b) => s + b.val, 0);
+          if (buckets.length > 0 && sumPea > 0) {
+            const segs = buckets
+              .map((b) => {
+                const w = (b.val / sumPea) * 100;
+                return `<div class="pea-split-seg" style="width:${w.toFixed(1)}%;background:${b.color};" title="${b.key} : ${w.toFixed(1).replace('.', ',')} %"></div>`;
+              })
+              .join('');
+            const cards = buckets
+              .sort((a, b) => b.val - a.val)
+              .map((b) => {
+                const w = (b.val / sumPea) * 100;
+                const pctPv = b.pru > 0 ? (b.pv / b.pru) * 100 : 0;
+                return `
+                  <div class="pea-etf-mini">
+                    <div class="pea-etf-mini-top">
+                      <span><span class="pea-etf-dot" style="background:${b.color};"></span>${b.key}.PA</span>
+                      <span style="color:${b.color};font-family:'JetBrains Mono',monospace;">${w.toFixed(1).replace('.', ',')} %</span>
+                    </div>
+                    <div style="font-size:10.5px;color:var(--text-secondary);">${b.type} · ${b.count} ordres</div>
+                    <div class="money-mask tabular-nums" style="font-family:'JetBrains Mono',monospace;font-size:15px;font-weight:700;color:#F8FAFC;margin-top:2px;">${formatEur(b.val, 0)}</div>
+                    <div class="${b.pv >= 0 ? 'val-up' : 'val-down'} tabular-nums" style="font-size:11px;font-family:'JetBrains Mono',monospace;">
+                      PV <span class="money-mask">${formatSignedEur(b.pv, 0)}</span> (${formatPct(pctPv, 1)})
+                    </div>
+                  </div>
+                `;
+              })
+              .join('');
+            peaSplitHtml = `
+              <div class="pea-split-section">
+                <div class="pea-split-title">
+                  <span>🌍 Répartition de vos ${buckets.length} ETF MSCI World dans le PEA</span>
+                  <span class="money-mask" style="font-family:'JetBrains Mono',monospace;color:var(--text-secondary);">Total titres : ${formatEur(sumPea, 0)}</span>
+                </div>
+                <div class="pea-split-bar">${segs}</div>
+                <div class="pea-split-grid">${cards}</div>
+              </div>
+            `;
+          }
+        }
+
+        inlineDrawerHtml = `
+          <div id="inline-support-drawer" class="inline-support-drawer" style="--theme-accent:${t.color};">
+            <div class="inline-drawer-head">
+              <div>
+                <h4 style="margin:0;font-size:16px;color:#F8FAFC;">${escapeHtml(cleanShortLabel(inlineEnv.name))}</h4>
+                <span style="font-size:11.5px;color:var(--text-secondary);">Évolution mensuelle du solde (${iHist.length} relevés${lastDateStr ? ` — dernier : ${lastDateStr}` : ''})</span>
+              </div>
+              <button type="button" id="close-inline-support" class="theme-back-btn">✕ Fermer la courbe</button>
+            </div>
+            <div class="pro-kpi-grid" style="margin-bottom:12px;">
+              <div class="pro-kpi-card">
+                <span class="k-label">${state.taxModeNet ? 'Valeur nette actuelle' : 'Valeur brute actuelle'}</span>
+                <span class="k-val money-mask tabular-nums">${formatEur(iVal, 0)}</span>
+                <span class="k-sub">Solde issu du relevé Google Sheets</span>
+              </div>
+              <div class="pro-kpi-card">
+                <span class="k-label">Plus-value latente</span>
+                <span class="k-val ${iPv >= 0 ? 'up' : 'down'} money-mask tabular-nums">${iPv !== 0 ? `${formatSignedEur(iPv, 0)} (${formatPct(iPvPct, 1)})` : '—'}</span>
+                <span class="k-sub">Capital investi (PRU) : <span class="money-mask">${formatEur(iPru, 0)}</span></span>
+              </div>
+              <div class="pro-kpi-card">
+                <span class="k-label">Variation relevé mensuel (M-1)</span>
+                <span class="k-val ${m1Cls} money-mask tabular-nums">${m1Text}</span>
+                <span class="k-sub">Écart entre les 2 derniers mois enregistrés</span>
+              </div>
+            </div>
+            ${peaSplitHtml}
+            <div id="inline-support-chart" style="width:100%;height:270px;"></div>
+          </div>
+        `;
+      }
+
+      container.innerHTML = `
+        <div class="theme-zoom-wrapper" style="--theme-accent:${t.color};">
+          <div class="theme-hero-card zoomed-banner active" style="--theme-accent:${t.color};cursor:default;">
+            <div class="theme-hero-bg" style="background-image:url('${t.bg}');"></div>
+            <div class="theme-hero-overlay"></div>
+            <div class="theme-hero-content">
+              <div class="theme-hero-top">
+                <div class="theme-hero-title-wrap">
+                  <span class="theme-icon-orb" style="width:44px;height:44px;font-size:21px;">${t.icon}</span>
+                  <div>
+                    <span class="theme-hero-title">${t.label}</span>
+                    <span class="theme-hero-sub">${t.sub} · ${g.items.length} enveloppe${g.items.length > 1 ? 's' : ''}</span>
+                  </div>
+                </div>
+                <div style="display:flex;align-items:center;gap:10px;">
+                  <span class="theme-pct-pill">${pct.toFixed(1).replace('.', ',')} % du patrimoine</span>
+                  <button type="button" id="close-theme-exploded" class="theme-back-btn">← Tous les thèmes</button>
+                </div>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:12px;">
+                <div class="theme-hero-val money-mask tabular-nums">${formatEur(g.sum, 0)}</div>
+                <div class="theme-badges-row">
+                  ${t.pills.map((p) => `<span class="fiscal-pill accent">${p}</span>`).join('')}
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="theme-exploded-grid">${buildChildCards(g, t)}</div>
+          ${inlineDrawerHtml}
+        </div>
+      `;
+
+      if (inlineEnv && inlineEnv.history && inlineEnv.history.length >= 2) {
+        const chEl = document.getElementById('inline-support-chart');
+        if (chEl) {
+          if (state.charts.inlineSupport) state.charts.inlineSupport.dispose();
+          state.charts.inlineSupport = echarts.init(chEl);
+          const ih = inlineEnv.history;
+          state.charts.inlineSupport.setOption({
+            backgroundColor: 'transparent',
+            tooltip: {
+              trigger: 'axis',
+              backgroundColor: '#1E222A',
+              borderColor: '#475569',
+              textStyle: { color: '#F8FAFC', fontSize: 12 },
+              valueFormatter: (v) => formatEur(v, 0),
+            },
+            grid: { left: 10, right: 16, top: 14, bottom: 22, containLabel: true },
+            xAxis: {
+              type: 'category',
+              boundaryGap: false,
+              data: ih.map((p) => formatShortDate(p.dateObj)),
+              axisLine: { lineStyle: { color: '#475569' } },
+              axisLabel: { color: '#94A3B8', fontSize: 10.5 },
+            },
+            yAxis: {
+              type: 'value',
+              scale: true,
+              splitLine: { lineStyle: { color: 'rgba(71,85,105,0.3)', type: 'dashed' } },
+              axisLabel: { color: '#94A3B8', fontSize: 10.5, formatter: (v) => `${Math.round(v / 1000)} k€` },
+            },
+            series: [
+              {
+                name: cleanShortLabel(inlineEnv.name),
+                type: 'line',
+                smooth: true,
+                symbol: 'circle',
+                symbolSize: 4,
+                data: ih.map((p) => Math.round(p.value)),
+                lineStyle: { width: 2.4, color: t.color },
+                itemStyle: { color: t.color },
+                areaStyle: {
+                  color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                    { offset: 0, color: `${t.color}55` },
+                    { offset: 1, color: `${t.color}05` },
+                  ]),
+                },
+              },
+            ],
+          });
+          requestAnimationFrame(() => state.charts.inlineSupport?.resize());
+        }
+      }
+    } else {
+      const themeCardsHtml = THEMES.filter((t) => grouped[t.key].items.length > 0)
+        .map((t) => {
+          const g = grouped[t.key];
+          const pct = totDavid > 0 ? (g.sum / totDavid) * 100 : 0;
+          return `
+          <button type="button" class="theme-hero-card" data-theme-key="${t.key}" style="--theme-accent:${t.color};">
+            <div class="theme-hero-bg" style="background-image:url('${t.bg}');"></div>
+            <div class="theme-hero-overlay"></div>
+            <div class="theme-hero-content">
+              <div class="theme-hero-top">
+                <div class="theme-hero-title-wrap">
+                  <span class="theme-icon-orb">${t.icon}</span>
+                  <div>
+                    <span class="theme-hero-title">${t.label}</span>
+                    <span class="theme-hero-sub">${t.sub}</span>
+                  </div>
+                </div>
+                <span class="theme-pct-pill">${pct.toFixed(1).replace('.', ',')} %</span>
+              </div>
+              <div class="theme-hero-val money-mask tabular-nums">${formatEur(g.sum, 0)}</div>
+              <div class="theme-badges-row">
+                ${t.pills.map((p) => `<span class="fiscal-pill accent">${p}</span>`).join('')}
+              </div>
+              <div class="theme-hero-foot">
+                <span>${g.items.length} enveloppe${g.items.length > 1 ? 's' : ''} / support${g.items.length > 1 ? 's' : ''}</span>
+                <span>▼ Cliquer pour ouvrir</span>
+              </div>
+            </div>
+          </button>
+        `;
+        })
+        .join('');
+      container.innerHTML = `<div class="theme-cards-grid">${themeCardsHtml}</div>`;
+    }
+
+    container.querySelectorAll('[data-theme-key]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const tk = btn.dataset.themeKey;
+        state.activeThemeKey = state.activeThemeKey === tk ? null : tk;
+        renderEnvelopesTab(data);
+      });
+    });
+
+    document.getElementById('close-theme-exploded')?.addEventListener('click', () => {
+      state.activeThemeKey = null;
+      state.inlineSupportName = null;
+      renderEnvelopesTab(data);
+    });
+
+    document.getElementById('close-inline-support')?.addEventListener('click', () => {
+      state.inlineSupportName = null;
+      renderEnvelopesTab(data);
+    });
+
+    container.querySelectorAll('[data-support-name]').forEach((card) => {
+      card.addEventListener('click', () => {
+        const sName = card.dataset.supportName;
+        state.inlineSupportName = state.inlineSupportName === sName ? null : sName;
+        renderEnvelopesTab(data);
+        if (state.inlineSupportName) {
+          setTimeout(() => {
+            document.getElementById('inline-support-drawer')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }, 50);
+        }
+      });
+    });
+    return;
+  }
+
+  // Vue dédiée CRYPTO : UNIQUEMENT BTC & ETH (aucune autre enveloppe)
+  if (state.selectedPortfolioId === 'david_crypto') {
+    explorerPanel?.classList.add('hidden');
+    const coins = [getCryptoCoinStats('btc'), getCryptoCoinStats('eth')];
+    container.innerHTML = coins
+      .map((coin) => {
+        const taxDed = state.taxModeNet ? getTaxDeduction(coin.gain, PFU_RATE) : 0;
+        const displayVal = coin.val - taxDed;
+        const displayGain = coin.gain - taxDed;
+        const gainPct = coin.pru > 0 ? (displayGain / coin.pru) * 100 : 0;
+        const pvCls = displayGain >= 0 ? 'up' : 'down';
+        const sparkPts = state.macroHistoryCache[`${coin.id}_1J`];
+        const sparkSvg = sparkPts
+          ? buildMiniSparklineSvg(sparkPts, sparkPts[sparkPts.length - 1].value >= sparkPts[0].value)
+          : '';
+        return `
+        <article class="envelope-card clickable" data-open-macro="${coin.id}">
+          <div class="envelope-header">
+            <div class="envelope-id">
+              <div class="envelope-logo"><span class="crypto-chip-icon ${coin.id}" style="width:100%;height:100%;border:none;">${coin.symbol}</span></div>
+              <div>
+                <span class="envelope-name">${coin.name}</span>
+                <span class="envelope-provider">${Number.isFinite(coin.price) ? `Cours live : ${formatEur(coin.price, 0)}` : 'CoinGecko Live'} ${Number.isFinite(coin.change24h) ? `(${formatPct(coin.change24h, 2)} 24h)` : ''}</span>
+              </div>
+            </div>
+            ${sparkSvg || `<span class="envelope-badge">${coin.weightPct.toFixed(1).replace('.', ',')} %</span>`}
+          </div>
+
+          <div class="envelope-metrics">
+            <div>
+              <span class="env-metric-label">${state.taxModeNet ? 'Solde Net (PFU)' : 'Solde Brut'}</span>
+              <span class="env-metric-val tabular-nums">${formatEur(displayVal, 2)}</span>
+            </div>
+            <div>
+              <span class="env-metric-label">Plus / Moins-value</span>
+              <span class="env-metric-val ${pvCls} tabular-nums">${formatSignedEur(displayGain, 0)} (${formatPct(gainPct, 1)})</span>
+            </div>
+            <div>
+              <span class="env-metric-label">PRU / PRM</span>
+              <span class="env-metric-val tabular-nums" style="font-size:13px;color:var(--text-secondary);">${formatEur(coin.pru, 0)} / ${formatEur(coin.prm, 0)}</span>
+            </div>
+            <div>
+              <span class="env-metric-label">Quantité détenue</span>
+              <span class="env-metric-val tabular-nums" style="font-size:13px;color:var(--color-accent);">${coin.parts.toFixed(coin.id === 'btc' ? 6 : 4).replace('.', ',')} ${coin.id.toUpperCase()}</span>
+            </div>
+          </div>
+
+          <div class="progress-track">
+            <div class="progress-fill" style="width:${Math.max(4, coin.weightPct)}%;background:${coin.color};"></div>
+          </div>
+
+          <div class="envelope-footer">
+            <span>Poids : ${coin.weightPct.toFixed(1).replace('.', ',')} % du portefeuille crypto</span>
+            <span>Cliquer pour voir la courbe ${coin.id.toUpperCase()}</span>
+          </div>
+        </article>
+      `;
+      })
+      .join('');
+
+    container.querySelectorAll('[data-open-macro]').forEach((card) => {
+      card.addEventListener('click', () => {
+        state.selectedMacroId = card.dataset.openMacro;
+        renderAll();
+        loadMacroChart(state.selectedMacroId);
+      });
+    });
+    return;
+  }
+
+  // Vue dédiée IMMOBILIER : UNIQUEMENT SCPI Remake Live active
+  if (state.selectedPortfolioId === 'immo_scpi') {
+    explorerPanel?.classList.add('hidden');
+    const remake = state.immoDavidDetail?.summary?.find((s) => s.support.toLowerCase().includes('remake'));
+    const curVal = state.rawData?.history?.[state.rawData.history.length - 1]?.alloc?.immo || 26657;
+    const inv = remake?.investi || 26801.5;
+    const loyers = remake?.loyers || 0;
+    const bal = remake?.balance || curVal - inv;
+    const pvCls = bal >= 0 ? 'up' : 'down';
+    container.innerHTML = `
+      <article class="envelope-card">
+        <div class="envelope-header">
+          <div class="envelope-id">
+            <div class="envelope-logo"><img src="https://www.google.com/s2/favicons?domain=louveinvest.com&sz=64" alt="Remake Live" loading="lazy" /></div>
+            <div>
+              <span class="envelope-name">SCPI Remake Live</span>
+              <span class="envelope-provider">Linxea Spirit 2 (Seule SCPI active)</span>
+            </div>
+          </div>
+          <span class="envelope-badge">SCPI</span>
+        </div>
+        <div class="envelope-metrics">
+          <div>
+            <span class="env-metric-label">Valorisation actuelle</span>
+            <span class="env-metric-val tabular-nums">${formatEur(curVal, 2)}</span>
+          </div>
+          <div>
+            <span class="env-metric-label">Balance (avec loyers)</span>
+            <span class="env-metric-val ${pvCls} tabular-nums">${formatSignedEur(bal, 2)}</span>
+          </div>
+          <div>
+            <span class="env-metric-label">Capital investi</span>
+            <span class="env-metric-val tabular-nums" style="font-size:13px;color:var(--text-secondary);">${formatEur(inv, 2)}</span>
+          </div>
+          <div>
+            <span class="env-metric-label">Loyers cumulés</span>
+            <span class="env-metric-val up tabular-nums" style="font-size:13px;">${formatSignedEur(loyers, 2)}</span>
+          </div>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" style="width:100%;background:#10B981;"></div>
+        </div>
+      </article>
+    `;
+    return;
+  }
+
+  explorerPanel?.classList.add('hidden');
+
+  // Si "Alexis — Bourse & ETF" est sélectionné et que gid=0 est chargé, on affiche les avoirs d'Alexis
+  if (state.selectedPortfolioId === 'alexis_bourse' && state.bilanPerso.alexis.length > 0) {
+    const totAlexis = state.bilanPerso.alexis.reduce(
+      (s, e) => s + (state.taxModeNet ? e.net : e.brut),
+      0
+    );
+    container.innerHTML = state.bilanPerso.alexis
+      .map((env) => {
+        const val = state.taxModeNet ? env.net : env.brut;
+        const pv = state.taxModeNet ? env.ben - env.tax : env.ben;
+        const pru = val - pv;
+        const pvPct = pru > 0 && pv !== 0 ? (pv / pru) * 100 : 0;
+        const share = totAlexis > 0 ? (val / totAlexis) * 100 : 0;
+        const pvClass = pv > 0 ? 'up' : pv < 0 ? 'down' : '';
+        return `
+        <article class="envelope-card">
+          <div class="envelope-header">
+            <div class="envelope-id">
+              <div class="envelope-logo"><span>${env.emoji || '🏦'}</span></div>
+              <div>
+                <span class="envelope-name">${env.name}</span>
+                <span class="envelope-provider">${env.detail || env.category}</span>
+              </div>
+            </div>
+            <span class="envelope-badge">Alexis</span>
+          </div>
+          <div class="envelope-metrics">
+            <div>
+              <span class="env-metric-label">Valorisation</span>
+              <span class="env-metric-val tabular-nums">${formatEur(val, 0)}</span>
+            </div>
+            <div>
+              <span class="env-metric-label">${pv !== 0 ? 'Plus-value' : 'Type'}</span>
+              <span class="env-metric-val ${pvClass} tabular-nums">${pv !== 0 ? `${formatSignedEur(pv, 0)} (${formatPct(pvPct, 1)})` : 'Épargne'}</span>
+            </div>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" style="width:${Math.min(100, Math.max(4, share))}%"></div>
+          </div>
+        </article>
+      `;
+      })
+      .join('');
+    return;
+  }
+
+  const getEtf = (key) => geoAndEtf.find((g) => g.label === key)?.amount || 0;
+  const sp500Av = getEtf('SP500_AV');
+  const sp500Per = getEtf('SP500_PER');
+  const msciWorld = getEtf('MSCI_WORLD_TOT');
+  const emergents = getEtf('Emergents (AEEM)');
+  const gold = getEtf('Or (GOLD)');
+
+  const bourseDavidBrut = kv.BOURSE_DAVID_BRUT || 0;
+  const bourseDavidPru = kv.BOURSE_DAVID_PRU || 0;
+  const peaVal = msciWorld + emergents + gold;
+
+  const peaPru = Number.isFinite(kv.PEA_DAVID_PRU)
+    ? kv.PEA_DAVID_PRU
+    : bourseDavidBrut > 0
+      ? bourseDavidPru * (peaVal / bourseDavidBrut)
+      : 0;
+  const peaPv = Number.isFinite(kv.PEA_DAVID_PV) ? kv.PEA_DAVID_PV : peaVal - peaPru;
+
+  const sp5AvPru = Number.isFinite(kv.SP5_AV_PRU)
+    ? kv.SP5_AV_PRU
+    : bourseDavidBrut > 0
+      ? bourseDavidPru * (sp500Av / bourseDavidBrut)
+      : 0;
+  const sp5AvPv = Number.isFinite(kv.SP5_AV_PV) ? kv.SP5_AV_PV : sp500Av - sp5AvPru;
+
+  const sp5PerPru = Number.isFinite(kv.SP5_PER_PRU)
+    ? kv.SP5_PER_PRU
+    : bourseDavidBrut > 0
+      ? bourseDavidPru * (sp500Per / bourseDavidBrut)
+      : 0;
+  const sp5PerPv = Number.isFinite(kv.SP5_PER_PV) ? kv.SP5_PER_PV : sp500Per - sp5PerPru;
+
+  const immoInvesti = scpi.reduce((s, r) => s + r.investi, 0);
+  const immoNet = scpi.reduce((s, r) => s + r.netAvoir, 0);
+
+  const envelopes = [
+    {
+      name: 'PEA — Fortuneo',
+      provider: 'MSCI World + Émergents + Or',
+      badge: 'PEA',
+      favicon: 'https://www.google.com/s2/favicons?domain=fortuneo.fr&sz=64',
+      val: peaVal || peaPru + peaPv,
+      pru: peaPru,
+      pv: peaPv,
+      taxRate: PS_AV_RATE,
+      share: bourseDavidBrut > 0 ? (peaVal / bourseDavidBrut) * 100 : 0,
+      footerLeft: 'Prélèvements sociaux 17,2 % (exonéré IR > 5 ans)',
+    },
+    {
+      name: 'Assurance-Vie — Linxea Spirit 2',
+      provider: 'ETF S&P 500 (SP500_AV)',
+      badge: 'Assurance-Vie',
+      favicon: 'https://www.google.com/s2/favicons?domain=linxea.com&sz=64',
+      val: sp500Av || sp5AvPru + sp5AvPv,
+      pru: sp5AvPru,
+      pv: sp5AvPv,
+      taxRate: PS_AV_RATE,
+      share: bourseDavidBrut > 0 ? (sp500Av / bourseDavidBrut) * 100 : 0,
+      footerLeft: 'Prélèvements sociaux 17,2 %',
+    },
+    {
+      name: 'PER Individuel — Linxea',
+      provider: 'ETF S&P 500 (SP500_PER)',
+      badge: 'PER',
+      favicon: 'https://www.google.com/s2/favicons?domain=linxea.com&sz=64',
+      val: sp500Per || sp5PerPru + sp5PerPv,
+      pru: sp5PerPru,
+      pv: sp5PerPv,
+      taxRate: PS_AV_RATE,
+      share: bourseDavidBrut > 0 ? (sp500Per / bourseDavidBrut) * 100 : 0,
+      footerLeft: 'Épargne retraite',
+    },
+  ];
+
+  container.innerHTML = envelopes
+    .map((env) => {
+      const rawPv = Number.isFinite(env.pv) ? env.pv : env.val - env.pru;
+      const taxDeduction = state.taxModeNet ? getTaxDeduction(rawPv, env.taxRate) : 0;
+      const displayVal = env.val - taxDeduction;
+      const pv = rawPv - taxDeduction;
+      const pvPct = env.pru > 0 ? (pv / env.pru) * 100 : 0;
+      const pvClass = pv >= 0 ? 'up' : 'down';
+      const logoHtml = env.favicon
+        ? `<img src="${env.favicon}" alt="${env.name}" loading="lazy" />`
+        : `<span style="color:#F7931A;font-weight:700;">${env.emoji || '💎'}</span>`;
+
+      return `
+      <article class="envelope-card">
+        <div class="envelope-header">
+          <div class="envelope-id">
+            <div class="envelope-logo">${logoHtml}</div>
+            <div>
+              <span class="envelope-name">${env.name}</span>
+              <span class="envelope-provider">${env.provider}</span>
+            </div>
+          </div>
+          <span class="envelope-badge">${env.badge}</span>
+        </div>
+
+        <div class="envelope-metrics">
+          <div>
+            <span class="env-metric-label">Valorisation</span>
+            <span class="env-metric-val tabular-nums">${formatEur(displayVal, 0)}</span>
+          </div>
+          <div>
+            <span class="env-metric-label">Plus-value latente</span>
+            <span class="env-metric-val ${pvClass} tabular-nums">${formatSignedEur(pv, 0)} (${formatPct(pvPct, 1)})</span>
+          </div>
+          <div>
+            <span class="env-metric-label">Capital investi (PRU)</span>
+            <span class="env-metric-val tabular-nums" style="font-size:13px;color:var(--text-secondary);">${formatEur(env.pru, 0)}</span>
+          </div>
+          <div>
+            <span class="env-metric-label">Poids / Ratio</span>
+            <span class="env-metric-val tabular-nums" style="font-size:13px;color:var(--color-accent);">${env.share.toFixed(1).replace('.', ',')} %</span>
+          </div>
+        </div>
+
+        <div class="progress-track">
+          <div class="progress-fill" style="width:${Math.min(100, Math.max(4, env.share))}%"></div>
+        </div>
+
+        <div class="envelope-footer">
+          <span>${env.footerLeft}</span>
+        </div>
+      </article>
+    `;
+    })
+    .join('');
+}
+
+/* ==================== TAB 2: INSIGHTS & RAYONS X ==================== */
+
+
+/* ==================== PORTFOLIO PERFORMANCE ANALYTICS SUITE ==================== */
+
+function heatColor(pct) {
+  if (!Number.isFinite(pct)) return "background: rgba(30,34,42,0.5); color: #64748B;";
+  const clamped = Math.max(-8, Math.min(8, pct));
+  const alpha = 0.14 + (Math.abs(clamped) / 8) * 0.56;
+  if (pct > 0.01) return `background: rgba(16, 185, 129, ${alpha.toFixed(2)}); color: #F8FAFC;`;
+  if (pct < -0.01) return `background: rgba(239, 68, 68, ${alpha.toFixed(2)}); color: #F8FAFC;`;
+  return "background: rgba(100, 116, 139, 0.25); color: #CBD5E1;";
+}
+
+function populatePpScopeSelect() {
+  const sel = document.getElementById("pp-scope-select");
+  if (!sel) return;
+  const current = state.ppScope || "david";
+  const baseOpts = [
+    { value: "david", label: "David — Patrimoine Global" },
+    { value: "cat:actions", label: "Classe — Actions / ETF" },
+    { value: "cat:obligations", label: "Classe — Obligations / Fonds Euros" },
+    { value: "cat:immo", label: "Classe — Immobilier SCPI" },
+    { value: "cat:monetaire", label: "Classe — Liquidités / Monétaire" },
+    { value: "cat:crypto", label: "Classe — Cryptomonnaies" },
+    { value: "cat:or", label: "Classe — Or" },
+  ];
+  const expanded = state.bilanPerso?.david?.length
+    ? expandDavidSupportsForExplorer(state.bilanPerso.david)
+    : [];
+  const envOpts = [];
+  const seen = new Set();
+  expanded.forEach((e) => {
+    if (!e.history || e.history.length < 3) return;
+    const lbl = cleanShortLabel(e.name);
+    if (seen.has(lbl)) return;
+    seen.add(lbl);
+    envOpts.push({ value: `env:${e.name}`, label: `Enveloppe — ${lbl}` });
+  });
+
+  sel.innerHTML =
+    `<optgroup label="Global & Classes">${baseOpts
+      .map((o) => `<option value="${o.value}">${o.label}</option>`)
+      .join("")}</optgroup>` +
+    (envOpts.length
+      ? `<optgroup label="Par enveloppe (Bilan perso)">${envOpts
+          .map((o) => `<option value="${o.value}">${o.label}</option>`)
+          .join("")}</optgroup>`
+      : "");
+  sel.value = [...baseOpts, ...envOpts].some((o) => o.value === current) ? current : "david";
+}
+
+function getPpSeries(data, scope) {
+  if (scope.startsWith("cat:")) {
+    const key = scope.slice(4);
+    const labels = {
+      actions: "Actions / ETF",
+      obligations: "Obligations / Fonds Euros",
+      immo: "Immobilier SCPI",
+      monetaire: "Liquidités / Monétaire",
+      crypto: "Cryptomonnaies",
+      or: "Or",
+    };
+    const pts = (data.history || [])
+      .filter((h) => Number.isFinite(h.alloc?.[key]) && h.alloc[key] > 0)
+      .map((h) => ({ dateObj: h.dateObj, value: h.alloc[key] }));
+    return { label: labels[key] || key, pts };
+  }
+  if (scope.startsWith("env:")) {
+    const envName = scope.slice(4);
+    const expanded = state.bilanPerso?.david?.length
+      ? expandDavidSupportsForExplorer(state.bilanPerso.david)
+      : [];
+    const env = expanded.find((e) => e.name === envName);
+    if (env && env.history?.length) {
+      return {
+        label: cleanShortLabel(env.name),
+        pts: env.history.filter((p) => Number.isFinite(p.value) && p.value > 0),
+      };
+    }
+  }
+  return {
+    label: "David Global",
+    pts: (data.history || [])
+      .filter((h) => h.david !== null && h.david > 0)
+      .map((h) => ({ dateObj: h.dateObj, value: h.david })),
+  };
+}
+
+function renderPortfolioPerformanceWidgets(data) {
+  populatePpScopeSelect();
+  const scope = state.ppScope || "david";
+  const { label: scopeLabel, pts: hist } = getPpSeries(data, scope);
+  const titleEl = document.getElementById("pp-section-title");
+  if (titleEl) titleEl.textContent = `Performance & Indicateurs de risque — ${scopeLabel}`;
+  if (hist.length < 2) return;
+
+  // Calcul des rendements mensuels & drawdown
+  const monthlyReturns = [];
+  const ddSeries = [];
+  let peak = hist[0].value;
+  let maxDd = 0;
+
+  for (let i = 0; i < hist.length; i++) {
+    const v = hist[i].value;
+    if (v > peak) peak = v;
+    const dd = peak > 0 ? ((v - peak) / peak) * 100 : 0;
+    if (dd < maxDd) maxDd = dd;
+    ddSeries.push({ dateObj: hist[i].dateObj, dd: Math.round(dd * 100) / 100 });
+    if (i > 0) {
+      const prev = hist[i - 1].value;
+      const pct = prev > 0 ? ((v - prev) / prev) * 100 : 0;
+      monthlyReturns.push({
+        year: hist[i].dateObj.getFullYear(),
+        month: hist[i].dateObj.getMonth(),
+        pct,
+        delta: v - prev,
+      });
+    }
+  }
+
+  const first = hist[0];
+  const last = hist[hist.length - 1];
+  const years = Math.max(0.25, (last.dateObj - first.dateObj) / (365.25 * 24 * 3600 * 1000));
+  const cagr = first.value > 0 ? (Math.pow(last.value / first.value, 1 / years) - 1) * 100 : 0;
+
+  const meanM = monthlyReturns.reduce((s, r) => s + r.pct, 0) / monthlyReturns.length;
+  const varianceM =
+    monthlyReturns.reduce((s, r) => s + Math.pow(r.pct - meanM, 2), 0) / Math.max(1, monthlyReturns.length - 1);
+  const volAnn = Math.sqrt(varianceM) * Math.sqrt(12);
+  const riskFree = 2.5; // Taux sans risque EUR approx.
+  const sharpe = volAnn > 0 ? (cagr - riskFree) / volAnn : 0;
+
+  // 1. KPIs Risk Row
+  const kpiEl = document.getElementById("pp-risk-kpis");
+  if (kpiEl) {
+    kpiEl.innerHTML = `
+      <div class="pp-kpi-box">
+        <span class="pp-kpi-label">Rendement annualisé (CAGR)</span>
+        <span class="pp-kpi-val ${cagr >= 0 ? "up" : "down"} tabular-nums">${formatPct(cagr, 2)}</span>
+      </div>
+      <div class="pp-kpi-box">
+        <span class="pp-kpi-label">Diminution max (Drawdown)</span>
+        <span class="pp-kpi-val down tabular-nums">${maxDd.toFixed(2).replace(".", ",")} %</span>
+      </div>
+      <div class="pp-kpi-box">
+        <span class="pp-kpi-label">Volatilité annualisée</span>
+        <span class="pp-kpi-val tabular-nums">${volAnn.toFixed(2).replace(".", ",")} %</span>
+      </div>
+      <div class="pp-kpi-box">
+        <span class="pp-kpi-label">Ratio de Sharpe</span>
+        <span class="pp-kpi-val ${sharpe >= 1 ? "up" : ""} tabular-nums">${sharpe.toFixed(2).replace(".", ",")}</span>
+      </div>
+      <div class="pp-kpi-box">
+        <span class="pp-kpi-label">Variation totale</span>
+        <span class="pp-kpi-val ${last.value - first.value >= 0 ? "up" : "down"} tabular-nums">${formatSignedEur(last.value - first.value, 0)}</span>
+      </div>
+    `;
+  }
+
+  // 2. Calcul de Performance Block
+  const perfEl = document.getElementById("pp-perf-block");
+  if (perfEl) {
+    const kv = data.kv || {};
+    const deltaTot = last.value - first.value;
+    const pctTot = first.value > 0 ? (deltaTot / first.value) * 100 : 0;
+    let taxRowHtml = `<div class="pp-perf-row"><span>Impôts latents (est.)</span><span class="tabular-nums" style="color:var(--text-secondary);">Non isolé sur ce filtre</span></div>`;
+    let finalLabel = `Valeur finale (${formatShortDate(last.dateObj)})`;
+    let varLabel = `+ Variation cumulée du solde`;
+    if (scope === "david") {
+      const totalTaxEst =
+        getTaxDeduction(kv.BOURSE_DAVID_PV || 0, PS_AV_RATE) +
+        getTaxDeduction(kv.CRYPTO_DAVID_PV || 0, PFU_RATE);
+      taxRowHtml = `<div class="pp-perf-row"><span>Impôts latents déduits (est.)</span><span class="tabular-nums val-down">-${formatEur(totalTaxEst, 0)}</span></div>`;
+      finalLabel = `Valeur finale nette (${formatShortDate(last.dateObj)})`;
+      varLabel = `+ Variation cumulée nette`;
+    } else if (scope === "cat:actions") {
+      const actionsTaxEst = getTaxDeduction(kv.BOURSE_DAVID_PV || 0, PS_AV_RATE);
+      taxRowHtml = `<div class="pp-perf-row"><span>Impôts latents Bourse (est. 17,2 %)</span><span class="tabular-nums val-down">-${formatEur(actionsTaxEst, 0)}</span></div>`;
+    } else if (scope === "cat:crypto") {
+      const cryptoTaxEst = getTaxDeduction(kv.CRYPTO_DAVID_PV || 0, PFU_RATE);
+      taxRowHtml = `<div class="pp-perf-row"><span>Impôts latents Crypto (est. 31,4 %)</span><span class="tabular-nums val-down">-${formatEur(cryptoTaxEst, 0)}</span></div>`;
+    }
+    perfEl.innerHTML = `
+      <div class="pp-perf-row"><span>Valeur initiale (${formatShortDate(first.dateObj)})</span><span class="tabular-nums">${formatEur(first.value, 0)}</span></div>
+      <div class="pp-perf-row"><span>${varLabel}</span><span class="tabular-nums ${deltaTot >= 0 ? "val-up" : "val-down"}">${formatSignedEur(deltaTot, 0)} (${formatPct(pctTot, 1)})</span></div>
+      ${taxRowHtml}
+      <div class="pp-perf-row"><span>= ${finalLabel}</span><span class="tabular-nums">${formatEur(last.value, 0)}</span></div>
+      <p style="margin: 8px 0 0; font-size: 11px; color: var(--text-secondary); line-height: 1.4;">⚠️ Calcul basé sur l'évolution du solde mensuel (inclut les apports / versements — différent d'un rendement TWR ou TRI).</p>
+    `;
+  }
+
+  // 3. Graphique d'abaissement (Drawdown)
+  const ddEl = document.getElementById("pp-drawdown-chart");
+  if (ddEl) {
+    if (!state.charts.ppDrawdown) state.charts.ppDrawdown = echarts.init(ddEl);
+    state.charts.ppDrawdown.setOption({
+      backgroundColor: "transparent",
+      tooltip: {
+        trigger: "axis",
+        backgroundColor: "#1E222A",
+        borderColor: "#475569",
+        textStyle: { color: "#F8FAFC", fontSize: 12 },
+        valueFormatter: (v) => `${v.toFixed(2).replace(".", ",")} %`,
+      },
+      grid: { left: 12, right: 12, top: 10, bottom: 20, containLabel: true },
+      xAxis: {
+        type: "category",
+        boundaryGap: false,
+        data: ddSeries.map((d) => formatShortDate(d.dateObj)),
+        axisLine: { lineStyle: { color: "#475569" } },
+        axisLabel: { color: "#94A3B8", fontSize: 10.5 },
+      },
+      yAxis: {
+        type: "value",
+        max: 0,
+        splitLine: { lineStyle: { color: "rgba(71,85,105,0.35)", type: "dashed" } },
+        axisLabel: { color: "#94A3B8", fontSize: 10.5, formatter: (v) => `${v} %` },
+      },
+      series: [
+        {
+          name: "Drawdown",
+          type: "line",
+          symbol: "none",
+          data: ddSeries.map((d) => d.dd),
+          lineStyle: { width: 1.8, color: "#EF4444" },
+          areaStyle: {
+            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+              { offset: 0, color: "rgba(239, 68, 68, 0.08)" },
+              { offset: 1, color: "rgba(239, 68, 68, 0.38)" },
+            ]),
+          },
+        },
+      ],
+    });
+  }
+
+  // 4. Carte de chaleur des rendements mensuels & annuels
+  const hmEl = document.getElementById("pp-heatmap-grid");
+  if (hmEl) {
+    const monthsLabels = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"];
+    const byYear = {};
+    monthlyReturns.forEach((r) => {
+      if (!byYear[r.year]) byYear[r.year] = {};
+      byYear[r.year][r.month] = r.pct;
+    });
+    const yearsList = Object.keys(byYear).sort((a, b) => b - a);
+    const rowsHtml = yearsList
+      .map((yr) => {
+        let compound = 1;
+        let hasAny = false;
+        const cells = monthsLabels
+          .map((_, mIdx) => {
+            const val = byYear[yr][mIdx];
+            if (Number.isFinite(val)) {
+              compound *= 1 + val / 100;
+              hasAny = true;
+              return `<td style="${heatColor(val)}">${val > 0 ? "+" : ""}${val.toFixed(1).replace(".", ",")}</td>`;
+            }
+            return `<td style="${heatColor(NaN)}">—</td>`;
+          })
+          .join("");
+        const yrTot = hasAny ? (compound - 1) * 100 : NaN;
+        return `<tr><td class="yr-col">${yr}</td>${cells}<td class="tot-col" style="${heatColor(yrTot)}">${Number.isFinite(yrTot) ? `${yrTot > 0 ? "+" : ""}${yrTot.toFixed(1).replace(".", ",")} %` : "—"}</td></tr>`;
+      })
+      .join("");
+    hmEl.innerHTML = `<table class="pp-hm-table"><thead><tr><th style="text-align:left;padding-left:8px;">Année</th>${monthsLabels.map((m) => `<th>${m}</th>`).join("")}<th>Total</th></tr></thead><tbody>${rowsHtml}</tbody></table>`;
+  }
+
+  // 5. Anneau État des actifs — Positions (% à l'intérieur)
+  const posEl = document.getElementById("pp-positions-donut");
+  if (posEl && state.bilanPerso?.david?.length) {
+    if (!state.charts.ppPositions) state.charts.ppPositions = echarts.init(posEl);
+    const expanded = expandDavidSupportsForExplorer(state.bilanPerso.david);
+    const mergedMap = {};
+    expanded.forEach((e) => {
+      const lbl = cleanShortLabel(e.name);
+      const val = Math.max(0, Math.round(state.taxModeNet ? e.net : e.brut));
+      if (val <= 0) return;
+      mergedMap[lbl] = (mergedMap[lbl] || 0) + val;
+    });
+    const totPos = Object.values(mergedMap).reduce((s, v) => s + v, 0) || 1;
+    const posData = Object.entries(mergedMap)
+      .map(([name, value]) => ({ name, value }))
+      .sort((a, b) => b.value - a.value);
+
+    const palette = ["#A78BFA", "#E879F9", "#F472B6", "#FB7185", "#F59E0B", "#84CC16", "#22C55E", "#10B981", "#2DD4BF", "#38BDF8", "#60A5FA", "#818CF8"];
+    state.charts.ppPositions.setOption({
+      backgroundColor: "transparent",
+      color: palette,
+      tooltip: {
+        trigger: "item",
+        backgroundColor: "#1E222A",
+        borderColor: "#475569",
+        textStyle: { color: "#F8FAFC", fontSize: 12 },
+        formatter: (p) => `<strong>${p.name}</strong><br/>${formatEur(p.value, 0)} (${p.percent}%)`,
+      },
+      series: [
+        {
+          name: "Positions",
+          type: "pie",
+          radius: ["42%", "74%"],
+          itemStyle: { borderColor: "#353B45", borderWidth: 2, borderRadius: 4 },
+          label: {
+            show: true,
+            position: "outside",
+            color: "#CBD5E1",
+            fontSize: 11,
+            formatter: (p) => (p.percent >= 2 ? `${p.name}\n${p.percent}%` : ""),
+          },
+          labelLine: { length: 10, length2: 8 },
+          data: posData,
+        },
+      ],
+    });
+  }
+
+  // 6. Calendrier mensuel des revenus passifs SCPI / SCI
+  const rentEl = document.getElementById("pp-rents-heatmap");
+  if (rentEl) {
+    const moves = state.immoDavidDetail?.moves || [];
+    if (!moves.length) {
+      rentEl.innerHTML = `<div class="muted" style="padding:10px;font-size:12px;">Aucun loyer SCPI chargé.</div>`;
+    } else {
+      const mShort = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"];
+      const byYr = {};
+      moves.forEach((m) => {
+        const dt = parseFrMonthHeader(m.dateLabel);
+        if (!dt) return;
+        const yr = dt.getFullYear();
+        const mo = dt.getMonth();
+        if (!byYr[yr]) byYr[yr] = {};
+        byYr[yr][mo] = (byYr[yr][mo] || 0) + (m.total || 0);
+      });
+      const yList = Object.keys(byYr).sort((a, b) => b - a);
+      const rHtml = yList
+        .map((yr) => {
+          let tot = 0;
+          const cells = mShort
+            .map((_, mIdx) => {
+              const val = byYr[yr][mIdx];
+              if (Number.isFinite(val)) {
+                tot += val;
+                const style = val >= 0 ? "background:rgba(16,185,129,0.22);color:#A7F3D0;" : "background:rgba(239,68,68,0.22);color:#FECACA;";
+                return `<td style="${style}">${Math.round(val)}</td>`;
+              }
+              return `<td style="background:rgba(30,34,42,0.4);color:#64748B;">—</td>`;
+            })
+            .join("");
+          const tStyle = tot >= 0 ? "background:rgba(16,185,129,0.32);color:#F8FAFC;" : "background:rgba(239,68,68,0.32);color:#F8FAFC;";
+          return `<tr><td class="yr-col">${yr}</td>${cells}<td class="tot-col" style="${tStyle}">${Math.round(tot)} €</td></tr>`;
+        })
+        .join("");
+      rentEl.innerHTML = `<table class="pp-hm-table"><thead><tr><th style="text-align:left;padding-left:8px;">Année</th>${mShort.map((m) => `<th>${m}</th>`).join("")}<th>Total</th></tr></thead><tbody>${rHtml}</tbody></table>`;
+    }
+  }
+}
+
+function renderInsightsTab(data) {
+  renderPortfolioPerformanceWidgets(data);
+  if (typeof renderProAnalyticsSuite === "function") renderProAnalyticsSuite(data);
+  const { geoAndEtf, history, scpi } = data;
+
+  // 1. Geo Donut Chart (USA, Reste du Monde, Emergents, Or)
+  const geoZones = [
+    { key: 'USA (SP500 + 71% World)', label: 'États-Unis', flag: '🇺🇸', color: '#38BDF8' },
+    { key: 'Reste du Monde (29% World)', label: 'Reste du Monde', flag: '🌍', color: '#10B981' },
+    { key: 'Emergents (AEEM)', label: 'Marchés Émergents', flag: '🌏', color: '#A78BFA' },
+    { key: 'Or (GOLD)', label: 'Or (GOLD)', flag: '🪙', color: '#F59E0B' },
+  ];
+
+  const geoData = geoZones
+    .map((z) => {
+      const found = geoAndEtf.find((g) => g.label === z.key);
+      return {
+        name: z.label,
+        value: found ? found.amount : 0,
+        flag: z.flag,
+        itemStyle: { color: z.color },
+      };
+    })
+    .filter((d) => d.value > 0);
+
+  const geoTotal = geoData.reduce((s, d) => s + d.value, 0);
+
+  const donutEl = document.getElementById('geo-donut-chart');
+  if (!state.charts.geoDonut) {
+    state.charts.geoDonut = echarts.init(donutEl);
+  }
+  state.charts.geoDonut.setOption({
+    backgroundColor: 'transparent',
+    tooltip: {
+      trigger: 'item',
+      backgroundColor: '#1E222A',
+      borderColor: '#475569',
+      textStyle: { color: '#F8FAFC', fontSize: 12 },
+      formatter: (p) => `${p.name}<br/><strong>${formatEur(p.value, 0)}</strong> (${p.percent}%)`,
+    },
+    series: [
+      {
+        name: 'Exposition géographique',
+        type: 'pie',
+        radius: ['52%', '78%'],
+        avoidLabelOverlap: true,
+        itemStyle: { borderRadius: 6, borderColor: '#353B45', borderWidth: 2 },
+        label: { show: false },
+        data: geoData,
+      },
+    ],
+  });
+
+  document.getElementById('geo-legend-list').innerHTML = geoData
+    .map((d) => {
+      const pct = geoTotal > 0 ? ((d.value / geoTotal) * 100).toFixed(1).replace('.', ',') : '0';
+      return `
+      <div class="geo-legend-item">
+        <div class="geo-legend-left">
+          <span class="geo-color-dot" style="background:${d.itemStyle.color}"></span>
+          <span class="geo-flag">${d.flag}</span>
+          <span class="geo-name">${d.name}</span>
+        </div>
+        <span class="tabular-nums" style="font-weight:600;">${pct} %</span>
+      </div>
+    `;
+    })
+    .join('');
+
+  // 2. Stacked Bar Chart — Allocation patrimoniale complète (David)
+  const barEl = document.getElementById('allocation-bar-chart');
+  if (!state.charts.allocationBar) {
+    state.charts.allocationBar = echarts.init(barEl);
+  }
+
+  const recentHist = history.slice(-12); // Derniers 12 mois pour lisibilité
+  const barDates = recentHist.map((h) => formatShortDate(h.dateObj));
+
+  const allocSeriesConfig = [
+    { key: 'actions', name: 'Actions / ETF', color: '#38BDF8' },
+    { key: 'obligations', name: 'Obligations / Fonds €', color: '#A78BFA' },
+    { key: 'monetaire', name: 'Monétaire / Livrets', color: '#2DD4BF' },
+    { key: 'immo', name: 'Immobilier SCPI', color: '#10B981' },
+    { key: 'crypto', name: 'Crypto', color: '#F59E0B' },
+    { key: 'or', name: 'Or', color: '#F472B6' },
+  ];
+
+  state.charts.allocationBar.setOption({
+    backgroundColor: 'transparent',
+    tooltip: {
+      trigger: 'axis',
+      axisPointer: { type: 'shadow' },
+      backgroundColor: '#1E222A',
+      borderColor: '#475569',
+      textStyle: { color: '#F8FAFC', fontSize: 12 },
+      valueFormatter: (v) => formatEur(v, 0),
+    },
+    legend: {
+      bottom: 0,
+      textStyle: { color: '#94A3B8', fontSize: 11 },
+      itemWidth: 10,
+      itemHeight: 10,
+    },
+    grid: { left: 12, right: 12, top: 14, bottom: 44, containLabel: true },
+    xAxis: {
+      type: 'category',
+      data: barDates,
+      axisLine: { lineStyle: { color: '#475569' } },
+      axisLabel: { color: '#94A3B8', fontSize: 11 },
+    },
+    yAxis: {
+      type: 'value',
+      splitLine: { lineStyle: { color: 'rgba(71, 85, 105, 0.35)', type: 'dashed' } },
+      axisLabel: {
+        color: '#94A3B8',
+        fontSize: 11,
+        formatter: (val) => `${Math.round(val / 1000)} k€`,
+      },
+    },
+    series: allocSeriesConfig.map((s) => ({
+      name: s.name,
+      type: 'bar',
+      stack: 'total',
+      emphasis: { focus: 'series' },
+      itemStyle: { color: s.color },
+      data: recentHist.map((h) => h.alloc[s.key] || 0),
+    })),
+  });
+
+  // 3. SCPI / SCI Table
+  const scpiTbody = document.getElementById('scpi-tbody');
+  let totInv = 0;
+  let totFrais = 0;
+  let totLoyers = 0;
+  let totNet = 0;
+
+  const rowsHtml = scpi
+    .map((row) => {
+      totInv += row.investi;
+      totFrais += row.fraisBaisse;
+      totLoyers += row.loyersHausse;
+      totNet += row.netAvoir;
+      const perf = row.netAvoir - row.investi;
+      const perfPct = row.investi > 0 ? (perf / row.investi) * 100 : 0;
+      const perfCls = perf >= 0 ? 'val-up' : 'val-down';
+
+      return `
+      <tr>
+        <td><strong>${row.titulaire}</strong></td>
+        <td class="num">${formatEur(row.investi, 2)}</td>
+        <td class="num val-down">${formatSignedEur(row.fraisBaisse, 2)}</td>
+        <td class="num val-up">${formatSignedEur(row.loyersHausse, 2)}</td>
+        <td class="num"><strong>${formatEur(row.netAvoir, 2)}</strong></td>
+        <td class="num ${perfCls}">${formatSignedEur(perf, 2)} (${formatPct(perfPct, 2)})</td>
+      </tr>
+    `;
+    })
+    .join('');
+
+  const totPerf = totNet - totInv;
+  const totPerfPct = totInv > 0 ? (totPerf / totInv) * 100 : 0;
+  const totCls = totPerf >= 0 ? 'val-up' : 'val-down';
+
+  scpiTbody.innerHTML =
+    rowsHtml +
+    `
+    <tr class="total-row">
+      <td>TOTAL SCPI / SCI</td>
+      <td class="num">${formatEur(totInv, 2)}</td>
+      <td class="num val-down">${formatSignedEur(totFrais, 2)}</td>
+      <td class="num val-up">${formatSignedEur(totLoyers, 2)}</td>
+      <td class="num">${formatEur(totNet, 2)}</td>
+      <td class="num ${totCls}">${formatSignedEur(totPerf, 2)} (${formatPct(totPerfPct, 2)})</td>
+    </tr>
+  `;
+}
+
+/* ==================== TAB 3: HISTORIQUE MENSUEL ==================== */
+
+function renderHistoryTab(data) {
+  const { history } = data;
+  const tbody = document.getElementById('history-tbody');
+  const summaryEl = document.getElementById('history-summary-pills');
+
+  if (!history.length) {
+    tbody.innerHTML = '<tr><td colspan="12">Aucune donnée historique disponible.</td></tr>';
+    return;
+  }
+
+  const first = history[0];
+  const last = history[history.length - 1];
+  const globalDelta = last.david !== null && first.david !== null ? last.david - first.david : NaN;
+  const globalPct = first.david > 0 ? (globalDelta / first.david) * 100 : NaN;
+
+  summaryEl.innerHTML = `
+    <span class="sub-card-badge">${history.length} relevés mensuels</span>
+    <span class="sub-card-badge" style="background:var(--color-up-bg);color:var(--color-up);">
+      David : ${formatSignedEur(globalDelta, 0)} (${formatPct(globalPct, 1)}) depuis ${formatShortDate(first.dateObj)}
+    </span>
+  `;
+
+  // Afficher du plus récent au plus ancien dans le tableau pour lecture rapide
+  const desc = [...history].reverse();
+  tbody.innerHTML = desc
+    .map((pt, idx) => {
+      const prev = desc[idx + 1]; // mois précédent chronologique
+      let varEur = NaN;
+      let varPct = NaN;
+      if (prev && pt.david !== null && prev.david !== null && prev.david !== 0) {
+        varEur = pt.david - prev.david;
+        varPct = (varEur / prev.david) * 100;
+      }
+
+      const varCls = Number.isFinite(varEur) ? (varEur >= 0 ? 'val-up' : 'val-down') : '';
+
+      return `
+      <tr>
+        <td><strong>${formatMonthLabel(pt.dateObj)}</strong></td>
+        <td class="num">${pt.david !== null ? formatEur(pt.david, 0) : '—'}</td>
+        <td class="num ${varCls}">${Number.isFinite(varEur) ? formatSignedEur(varEur, 0) : '—'}</td>
+        <td class="num ${varCls}">${Number.isFinite(varPct) ? formatPct(varPct, 2) : '—'}</td>
+        <td class="num">${pt.vero !== null ? formatEur(pt.vero, 0) : '—'}</td>
+        <td class="num"><strong>${pt.total !== null ? formatEur(pt.total, 0) : '—'}</strong></td>
+        <td class="num">${formatEur(pt.alloc.actions, 0)}</td>
+        <td class="num">${formatEur(pt.alloc.obligations, 0)}</td>
+        <td class="num">${formatEur(pt.alloc.immo, 0)}</td>
+        <td class="num">${formatEur(pt.alloc.monetaire, 0)}</td>
+        <td class="num">${formatEur(pt.alloc.crypto, 0)}</td>
+        <td class="num">${formatEur(pt.alloc.or, 0)}</td>
+      </tr>
+    `;
+    })
+    .join('');
+}
+
+/* ==================== TAB 4: ACHATS PAR ACTIF ==================== */
+
+function parseTransactionsRows(rows) {
+  const list = [];
+  for (let r = 0; r < rows.length; r++) {
+    const row = rows[r];
+    if (!row || row.length < 11) continue;
+    const ticker = (row[1] || '').trim();
+    const organisme = (row[2] || '').trim();
+    const nom = (row[3] || '').trim();
+    const dateStr = (row[6] || '').trim();
+    const dateObj = parseFrDate(dateStr);
+
+    if (!ticker || !organisme || !nom || !dateObj) continue;
+
+    const inPortfolioRaw = (row[4] || '').trim().toUpperCase();
+    const inPortfolio = inPortfolioRaw === 'TRUE' || inPortfolioRaw === 'VRAI';
+    const cours = parseFrenchNumber(row[5]);
+    const nbParts = parseFrenchNumber(row[7]);
+    const pruUnit = parseFrenchNumber(row[8]);
+    const valPru = parseFrenchNumber(row[9]);
+    const valActuelle = parseFrenchNumber(row[10]);
+    const gainEur = parseFrenchNumber(row[11]);
+    const gainPct = parseFrenchNumber(row[12]);
+    const gainJour = parseFrenchNumber(row[13]);
+
+    list.push({
+      ticker,
+      organisme,
+      nom,
+      inPortfolio,
+      cours,
+      dateStr,
+      dateObj,
+      timestamp: dateObj.getTime(),
+      nbParts,
+      pruUnit,
+      valPru,
+      valActuelle,
+      gainEur,
+      gainPct,
+      gainJour,
+    });
+  }
+
+  // Tri du plus récent au plus ancien
+  list.sort((a, b) => b.timestamp - a.timestamp);
+  return list;
+}
+
+function populateTransactionFilterOptions() {
+  const ownerSelect = document.getElementById('tx-owner-filter');
+  const assetSelect = document.getElementById('tx-asset-filter');
+  const orgSelect = document.getElementById('tx-org-filter');
+  if (!assetSelect || !orgSelect) return;
+
+  if (ownerSelect) ownerSelect.value = state.txFilters.owner;
+
+  const ownerList = state.transactionsByOwner[state.txFilters.owner] || [];
+  const currentAsset = state.txFilters.asset;
+  const currentOrg = state.txFilters.org;
+
+  const assets = [...new Set(ownerList.map((t) => `${t.ticker}|||${t.nom}`))].sort();
+  assetSelect.innerHTML = '<option value="ALL">Tous les actifs / ETF</option>';
+  assets.forEach((entry) => {
+    const [ticker, nom] = entry.split('|||');
+    const opt = document.createElement('option');
+    opt.value = ticker;
+    opt.textContent = `${ticker} — ${nom}`;
+    assetSelect.appendChild(opt);
+  });
+  assetSelect.value = assets.some((a) => a.startsWith(`${currentAsset}|||`)) ? currentAsset : 'ALL';
+
+  const orgs = [...new Set(ownerList.map((t) => t.organisme))].sort();
+  orgSelect.innerHTML = '<option value="ALL">Tous les organismes</option>';
+  orgs.forEach((org) => {
+    const opt = document.createElement('option');
+    opt.value = org;
+    opt.textContent = org;
+    orgSelect.appendChild(opt);
+  });
+  orgSelect.value = orgs.includes(currentOrg) ? currentOrg : 'ALL';
+}
+
+function renderTransactionsTab() {
+  const tbody = document.getElementById('tx-tbody');
+  const summaryEl = document.getElementById('tx-summary-pills');
+  const headingEl = document.getElementById('tx-heading');
+  if (!tbody || !summaryEl) return;
+
+  const ownerNames = {
+    david: 'David (Bourse)',
+    crypto: 'David (Crypto BTC & ETH)',
+    vero: 'Véro',
+    alexis: 'Alexis',
+  };
+  if (headingEl) {
+    headingEl.textContent = `Historique des achats par actif — ${ownerNames[state.txFilters.owner] || 'David'}`;
+  }
+
+  populateTransactionFilterOptions();
+
+  const ownerList = state.transactionsByOwner[state.txFilters.owner] || [];
+  const filtered = ownerList.filter((tx) => {
+    if (state.txFilters.inPortfolioOnly && !tx.inPortfolio) return false;
+    if (state.txFilters.asset !== 'ALL' && tx.ticker !== state.txFilters.asset) return false;
+    if (state.txFilters.org !== 'ALL' && tx.organisme !== state.txFilters.org) return false;
+    return true;
+  });
+
+  if (!filtered.length) {
+    summaryEl.innerHTML = '<span class="sub-card-badge">0 ordre</span>';
+    tbody.innerHTML = '<tr><td colspan="10">Aucun achat trouvé pour ces critères.</td></tr>';
+    return;
+  }
+
+  let totPru = 0;
+  let totActuel = 0;
+  let totGain = 0;
+
+  filtered.forEach((tx) => {
+    if (Number.isFinite(tx.valPru)) totPru += tx.valPru;
+    if (Number.isFinite(tx.valActuelle)) totActuel += tx.valActuelle;
+    if (Number.isFinite(tx.gainEur)) totGain += tx.gainEur;
+  });
+
+  const totPct = totPru > 0 ? (totGain / totPru) * 100 : 0;
+  const gainBg = totGain >= 0 ? 'var(--color-up-bg)' : 'var(--color-down-bg)';
+  const gainCol = totGain >= 0 ? 'var(--color-up)' : 'var(--color-down)';
+
+  summaryEl.innerHTML = `
+    <span class="sub-card-badge">${filtered.length} ordres</span>
+    <span class="sub-card-badge">PRU : ${formatEur(totPru, 0)}</span>
+    <span class="sub-card-badge">Actuel : ${formatEur(totActuel, 0)}</span>
+    <span class="sub-card-badge" style="background:${gainBg};color:${gainCol};">
+      PV : ${formatSignedEur(totGain, 0)} (${formatPct(totPct, 1)})
+    </span>
+  `;
+
+  tbody.innerHTML = filtered
+    .map((tx) => {
+      const pvCls = Number.isFinite(tx.gainEur) ? (tx.gainEur >= 0 ? 'val-up' : 'val-down') : '';
+      const dayCls = Number.isFinite(tx.gainJour) ? (tx.gainJour >= 0 ? 'val-up' : 'val-down') : '';
+      return `
+      <tr>
+        <td>${tx.dateObj.toLocaleDateString('fr-FR')}</td>
+        <td><span class="ticker-badge">${tx.ticker}</span>${tx.nom}</td>
+        <td>${tx.organisme}</td>
+        <td class="num">${Number.isFinite(tx.nbParts) ? tx.nbParts.toFixed(4).replace('.', ',') : '—'}</td>
+        <td class="num">${Number.isFinite(tx.pruUnit) ? formatEur(tx.pruUnit, 2) : '—'}</td>
+        <td class="num">${Number.isFinite(tx.valPru) ? formatEur(tx.valPru, 2) : '—'}</td>
+        <td class="num"><strong>${Number.isFinite(tx.valActuelle) ? formatEur(tx.valActuelle, 2) : '—'}</strong></td>
+        <td class="num ${pvCls}">${Number.isFinite(tx.gainEur) ? formatSignedEur(tx.gainEur, 2) : '—'}</td>
+        <td class="num ${pvCls}">${Number.isFinite(tx.gainPct) ? formatPct(tx.gainPct, 2) : '—'}</td>
+        <td class="num ${dayCls}">${Number.isFinite(tx.gainJour) ? formatSignedEur(tx.gainJour, 2) : '—'}</td>
+      </tr>
+    `;
+    })
+    .join('');
+}
+
+/* ==================== MACRO & INDICES CHARTS (GOOGLE FINANCE STYLE) ==================== */
+
+const MACRO_META = {
+  sp500: {
+    name: 'S&P 500',
+    tag: 'Indice US',
+    subtitle: '500 plus grandes entreprises américaines (^GSPC)',
+    icon: 'trending-up',
+    iconImg: 'icons/SP500.jpg',
+    yahooSymbol: '^GSPC',
+    decimals: 2,
+    unit: ' pts',
+  },
+  msci: {
+    name: 'MSCI World (CW8)',
+    tag: 'Indice Monde',
+    subtitle: 'Amundi MSCI World UCITS ETF — PEA (CW8.PA)',
+    icon: 'globe',
+    yahooSymbol: 'CW8.PA',
+    decimals: 2,
+    unit: ' €',
+  },
+  eurusd: {
+    name: 'EUR / USD',
+    tag: 'Forex',
+    subtitle: 'Taux de change Euro / Dollar US',
+    icon: 'euro',
+    iconImg: 'icons/EURUS.jpg',
+    yahooSymbol: 'EURUSD=X',
+    decimals: 4,
+    unit: '',
+  },
+  us10y: {
+    name: 'Taux US 10 ans',
+    tag: 'Obligataire',
+    subtitle: 'Rendement des bons du Trésor américain à 10 ans (^TNX)',
+    icon: 'landmark',
+    yahooSymbol: '^TNX',
+    decimals: 3,
+    unit: ' %',
+  },
+  vix: {
+    name: 'Indice VIX',
+    tag: 'Volatilité',
+    subtitle: 'CBOE Volatility Index — S&P 500 (^VIX)',
+    icon: 'activity',
+    yahooSymbol: '^VIX',
+    decimals: 2,
+    unit: '',
+  },
+  btc: {
+    name: 'Bitcoin (BTC)',
+    tag: 'Crypto',
+    subtitle: 'Cours en direct & historique EUR (CoinGecko)',
+    icon: 'bitcoin',
+    iconImg: 'icons/Bitcoin.jpg',
+    coinGeckoId: 'bitcoin',
+    decimals: 0,
+    unit: ' €',
+  },
+  eth: {
+    name: 'Ethereum (ETH)',
+    tag: 'Crypto',
+    subtitle: 'Cours en direct & historique EUR (CoinGecko)',
+    icon: 'coins',
+    coinGeckoId: 'ethereum',
+    decimals: 0,
+    unit: ' €',
+  },
+  etf_sp5: {
+    name: 'Amundi S&P 500 (SP5.PA)',
+    tag: 'ETF EUR',
+    subtitle: 'PEA / Assurance-Vie / PER — Cotation Euronext Paris (SP5.PA)',
+    icon: 'trending-up',
+    iconImg: 'icons/SP500.jpg',
+    yahooSymbol: 'SP5.PA',
+    decimals: 2,
+    unit: ' €',
+  },
+  etf_500: {
+    name: 'Amundi S&P 500 Acc (500.PA)',
+    tag: 'ETF EUR',
+    subtitle: 'Linxea Spirit 2 (Véro & Alexis) — Cotation Paris (500.PA)',
+    icon: 'trending-up',
+    iconImg: 'icons/SP500.jpg',
+    yahooSymbol: '500.PA',
+    decimals: 2,
+    unit: ' €',
+  },
+  etf_cw8: {
+    name: 'Amundi MSCI World (CW8.PA)',
+    tag: 'ETF PEA',
+    subtitle: 'MSCI World Capitalisant — Cotation Euronext Paris (CW8.PA)',
+    icon: 'globe',
+    yahooSymbol: 'CW8.PA',
+    decimals: 2,
+    unit: ' €',
+  },
+  etf_ewld: {
+    name: 'Amundi MSCI World (EWLD.PA)',
+    tag: 'ETF PEA',
+    subtitle: 'MSCI World Distribuant — Cotation Euronext Paris (EWLD.PA)',
+    icon: 'globe',
+    yahooSymbol: 'EWLD.PA',
+    decimals: 2,
+    unit: ' €',
+  },
+  etf_aeem: {
+    name: 'Amundi Émergents (AEEM.PA)',
+    tag: 'ETF EM',
+    subtitle: 'MSCI Emerging Markets — Cotation Euronext Paris (AEEM.PA)',
+    icon: 'globe-2',
+    iconImg: 'icons/emergingmarkets.jpg',
+    yahooSymbol: 'AEEM.PA',
+    decimals: 2,
+    unit: ' €',
+  },
+  etf_gold: {
+    name: 'Amundi Physical Gold (GOLD.MI)',
+    tag: 'ETC Or',
+    subtitle: 'Or Physique — Cotation Milan (GOLD.MI)',
+    icon: 'coins',
+    iconImg: 'icons/gold.jpg',
+    yahooSymbol: 'GOLD.MI',
+    decimals: 2,
+    unit: ' €',
+  },
+};
+
+function getPeriodDays(period) {
+  if (period === '1J') return 1;
+  if (period === '1S') return 7;
+  if (period === '1M') return 30;
+  if (period === '3M') return 90;
+  if (period === '6M') return 180;
+  if (period === 'YTD') {
+    const now = new Date();
+    const start = new Date(now.getFullYear(), 0, 1);
+    return Math.max(1, Math.ceil((now - start) / (1000 * 60 * 60 * 24)));
+  }
+  if (period === '1Y') return 365;
+  if (period === '3Y') return 1095;
+  return 'max';
+}
+
+function getYahooRangeInterval(period) {
+  switch (period) {
+    case '1J':
+      return { range: '1d', interval: '5m' };
+    case '1S':
+      return { range: '5d', interval: '1h' };
+    case '1M':
+      return { range: '1mo', interval: '1d' };
+    case '3M':
+      return { range: '3mo', interval: '1d' };
+    case '6M':
+      return { range: '6mo', interval: '1d' };
+    case 'YTD':
+      return { range: 'ytd', interval: '1d' };
+    case '1Y':
+      return { range: '1y', interval: '1d' };
+    case '3Y':
+      return { range: '3y', interval: '1wk' };
+    default:
+      return { range: '5y', interval: '1wk' };
+  }
+}
+
+function formatMacroValue(val, meta) {
+  if (!Number.isFinite(val)) return '--';
+  if (meta.unit === ' €') return formatEur(val, meta.decimals);
+  return `${val.toFixed(meta.decimals).replace('.', ',')}${meta.unit}`;
+}
+
+async function fetchWithTimeout(url, timeoutMs = 4500) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { cache: 'no-store', redirect: 'follow', signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function fetchRelayChart(ticker, range = '1d') {
+  const cacheKey = `${ticker}_${range}`;
+  if (state.relayCache[cacheKey]) {
+    return state.relayCache[cacheKey];
+  }
+  const url = `${URL_RELAIS}?ticker=${encodeURIComponent(ticker)}&range=${encodeURIComponent(range)}`;
+  const res = await fetchWithTimeout(url, 8000);
+  if (!res.ok) throw new Error(`Relais HTTP ${res.status}`);
+  const json = await res.json();
+  const result = json?.chart?.result?.[0];
+  const timestamps = result?.timestamp || [];
+  const closes = result?.indicators?.quote?.[0]?.close || [];
+  const points = [];
+  for (let i = 0; i < timestamps.length; i++) {
+    if (Number.isFinite(closes[i])) {
+      points.push({
+        ts: timestamps[i],
+        dateObj: new Date(timestamps[i] * 1000),
+        value: closes[i],
+      });
+    }
+  }
+  if (points.length) {
+    state.relayCache[cacheKey] = points;
+  }
+  return points;
+}
+
+async function fetchMacroSeries(macroId, period) {
+  const cacheKey = `${macroId}_${period}`;
+  if (state.macroHistoryCache[cacheKey]) {
+    return state.macroHistoryCache[cacheKey];
+  }
+
+  const meta = MACRO_META[macroId];
+  let points = [];
+
+  if (meta.coinGeckoId) {
+    const days = getPeriodDays(period);
+    const url = `https://api.coingecko.com/api/v3/coins/${meta.coinGeckoId}/market_chart?vs_currency=eur&days=${days}`;
+    const res = await fetchWithTimeout(url, 6000);
+    if (!res.ok) throw new Error(`CoinGecko HTTP ${res.status}`);
+    const json = await res.json();
+    let rawPts = (json.prices || []).map(([ts, price]) => ({
+      dateObj: new Date(ts),
+      value: price,
+    }));
+    // Pour la vue 1J crypto : faire partir la courbe à minuit (00:00 heure locale)
+    if (period === '1J' && rawPts.length > 2) {
+      const midnight = new Date();
+      midnight.setHours(0, 0, 0, 0);
+      const fromMidnight = rawPts.filter((p) => p.dateObj >= midnight);
+      if (fromMidnight.length >= 2) {
+        points = fromMidnight;
+      } else {
+        points = rawPts;
+      }
+    } else {
+      points = rawPts;
+    }
+  } else {
+    const { range } = getYahooRangeInterval(period);
+    points = await fetchRelayChart(meta.yahooSymbol, range);
+  }
+
+  if (points.length) {
+    state.macroHistoryCache[cacheKey] = points;
+  }
+  return points;
+}
+
+async function preloadMacroSparklines() {
+  const targets = [
+    'sp500',
+    'msci',
+    'eurusd',
+    'us10y',
+    'vix',
+    'btc',
+    'eth',
+    'etf_sp5',
+    'etf_500',
+    'etf_cw8',
+    'etf_ewld',
+    'etf_aeem',
+    'etf_gold',
+  ];
+  await Promise.allSettled(
+    targets.map(async (id) => {
+      try {
+        await fetchMacroSeries(id, '1J');
+      } catch (_) {
+        // ignore individual sparkline error
+      }
+    })
+  );
+  if (state.rawData?.kv) {
+    renderMacroWidgets(state.rawData.kv);
+    if (window.lucide) window.lucide.createIcons();
+  }
+}
+
+function getPortfolioHoldingsForIntraday(portfolioId) {
+  const etf = state.etfSummary || [];
+  const getParts = (prefix) => etf.find((e) => e.name.startsWith(prefix))?.parts || 0;
+
+  if (portfolioId === 'david_bourse' || portfolioId === 'david_global' || portfolioId === 'total') {
+    const holdings = [
+      { ticker: 'SP5.PA', parts: getParts('SP500 TOT') },
+      { ticker: 'EWLD.PA', parts: getParts('EWLD') },
+      { ticker: 'CW8.PA', parts: getParts('CW8') },
+      { ticker: 'DCAM.PA', parts: getParts('DCAM') },
+      { ticker: 'AEEM.PA', parts: getParts('AEEM') },
+      { ticker: 'GOLD.MI', parts: getParts('GOLD') },
+    ].filter((h) => h.parts > 0);
+    return holdings;
+  }
+
+  if (portfolioId === 'vero_bourse') {
+    const veroTx = state.transactionsByOwner.vero || [];
+    const parts500 = veroTx
+      .filter((t) => t.inPortfolio && t.ticker === '500.PA' && Number.isFinite(t.nbParts))
+      .reduce((s, t) => s + t.nbParts, 0);
+    return parts500 > 0 ? [{ ticker: '500.PA', parts: parts500 }] : [];
+  }
+
+  if (portfolioId === 'alexis_bourse') {
+    const alexisTx = state.transactionsByOwner.alexis || [];
+    const parts500 = alexisTx
+      .filter((t) => t.inPortfolio && t.ticker === '500.PA' && Number.isFinite(t.nbParts))
+      .reduce((s, t) => s + t.nbParts, 0);
+    return parts500 > 0 ? [{ ticker: '500.PA', parts: parts500 }] : [];
+  }
+
+  return [];
+}
+
+async function loadIntradayPortfolioChart(portfolio) {
+  const range = state.period === '1S' ? '5d' : '1d';
+  const cacheKey = `${portfolio.id}_${state.period}_${state.taxModeNet ? 'net' : 'brut'}`;
+  if (state.intradayPortfolioCache[cacheKey]) return;
+
+  // Cas spécial : David — Crypto (données en direct via CoinGecko × nombre de parts BTC/ETH)
+  if (portfolio.id === 'david_crypto') {
+    const cryptoTx = state.transactionsByOwner.crypto || [];
+    const btcParts = cryptoTx
+      .filter((t) => t.inPortfolio && t.ticker.toUpperCase().includes('BTC') && Number.isFinite(t.nbParts))
+      .reduce((s, t) => s + t.nbParts, 0);
+    const ethParts = cryptoTx
+      .filter((t) => t.inPortfolio && t.ticker.toUpperCase().includes('ETH') && Number.isFinite(t.nbParts))
+      .reduce((s, t) => s + t.nbParts, 0);
+
+    try {
+      const [btcPts, ethPts] = await Promise.all([
+        fetchMacroSeries('btc', state.period),
+        fetchMacroSeries('eth', state.period),
+      ]);
+      const validBtc = btcPts.map((p) => ({ ts: Math.floor(p.dateObj.getTime() / 1000), ...p }));
+      const validEth = ethPts.map((p) => ({ ts: Math.floor(p.dateObj.getTime() / 1000), ...p }));
+      const basePts = validBtc.length >= validEth.length ? validBtc : validEth;
+      if (basePts.length < 2) return;
+
+      let pB = 0;
+      let pE = 0;
+      const rawTotals = basePts.map((bp) => {
+        while (pB + 1 < validBtc.length && validBtc[pB + 1].ts <= bp.ts) pB++;
+        while (pE + 1 < validEth.length && validEth[pE + 1].ts <= bp.ts) pE++;
+        const valB = validBtc.length ? validBtc[pB].value * btcParts : 0;
+        const valE = validEth.length ? validEth[pE].value * ethParts : 0;
+        return { dateObj: bp.dateObj, value: valB + valE };
+      });
+
+      const lastCalc = rawTotals[rawTotals.length - 1].value;
+      const offset = lastCalc > 0 ? portfolio.displayVal - lastCalc : 0;
+      const adjusted = rawTotals.map((pt) => ({
+        dateObj: pt.dateObj,
+        value: pt.value + offset,
+      }));
+      state.intradayPortfolioCache[cacheKey] = adjusted;
+
+      // Mettre à jour le gain du jour depuis minuit (00:00) dans l'en-tête si vue 1J
+      if (state.period === '1J' && adjusted.length >= 2 && state.selectedPortfolioId === 'david_crypto' && !state.selectedMacroId) {
+        const ref00 = adjusted[0].value;
+        const curVal = adjusted[adjusted.length - 1].value;
+        const delta = curVal - ref00;
+        const pct = ref00 > 0 ? (delta / ref00) * 100 : 0;
+        const dayPill = document.getElementById('hero-day-pill');
+        const dayValEl = document.getElementById('hero-day-value');
+        if (dayPill && dayValEl) {
+          dayPill.classList.remove('up', 'down', 'neutral');
+          dayPill.classList.add(delta > 0 ? 'up' : delta < 0 ? 'down' : 'neutral');
+          dayValEl.textContent = `${formatSignedEur(delta, 2)} (${formatPct(pct, 2)}) depuis 00:00`;
+        }
+      }
+
+      if (state.selectedPortfolioId === 'david_crypto' && !state.selectedMacroId && (state.period === '1J' || state.period === '1S')) {
+        renderMainChart(portfolio, state.rawData);
+      }
+    } catch (err) {
+      console.warn('Intraday crypto chart failed:', err);
+    }
+    return;
+  }
+
+  const holdings = getPortfolioHoldingsForIntraday(portfolio.id);
+  if (!holdings.length) return;
+
+  try {
+    const seriesList = await Promise.all(
+      holdings.map(async (h) => {
+        try {
+          const pts = await fetchRelayChart(h.ticker, range);
+          return { ...h, pts };
+        } catch (_) {
+          return { ...h, pts: [] };
+        }
+      })
+    );
+
+    const valid = seriesList.filter((s) => s.pts.length >= 2);
+    if (!valid.length) return;
+
+    // Utiliser la timeline du premier ETF valide (ex: SP5.PA ou 500.PA)
+    const basePts = valid[0].pts;
+    const pointers = valid.map(() => 0);
+
+    const rawTotals = basePts.map((bp) => {
+      let sum = 0;
+      valid.forEach((s, idx) => {
+        while (pointers[idx] + 1 < s.pts.length && s.pts[pointers[idx] + 1].ts <= bp.ts) {
+          pointers[idx]++;
+        }
+        sum += s.pts[pointers[idx]].value * s.parts;
+      });
+      return { dateObj: bp.dateObj, value: sum };
+    });
+
+    // Ajuster par le delta constant entre portfolio.displayVal et le dernier point calculé
+    // (intègre les autres poches : monétaire, SCPI, crypto, ou fiscalité Net d'impôts)
+    const lastCalc = rawTotals[rawTotals.length - 1].value;
+    const offset = portfolio.displayVal - lastCalc;
+    const adjusted = rawTotals.map((pt) => ({
+      dateObj: pt.dateObj,
+      value: pt.value + offset,
+    }));
+
+    state.intradayPortfolioCache[cacheKey] = adjusted;
+    if (state.selectedPortfolioId === portfolio.id && !state.selectedMacroId && (state.period === '1J' || state.period === '1S')) {
+      renderMainChart(portfolio, state.rawData);
+    }
+  } catch (err) {
+    console.warn('Intraday portfolio chart failed:', err);
+  }
+}
+
+function renderMacroHero(macroId, points) {
+  const meta = MACRO_META[macroId];
+  const kv = state.rawData?.kv || {};
+  let currentVal = NaN;
+
+  if (points && points.length) {
+    currentVal = points[points.length - 1].value;
+  } else if (macroId === 'sp500') currentVal = state.marketIndices?.sp500?.level;
+  else if (macroId === 'msci') currentVal = state.marketIndices?.msci?.capMrd;
+  else if (macroId === 'eurusd') currentVal = kv.MACRO_EURUSD;
+  else if (macroId === 'us10y') currentVal = kv.MACRO_US10Y;
+  else if (macroId === 'vix') currentVal = kv.MACRO_VIX;
+  else if (macroId === 'btc') currentVal = state.cryptoPrices.btc.eur;
+  else if (macroId === 'eth') currentVal = state.cryptoPrices.eth.eur;
+
+  document.getElementById('breadcrumb-active').textContent = meta.name;
+  document.getElementById('hero-title').textContent = meta.name;
+  document.getElementById('hero-tag').textContent = meta.tag;
+  document.getElementById('hero-subtitle').textContent = meta.subtitle;
+  document.getElementById('hero-icon-badge').innerHTML = meta.iconImg
+    ? `<img src="${meta.iconImg}" alt="${meta.name}" />`
+    : `<i data-lucide="${meta.icon}"></i>`;
+  if (window.lucide) window.lucide.createIcons();
+  document.getElementById('hero-value').textContent = formatMacroValue(currentVal, meta);
+  document.getElementById('hero-tax-note').classList.add('hidden');
+  document.getElementById('ath-badge')?.classList.remove('hidden');
+  document.getElementById('ath-text').textContent = `Période : ${state.period}`;
+
+  // Masquer Plus-value latente, Capital investi (PRU) et Brut/Net sur toutes les pages Indices & Macro
+  document.getElementById('hero-pv-pill')?.classList.add('hidden');
+  document.getElementById('hero-pru-pill')?.classList.add('hidden');
+  document.querySelector('.tax-toggle')?.classList.add('hidden');
+  document.getElementById('crypto-hero-chips')?.classList.add('hidden');
+
+  const dayPill = document.getElementById('hero-day-pill');
+  const dayValEl = document.getElementById('hero-day-value');
+  const pvPill = document.getElementById('hero-pv-pill');
+  const pvValEl = document.getElementById('hero-pv-value');
+
+  dayPill.classList.remove('up', 'down', 'neutral');
+  pvPill.classList.remove('up', 'down', 'neutral');
+
+  if (points && points.length >= 2) {
+    const first = points[0].value;
+    const last = points[points.length - 1].value;
+    const delta = last - first;
+    const pct = first !== 0 ? (delta / first) * 100 : 0;
+    const cls = delta > 0 ? 'up' : delta < 0 ? 'down' : 'neutral';
+    dayPill.classList.add(cls);
+    dayValEl.textContent = `${delta > 0 ? '+' : ''}${formatMacroValue(delta, meta)} (${formatPct(pct, 2)})`;
+
+    const minVal = Math.min(...points.map((p) => p.value));
+    const maxVal = Math.max(...points.map((p) => p.value));
+    pvPill.classList.add('neutral');
+    pvValEl.textContent = `Min ${formatMacroValue(minVal, meta)} / Max ${formatMacroValue(maxVal, meta)}`;
+  } else {
+    dayPill.classList.add('neutral');
+    dayValEl.textContent = 'Chargement...';
+    pvPill.classList.add('neutral');
+    pvValEl.textContent = '--';
+  }
+
+  document.getElementById('hero-pru-value').textContent = 'Indice / Marché';
+}
+
+function renderMacroChart(macroId, points) {
+  const meta = MACRO_META[macroId];
+  const el = document.getElementById('main-chart');
+  if (!state.charts.main) {
+    state.charts.main = echarts.init(el);
+  }
+
+  if (!points || !points.length) {
+    state.charts.main.clear();
+    return;
+  }
+
+  const isIntraday = state.period === '1J' || state.period === '1S';
+  const showBaseline = state.period === '1J' && points.length >= 2;
+  const baseline = showBaseline ? points[0].value : null;
+  const dates = points.map((p) =>
+    state.period === '1J'
+      ? p.dateObj.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+      : isIntraday
+        ? p.dateObj.toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+        : p.dateObj.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: '2-digit' })
+  );
+  const values = points.map((p) => p.value);
+  const isUp = values[values.length - 1] >= values[0];
+  const lineCol = isUp ? COLORS.up : COLORS.down;
+  const isCryptoMacro = macroId === 'btc' || macroId === 'eth';
+  let splitRatioM = 0.5;
+  let yMinM = undefined;
+  let yMaxM = undefined;
+  if (showBaseline) {
+    const rawMin = Math.min(...values, baseline);
+    const rawMax = Math.max(...values, baseline);
+    const pad = (rawMax - rawMin || Math.abs(baseline) * 0.01 || 1) * 0.08;
+    yMinM = rawMin - pad;
+    yMaxM = rawMax + pad;
+    splitRatioM = Math.min(1, Math.max(0, (yMaxM - baseline) / (yMaxM - yMinM)));
+  }
+
+  state.charts.main.setOption(
+    {
+      animation: !showBaseline,
+      backgroundColor: 'transparent',
+      tooltip: {
+        trigger: 'axis',
+        backgroundColor: '#1E222A',
+        borderColor: '#475569',
+        textStyle: { color: '#F8FAFC', fontFamily: 'Inter, sans-serif', fontSize: 12 },
+        formatter: showBaseline
+          ? (params) => {
+              const p = params[0];
+              if (!p || p.value === null || p.value === undefined) return '';
+              const delta = p.value - baseline;
+              const pct = baseline !== 0 ? (delta / baseline) * 100 : 0;
+              const col = delta >= 0 ? '#10B981' : '#EF4444';
+              const refLabel = isCryptoMacro ? 'Minuit 00:00' : 'Clôture veille';
+              return `
+                <div style="font-size:11px;color:#94A3B8;margin-bottom:4px;">${p.axisValue}</div>
+                <div><strong>${formatMacroValue(p.value, meta)}</strong></div>
+                <div style="font-size:11.5px;color:#94A3B8;">${refLabel} : ${formatMacroValue(baseline, meta)}</div>
+                <div style="font-weight:700;color:${col};margin-top:2px;">${delta >= 0 ? '+' : ''}${formatMacroValue(delta, meta)} (${formatPct(pct, 2)})</div>
+              `;
+            }
+          : undefined,
+        valueFormatter: (v) => formatMacroValue(v, meta),
+      },
+      legend: { show: false },
+      grid: { left: 16, right: showBaseline ? 158 : 18, top: 18, bottom: 24, containLabel: true },
+      xAxis: {
+        type: 'category',
+        boundaryGap: false,
+        data: dates,
+        axisLine: { lineStyle: { color: '#475569' } },
+        axisLabel: { color: '#94A3B8', fontSize: 11 },
+      },
+      yAxis: {
+        type: 'value',
+        scale: true,
+        min: yMinM,
+        max: yMaxM,
+        splitLine: { lineStyle: { color: 'rgba(71, 85, 105, 0.35)', type: 'dashed' } },
+        axisLabel: {
+          color: '#94A3B8',
+          fontSize: 11,
+          formatter: (val) => formatMacroValue(val, meta),
+        },
+      },
+      series: [
+        {
+          name: meta.name,
+          type: 'line',
+          smooth: showBaseline ? false : 0.2,
+          symbol: 'circle',
+          symbolSize: 5,
+          showSymbol: false,
+          data: values,
+          lineStyle: {
+            width: 2.2,
+            color: showBaseline
+              ? new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                  { offset: 0, color: COLORS.up },
+                  { offset: splitRatioM, color: COLORS.up },
+                  { offset: Math.min(1, splitRatioM + 0.0001), color: COLORS.down },
+                  { offset: 1, color: COLORS.down },
+                ])
+              : lineCol,
+          },
+          itemStyle: {
+            color: showBaseline ? (params) => (params.value >= baseline ? COLORS.up : COLORS.down) : lineCol,
+          },
+          areaStyle: {
+            color: showBaseline
+              ? new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                  { offset: 0, color: 'rgba(16, 185, 129, 0.28)' },
+                  { offset: splitRatioM, color: 'rgba(16, 185, 129, 0.04)' },
+                  { offset: Math.min(1, splitRatioM + 0.0001), color: 'rgba(239, 68, 68, 0.04)' },
+                  { offset: 1, color: 'rgba(239, 68, 68, 0.28)' },
+                ])
+              : new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                  { offset: 0, color: isUp ? 'rgba(16, 185, 129, 0.32)' : 'rgba(239, 68, 68, 0.32)' },
+                  { offset: 1, color: 'rgba(30, 34, 42, 0.02)' },
+                ]),
+          },
+        },
+        ...(showBaseline
+          ? [
+              {
+                name: isCryptoMacro ? 'Minuit 00:00' : 'Clôture veille',
+                type: 'line',
+                symbol: 'none',
+                silent: true,
+                data: dates.map(() => baseline),
+                lineStyle: { type: 'dotted', color: '#94A3B8', width: 1.5 },
+                endLabel: {
+                  show: true,
+                  formatter: () =>
+                    `${isCryptoMacro ? 'Minuit 00:00' : 'Clôture veille'} · ${formatMacroValue(baseline, meta)}`,
+                  color: '#F8FAFC',
+                  backgroundColor: 'rgba(53, 59, 69, 0.94)',
+                  borderColor: '#475569',
+                  borderWidth: 1,
+                  borderRadius: 4,
+                  padding: [3, 7],
+                  fontSize: 11,
+                },
+              },
+            ]
+          : []),
+      ],
+    },
+    true
+  );
+
+  renderMacroInsightsPanel(macroId, points);
+}
+
+function computeRsi(values, period = 14) {
+  if (!values || values.length <= period) return NaN;
+  let gains = 0;
+  let losses = 0;
+  for (let i = values.length - period; i < values.length; i++) {
+    const diff = values[i] - values[i - 1];
+    if (diff >= 0) gains += diff;
+    else losses -= diff;
+  }
+  const avgGain = gains / period;
+  const avgLoss = losses / period;
+  if (avgLoss === 0) return 100;
+  const rs = avgGain / avgLoss;
+  return 100 - 100 / (1 + rs);
+}
+
+function injectTvWidget(containerId, scriptUrl, config) {
+  const el = document.getElementById(containerId);
+  if (!el) return;
+  el.innerHTML = "";
+  const wrapper = document.createElement("div");
+  wrapper.className = "tradingview-widget-container";
+  wrapper.style.width = "100%";
+  wrapper.style.height = "100%";
+  const inner = document.createElement("div");
+  inner.className = "tradingview-widget-container__widget";
+  inner.style.width = "100%";
+  inner.style.height = "100%";
+  wrapper.appendChild(inner);
+  const script = document.createElement("script");
+  script.type = "text/javascript";
+  script.src = scriptUrl;
+  script.async = true;
+  script.textContent = JSON.stringify(config);
+  wrapper.appendChild(script);
+  el.appendChild(wrapper);
+}
+
+const TV_SYMBOL_MAP = {
+  eurusd: "FX:EURUSD",
+  sp500: "FOREXCOM:SPXUSD",
+  msci: "EURONEXT:CW8",
+  us10y: "TVC:US10Y",
+  vix: "TVC:VIX",
+  btc: "BINANCE:BTCEUR",
+  eth: "BINANCE:ETHEUR",
+  etf_sp5: "EURONEXT:SP5",
+  etf_500: "EURONEXT:500",
+  etf_cw8: "EURONEXT:CW8",
+  etf_ewld: "EURONEXT:EWLD",
+  etf_aeem: "EURONEXT:AEEM",
+  etf_gold: "MIL:GOLD",
+};
+
+const RSS_QUERY_MAP = {
+  eurusd: "EUR USD forex euro dollar",
+  sp500: "S&P 500 bourse Wall Street",
+  msci: "MSCI World ETF bourse",
+  us10y: "taux US 10 ans Fed obligations",
+  vix: "indice VIX volatilité bourse",
+  btc: "Bitcoin BTC crypto",
+  eth: "Ethereum ETH crypto",
+  etf_sp5: "ETF S&P 500 bourse",
+  etf_500: "ETF S&P 500 bourse",
+  etf_cw8: "ETF MSCI World CW8",
+  etf_ewld: "ETF MSCI World Amundi",
+  etf_aeem: "marchés émergents bourse ETF",
+  etf_gold: "cours or lingot once",
+};
+
+function formatRelativeFr(dateObj) {
+  if (!dateObj || isNaN(dateObj)) return "";
+  const diffMin = Math.floor((Date.now() - dateObj.getTime()) / 60000);
+  if (diffMin < 1) return "à l'instant";
+  if (diffMin < 60) return `il y a ${diffMin} min`;
+  const diffH = Math.floor(diffMin / 60);
+  if (diffH < 24) return `il y a ${diffH} h`;
+  const diffD = Math.floor(diffH / 24);
+  return `il y a ${diffD} j`;
+}
+
+async function loadFrenchNewsFeed(macroId) {
+  const el = document.getElementById("tv-news-widget");
+  if (!el) return;
+  const query = RSS_QUERY_MAP[macroId] || "bourse économie";
+  state.rssCache = state.rssCache || {};
+  const cached = state.rssCache[query];
+
+  const renderItems = (items) => {
+    if (!items.length) {
+      el.innerHTML = `<div class="muted" style="padding:14px;font-size:12.5px;">Aucune actualité récente trouvée.</div>`;
+      return;
+    }
+    el.innerHTML = `<div class="fr-news-list">${items
+      .slice(0, 12)
+      .map(
+        (it) => `
+      <a class="fr-news-item" href="${it.link}" target="_blank" rel="noopener noreferrer">
+        <div class="fr-news-meta">
+          <span class="fr-news-source">${it.source}</span>
+          <span>${formatRelativeFr(it.pubDate)}</span>
+        </div>
+        <div class="fr-news-title">${it.title}</div>
+      </a>`
+      )
+      .join("")}</div>`;
+  };
+
+  if (cached) {
+    renderItems(cached);
+    return;
+  }
+
+  el.innerHTML = `<div class="muted" style="padding:14px;font-size:12.5px;">Chargement des actualités en français...</div>`;
+  try {
+    const url = `${URL_RELAIS}?rss=${encodeURIComponent(query)}`;
+    const res = await fetchWithTimeout(url, 8000);
+    if (!res.ok) throw new Error(`RSS HTTP ${res.status}`);
+    const xmlText = await res.text();
+    const doc = new DOMParser().parseFromString(xmlText, "text/xml");
+    const items = Array.from(doc.querySelectorAll("item")).map((node) => {
+      const rawTitle = node.querySelector("title")?.textContent || "";
+      const source = node.querySelector("source")?.textContent || "Actualité";
+      const cleanTitle = rawTitle.endsWith(` - ${source}`)
+        ? rawTitle.slice(0, -(source.length + 3))
+        : rawTitle;
+      return {
+        title: cleanTitle,
+        link: node.querySelector("link")?.textContent || "#",
+        source,
+        pubDate: new Date(node.querySelector("pubDate")?.textContent || ""),
+      };
+    });
+    state.rssCache[query] = items;
+    if (state.selectedMacroId === macroId) renderItems(items);
+  } catch (err) {
+    console.warn("FR RSS fetch failed:", err);
+    el.innerHTML = `<div class="muted" style="padding:14px;font-size:12.5px;">Impossible de charger le flux d'actualités.</div>`;
+  }
+}
+
+function renderTvAdvancedChart(macroId) {
+  const tvSym = TV_SYMBOL_MAP[macroId] || "SP:SPX";
+  const intervalMap = {
+    "1J": "15",
+    "1S": "60",
+    "1M": "D",
+    "3M": "D",
+    "6M": "W",
+    YTD: "W",
+    "1Y": "W",
+    "3Y": "M",
+    MAX: "M",
+  };
+  const tvInt = intervalMap[state.period] || "D";
+  const key = `${tvSym}_${tvInt}`;
+  if (state.lastTvChartKey === key) return;
+  state.lastTvChartKey = key;
+
+  injectTvWidget(
+    "tv-advanced-chart",
+    "https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js",
+    {
+      autosize: true,
+      symbol: tvSym,
+      interval: tvInt,
+      timezone: "Europe/Paris",
+      theme: "dark",
+      style: "1",
+      locale: "fr",
+      backgroundColor: "rgba(30, 34, 42, 1)",
+      gridColor: "rgba(71, 85, 105, 0.25)",
+      allow_symbol_change: true,
+      withdateranges: true,
+      hide_side_toolbar: false,
+      save_image: false,
+      calendar: false,
+      studies: ["STD;Bollinger_Bands"],
+      support_host: "https://www.tradingview.com",
+    }
+  );
+}
+
+function syncChartModeVisibility() {
+  const modeBtn = document.getElementById("chart-mode-btn");
+  const modeLabel = document.getElementById("chart-mode-label");
+  const mainChart = document.getElementById("main-chart");
+  const tvChart = document.getElementById("tv-advanced-chart");
+  if (!modeBtn || !mainChart || !tvChart) return;
+
+  const isMacro = Boolean(state.selectedMacroId);
+  modeBtn.classList.toggle("hidden", !isMacro);
+
+  const showTv = isMacro && state.chartMode === "candle";
+  modeBtn.classList.toggle("active", showTv);
+  modeBtn.setAttribute("aria-pressed", showTv ? "true" : "false");
+  if (modeLabel) {
+    modeLabel.textContent = showTv ? "Revenir à la courbe" : "Chandeliers TV";
+  }
+
+  mainChart.classList.toggle("hidden", showTv);
+  tvChart.classList.toggle("hidden", !showTv);
+
+  if (showTv) {
+    renderTvAdvancedChart(state.selectedMacroId);
+  } else {
+    setTimeout(() => state.charts.main?.resize(), 20);
+  }
+}
+
+function renderMacroInsightsPanel(macroId, points) {
+  const panel = document.getElementById("macro-insights-panel");
+  const tabsSection = document.getElementById("portfolio-tabs-section");
+  if (!panel || !tabsSection) return;
+
+  panel.classList.remove("hidden");
+  tabsSection.classList.add("hidden");
+
+  const tvSym = TV_SYMBOL_MAP[macroId] || "FOREXCOM:SPXUSD";
+  const taSymMap = {
+    sp500: "AMEX:SPY",
+    msci: "AMEX:URTH",
+    us10y: "AMEX:TLT",
+    vix: "AMEX:SPY",
+    etf_sp5: "AMEX:SPY",
+    etf_cw8: "AMEX:URTH",
+    etf_ewld: "AMEX:URTH",
+    etf_aeem: "AMEX:EEM",
+    etf_gold: "AMEX:GLD",
+  };
+  const taProxyLabel = {
+    us10y: "AMEX:TLT (miroir US10Y)",
+    vix: "AMEX:SPY (miroir VIX)",
+  };
+  const taSym = taSymMap[macroId] || tvSym;
+  const intervalMap = {
+    "1J": "15m",
+    "1S": "1h",
+    "1M": "1D",
+    "3M": "1D",
+    "6M": "1W",
+    YTD: "1W",
+    "1Y": "1W",
+    "3Y": "1M",
+    MAX: "1M",
+  };
+  const tvInterval = intervalMap[state.period] || "1D";
+  const widgetKey = `${taSym}_${tvInterval}`;
+
+  const badge = document.getElementById("tech-signal-badge");
+  if (badge) {
+    badge.textContent = `${taProxyLabel[macroId] || taSym} · ${tvInterval}`;
+  }
+
+  if (state.lastTvWidgetKey !== widgetKey) {
+    state.lastTvWidgetKey = widgetKey;
+    injectTvWidget(
+      "tv-ta-widget",
+      "https://s3.tradingview.com/external-embedding/embed-widget-technical-analysis.js",
+      {
+        interval: tvInterval,
+        width: "100%",
+        isTransparent: true,
+        height: "100%",
+        symbol: taSym,
+        showIntervalTabs: true,
+        displayMode: "multiple",
+        locale: "fr",
+        colorTheme: "dark",
+      }
+    );
+    loadFrenchNewsFeed(macroId);
+  }
+
+  if (!state.tvCalendarLoaded) {
+    state.tvCalendarLoaded = true;
+    injectTvWidget(
+      "tv-calendar-widget",
+      "https://s3.tradingview.com/external-embedding/embed-widget-events.js",
+      {
+        colorTheme: "dark",
+        isTransparent: true,
+        width: "100%",
+        height: "100%",
+        locale: "fr",
+        importanceFilter: "0,1",
+        countryFilter: "eu,fr,us",
+      }
+    );
+  }
+
+  const forexCard = document.getElementById("tv-forex-card");
+  if (forexCard) {
+    const showForex = macroId === "eurusd";
+    forexCard.classList.toggle("hidden", !showForex);
+    if (showForex && !state.tvForexLoaded) {
+      state.tvForexLoaded = true;
+      injectTvWidget(
+        "tv-forex-cross-rates",
+        "https://s3.tradingview.com/external-embedding/embed-widget-forex-cross-rates.js",
+        {
+          width: "100%",
+          height: "100%",
+          currencies: ["EUR", "USD", "JPY", "GBP", "CHF", "CAD"],
+          isTransparent: true,
+          colorTheme: "dark",
+          locale: "fr",
+        }
+      );
+    }
+  }
+
+  if (!state.tvOverviewLoaded) {
+    state.tvOverviewLoaded = true;
+    injectTvWidget(
+      "tv-market-overview",
+      "https://s3.tradingview.com/external-embedding/embed-widget-market-overview.js",
+      {
+        colorTheme: "dark",
+        dateRange: "1M",
+        showChart: true,
+        locale: "fr",
+        isTransparent: true,
+        showSymbolLogo: true,
+        width: "100%",
+        height: "100%",
+        tabs: [
+          {
+            title: "Indices",
+            symbols: [
+              { s: "FOREXCOM:SPXUSD", d: "S&P 500" },
+              { s: "AMEX:URTH", d: "MSCI World" },
+              { s: "NASDAQ:QQQ", d: "Nasdaq 100" },
+              { s: "EURONEXT:CAC40", d: "CAC 40" },
+            ],
+          },
+          {
+            title: "Forex",
+            symbols: [
+              { s: "FX:EURUSD", d: "EUR/USD" },
+              { s: "FX:EURGBP", d: "EUR/GBP" },
+              { s: "FX:EURCHF", d: "EUR/CHF" },
+              { s: "FX:EURJPY", d: "EUR/JPY" },
+            ],
+          },
+          {
+            title: "Crypto",
+            symbols: [
+              { s: "BINANCE:BTCEUR", d: "Bitcoin" },
+              { s: "BINANCE:ETHEUR", d: "Ethereum" },
+              { s: "BINANCE:SOLEUR", d: "Solana" },
+              { s: "BINANCE:BNBEUR", d: "BNB" },
+            ],
+          },
+        ],
+      }
+    );
+  }
+
+  const isCryptoScr = macroId === "btc" || macroId === "eth";
+  const scrMarket = isCryptoScr ? "crypto" : macroId === "eurusd" ? "forex" : "america";
+  if (state.lastScreenerMarket !== scrMarket) {
+    state.lastScreenerMarket = scrMarket;
+    const scrTitle = document.getElementById("tv-screener-title");
+    if (scrTitle) {
+      scrTitle.textContent = isCryptoScr
+        ? "Screener Crypto en direct"
+        : scrMarket === "forex"
+          ? "Screener Forex en direct"
+          : "Screener Actions US en direct";
+    }
+    injectTvWidget(
+      "tv-screener-widget",
+      "https://s3.tradingview.com/external-embedding/embed-widget-screener.js",
+      {
+        width: "100%",
+        height: "100%",
+        defaultColumn: "overview",
+        defaultScreen: isCryptoScr ? "general" : scrMarket === "forex" ? "general" : "most_capitalized",
+        market: scrMarket,
+        showToolbar: true,
+        colorTheme: "dark",
+        locale: "fr",
+        isTransparent: true,
+      }
+    );
+  }
+}
+
+async function loadMacroChart(macroId) {
+  // Si l'utilisateur clique sur S&P 500 ou MSCI World, ouvrir automatiquement l'onglet Marchés & Indices (Top 20)
+  if (macroId === 'sp500' || macroId === 'msci') {
+    state.marketIndices.activeIndex = macroId;
+    state.activeTab = 'indices';
+    document.querySelectorAll('.tab-btn').forEach((b) => {
+      const isActive = b.dataset.tab === 'indices';
+      b.classList.toggle('active', isActive);
+      b.setAttribute('aria-selected', isActive ? 'true' : 'false');
+    });
+    document.querySelectorAll('.tab-panel').forEach((panel) => {
+      panel.classList.toggle('active', panel.id === 'tab-indices');
+    });
+    document.querySelectorAll('#indices-selector .period-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.index === macroId);
+    });
+    renderIndicesTab();
+  }
+
+  const cached = state.macroHistoryCache[`${macroId}_${state.period}`];
+  renderMacroHero(macroId, cached || []);
+  if (cached) {
+    renderMacroChart(macroId, cached);
+    return;
+  }
+  state.charts.main?.clear();
+  try {
+    const pts = await fetchMacroSeries(macroId, state.period);
+    if (state.selectedMacroId === macroId) {
+      renderMacroHero(macroId, pts);
+      renderMacroChart(macroId, pts);
+      if (window.lucide) window.lucide.createIcons();
+    }
+  } catch (err) {
+    console.warn('Macro history fetch failed:', err);
+    if (state.selectedMacroId === macroId) {
+      state.charts.main?.clear();
+      document.getElementById('hero-day-value').textContent = 'Historique indisponible';
+      document.getElementById('hero-pv-value').textContent = 'Source bloquée par CORS (sans API)';
+    }
+  }
+}
+
+/* ==================== IMMOBILIER DAVID DETAIL PARSER & RENDER ==================== */
+
+function parseImmoDavidRows(rows) {
+  const summary = [];
+  for (let r = 1; r <= Math.min(rows.length - 1, 7); r++) {
+    const row = rows[r];
+    if (!row) continue;
+    const support = (row[2] || '').trim();
+    if (!support) continue;
+    const investi = parseFrenchNumber(row[3]);
+    if (!Number.isFinite(investi)) continue;
+    summary.push({
+      support,
+      isTotal: support.toUpperCase() === 'TOTAL',
+      investi,
+      fraisAchat: parseFrenchNumber(row[4]) || 0,
+      fraisUc: parseFrenchNumber(row[5]) || 0,
+      baissePart: parseFrenchNumber(row[6]) || 0,
+      totBaisse: parseFrenchNumber(row[7]) || 0,
+      loyers: parseFrenchNumber(row[8]) || 0,
+      augPart: parseFrenchNumber(row[9]) || 0,
+      totHausse: parseFrenchNumber(row[10]) || 0,
+      balance: parseFrenchNumber(row[11]) || 0,
+      netAvoir: parseFrenchNumber(row[12]) || 0,
+    });
+  }
+
+  const moves = [];
+  for (let r = 11; r < rows.length; r++) {
+    const row = rows[r];
+    if (!row) continue;
+    const dateLabel = (row[0] || '').trim();
+    if (!dateLabel) continue;
+
+    // SCI Capimmo (cols 4, 5), Epar Pierre (10, 11), Pierval (16, 17), Remake (22, 23)
+    const netFor = (fraisIdx, loyerIdx) => {
+      const f = parseFrenchNumber(row[fraisIdx]);
+      const l = parseFrenchNumber(row[loyerIdx]);
+      const hasVal = Number.isFinite(f) || Number.isFinite(l);
+      return hasVal ? (Number.isFinite(f) ? f : 0) + (Number.isFinite(l) ? l : 0) : null;
+    };
+
+    const capimmo = netFor(4, 5);
+    const epargnePierre = netFor(10, 11);
+    const pierval = netFor(16, 17);
+    const remake = netFor(22, 23);
+
+    if (capimmo !== null || epargnePierre !== null || pierval !== null || remake !== null) {
+      moves.push({
+        dateLabel,
+        capimmo,
+        epargnePierre,
+        pierval,
+        remake,
+        total: (capimmo || 0) + (epargnePierre || 0) + (pierval || 0) + (remake || 0),
+      });
+    }
+  }
+
+  return { summary, moves };
+}
+
+function renderImmoDavidDetail() {
+  const sumTbody = document.getElementById('immo-david-summary-tbody');
+  const movesTbody = document.getElementById('immo-david-moves-tbody');
+  if (!sumTbody || !movesTbody) return;
+
+  const { summary, moves } = state.immoDavidDetail;
+  if (!summary.length) {
+    sumTbody.innerHTML = '<tr><td colspan="11">Chargement du détail Immobilier David...</td></tr>';
+  } else {
+    sumTbody.innerHTML = summary
+      .map((s) => {
+        const balCls = s.balance >= 0 ? 'val-up' : 'val-down';
+        return `
+        <tr class="${s.isTotal ? 'total-row' : ''}">
+          <td><strong>${s.support}</strong></td>
+          <td class="num">${formatEur(s.investi, 2)}</td>
+          <td class="num val-down">${formatSignedEur(s.fraisAchat, 2)}</td>
+          <td class="num val-down">${formatSignedEur(s.fraisUc, 2)}</td>
+          <td class="num ${s.baissePart < 0 ? 'val-down' : ''}">${formatSignedEur(s.baissePart, 2)}</td>
+          <td class="num val-down">${formatSignedEur(s.totBaisse, 2)}</td>
+          <td class="num val-up">${formatSignedEur(s.loyers, 2)}</td>
+          <td class="num ${s.augPart > 0 ? 'val-up' : ''}">${formatSignedEur(s.augPart, 2)}</td>
+          <td class="num val-up">${formatSignedEur(s.totHausse, 2)}</td>
+          <td class="num ${balCls}">${formatSignedEur(s.balance, 2)}</td>
+          <td class="num"><strong>${formatEur(s.netAvoir, 2)}</strong></td>
+        </tr>
+      `;
+      })
+      .join('');
+  }
+
+  if (!moves.length) {
+    movesTbody.innerHTML = '<tr><td colspan="6">Aucun mouvement mensuel enregistré.</td></tr>';
+  } else {
+    const fmtCell = (val) => {
+      if (val === null) return '<td class="num muted">—</td>';
+      const cls = val > 0 ? 'val-up' : val < 0 ? 'val-down' : '';
+      return `<td class="num ${cls}">${formatSignedEur(val, 2)}</td>`;
+    };
+    movesTbody.innerHTML = moves
+      .map((m) => {
+        const totCls = m.total > 0 ? 'val-up' : m.total < 0 ? 'val-down' : '';
+        return `
+        <tr>
+          <td><strong>${m.dateLabel}</strong></td>
+          ${fmtCell(m.capimmo)}
+          ${fmtCell(m.epargnePierre)}
+          ${fmtCell(m.pierval)}
+          ${fmtCell(m.remake)}
+          <td class="num ${totCls}"><strong>${formatSignedEur(m.total, 2)}</strong></td>
+        </tr>
+      `;
+      })
+      .join('');
+  }
+}
+
+/* ==================== GLOBAL RENDER & DATA FETCH ==================== */
+
+function syncInsightsCardsForPortfolio(portfolioId) {
+  const scopeMap = [
+    { id: 'pp-section-title', scopes: ['david_global'] },
+    { id: 'pp-heatmap-grid', scopes: ['david_global'] },
+    { id: 'pro-rebalance-card', scopes: ['david_global'] },
+    { id: 'pro-fees-card', scopes: ['david_global'] },
+    { id: 'pro-projection-card', scopes: ['david_global'] },
+    { id: 'pp-positions-donut', scopes: ['david_global'] },
+    { id: 'allocation-bar-chart', scopes: ['david_global'] },
+
+    { id: 'pro-xirr-dca-card', scopes: ['david_bourse'] },
+    { id: 'pro-benchmark-card', scopes: ['david_bourse'] },
+    { id: 'pro-xray-stocks-card', scopes: ['david_bourse'] },
+    { id: 'geo-donut-chart', scopes: ['david_bourse'] },
+
+    { id: 'pp-rents-heatmap', scopes: ['immo_scpi'] },
+    { id: 'scpi-table', scopes: ['immo_scpi'] },
+    { id: 'immo-david-summary-table', scopes: ['immo_scpi'] },
+  ];
+
+  scopeMap.forEach(({ id, scopes }) => {
+    const el = document.getElementById(id);
+    const card = el?.classList.contains('card') ? el : el?.closest('.card');
+    if (card) {
+      card.classList.toggle('hidden', !scopes.includes(portfolioId));
+    }
+  });
+
+  // Masquer les grilles .insights-charts-grid dont toutes les cartes enfants sont cachées
+  document.querySelectorAll('#tab-insights .insights-charts-grid').forEach((grid) => {
+    const cards = [...grid.children].filter((c) => c.classList.contains('card'));
+    const visibleCount = cards.filter((c) => !c.classList.contains('hidden')).length;
+    grid.classList.toggle('hidden', cards.length > 0 && visibleCount === 0);
+    // Si 1 seule carte visible dans une grille 2 colonnes, la passer en pleine largeur
+    if (visibleCount === 1) {
+      grid.style.gridTemplateColumns = '1fr';
+    } else {
+      grid.style.gridTemplateColumns = '';
+    }
+  });
+
+  // Tableau détaillé des ETF : uniquement dans David — Bourse & ETF
+  const etfDetail = document.getElementById('etf-detail-card');
+  if (etfDetail) {
+    etfDetail.classList.toggle('hidden', portfolioId !== 'david_bourse');
+  }
+
+  // Redimensionner proprement les graphiques visibles
+  setTimeout(() => {
+    state.charts.geoDonut?.resize();
+    state.charts.allocationBar?.resize();
+    state.charts.ppDrawdown?.resize();
+    state.charts.ppPositions?.resize();
+    state.charts.proBenchmark?.resize();
+    state.charts.proProjection?.resize();
+  }, 50);
+}
+
+function updateVisibleTabsForPortfolio(portfolioId) {
+  const rules = {
+    david_global: ['avoirs', 'insights', 'history'],
+    david_bourse: ['avoirs', 'insights', 'transactions', 'indices'],
+    david_crypto: ['avoirs', 'transactions', 'crypto-onchain'],
+    immo_scpi: ['avoirs', 'insights'],
+  };
+  const allowed = rules[portfolioId] || rules.david_global;
+
+  document.querySelectorAll('.tab-btn').forEach((btn) => {
+    const tabId = btn.dataset.tab;
+    const isAllowed = allowed.includes(tabId);
+    btn.classList.toggle('hidden', !isAllowed);
+    // Labels contextuels
+    const labelSpan = btn.querySelector('span');
+    if (labelSpan) {
+      if (tabId === 'avoirs') {
+        labelSpan.textContent =
+          portfolioId === 'david_crypto'
+            ? 'Avoirs Crypto (BTC & ETH)'
+            : portfolioId === 'immo_scpi'
+              ? 'SCPI Active'
+              : 'Avoirs & Enveloppes';
+      } else if (tabId === 'insights') {
+        labelSpan.textContent =
+          portfolioId === 'david_bourse'
+            ? 'Analyses Bourse & ETF'
+            : portfolioId === 'immo_scpi'
+              ? 'Loyers & Détail SCPI'
+              : 'Vision & Stratégie';
+      } else if (tabId === 'transactions') {
+        labelSpan.textContent = portfolioId === 'david_crypto' ? 'Achats BTC & ETH' : 'Achats par actif';
+      }
+    }
+  });
+
+  syncInsightsCardsForPortfolio(portfolioId);
+
+  if (!allowed.includes(state.activeTab)) {
+    state.activeTab = allowed[0];
+    document.querySelectorAll('.tab-btn').forEach((b) => {
+      const isActive = b.dataset.tab === state.activeTab;
+      b.classList.toggle('active', isActive);
+      b.setAttribute('aria-selected', isActive ? 'true' : 'false');
+    });
+    document.querySelectorAll('.tab-panel').forEach((panel) => {
+      panel.classList.toggle('active', panel.id === `tab-${state.activeTab}`);
+    });
+  }
+}
+
+function applyHeroBannerBg() {
+  const heroEl = document.querySelector('.hero-header');
+  if (!heroEl) return;
+  let img = 'icons/themes/hero_markets.jpg?v=1';
+  if (state.selectedMacroId) {
+    if (state.selectedMacroId === 'btc' || state.selectedMacroId === 'eth') {
+      img = 'icons/themes/hero_crypto.jpg?v=1';
+    } else {
+      img = 'icons/themes/hero_markets.jpg?v=1';
+    }
+  } else if (state.selectedPortfolioId === 'david_global') {
+    img = 'icons/themes/hero_patrimoine.jpg?v=1';
+  } else if (state.selectedPortfolioId === 'david_bourse') {
+    img = 'icons/themes/hero_bourse.jpg?v=1';
+  } else if (state.selectedPortfolioId === 'david_crypto') {
+    img = 'icons/themes/hero_crypto.jpg?v=1';
+  } else if (state.selectedPortfolioId === 'immo_scpi') {
+    img = 'icons/themes/hero_scpi.jpg?v=1';
+  }
+  heroEl.classList.add('has-banner-bg');
+  heroEl.style.backgroundImage = `url('${img}')`;
+}
+
+function renderAll() {
+  if (!state.rawData) return;
+
+  const portfolios = buildPortfolios(state.rawData);
+  const selected = portfolios.find((p) => p.id === state.selectedPortfolioId) || portfolios[0];
+
+  if (!state.selectedMacroId) {
+    updateVisibleTabsForPortfolio(selected.id);
+  }
+
+  renderSidebarPortfolios(portfolios);
+  renderMacroWidgets(state.rawData.kv);
+  applyHeroBannerBg();
+  if (typeof renderMorningBrief === 'function') renderMorningBrief(state.rawData, portfolios);
+
+  syncChartModeVisibility();
+  if (state.selectedMacroId) {
+    document.getElementById('macro-insights-panel')?.classList.remove('hidden');
+    document.getElementById('portfolio-tabs-section')?.classList.add('hidden');
+    const cached = state.macroHistoryCache[`${state.selectedMacroId}_${state.period}`];
+    renderMacroHero(state.selectedMacroId, cached || []);
+    if (cached) renderMacroChart(state.selectedMacroId, cached);
+  } else if (state.selectedSupportName && state.selectedPortfolioId === 'david_global') {
+    document.getElementById('macro-insights-panel')?.classList.add('hidden');
+    document.getElementById('portfolio-tabs-section')?.classList.remove('hidden');
+    const expanded = expandDavidSupportsForExplorer(state.bilanPerso.david);
+    const env = expanded.find((e) => e.name === state.selectedSupportName);
+    if (env) {
+      renderSupportHero(env);
+      renderSupportChart(env);
+    } else {
+      renderHeroHeader(selected, state.rawData.kv);
+      renderMainChart(selected, state.rawData);
+    }
+  } else {
+    document.getElementById('macro-insights-panel')?.classList.add('hidden');
+    document.getElementById('portfolio-tabs-section')?.classList.remove('hidden');
+    renderHeroHeader(selected, state.rawData.kv);
+    renderMainChart(selected, state.rawData);
+  }
+
+  renderEnvelopesTab(state.rawData);
+  renderEtfDetailTable();
+  renderInsightsTab(state.rawData);
+  renderImmoDavidDetail();
+  renderHistoryTab(state.rawData);
+  renderTransactionsTab();
+  renderIndicesTab();
+
+  if (window.lucide) {
+    window.lucide.createIcons();
+  }
+
+  scheduleAutoReplay();
+}
+
+async function fetchCryptoPrices() {
+  try {
+    const res = await fetch(COINGECKO_URL, { cache: 'no-store' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const json = await res.json();
+    if (json.bitcoin) {
+      state.cryptoPrices.btc = {
+        eur: json.bitcoin.eur ?? null,
+        change24h: json.bitcoin.eur_24h_change ?? null,
+      };
+    }
+    if (json.ethereum) {
+      state.cryptoPrices.eth = {
+        eur: json.ethereum.eur ?? null,
+        change24h: json.ethereum.eur_24h_change ?? null,
+      };
+    }
+  } catch (err) {
+    console.warn('CoinGecko fetch failed:', err);
+  }
+}
+
+async function fetchCsvTextWithFallback(url) {
+  try {
+    const res = await fetch(url, { redirect: 'follow', cache: 'no-store' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const text = await res.text();
+    if (!text || !text.trim()) throw new Error('Réponse CSV vide.');
+    return text;
+  } catch (directErr) {
+    console.warn('Fetch direct CSV échoué, tentative via proxy CORS:', directErr);
+    const proxyUrl = `https://corsproxy.io/?${encodeURIComponent(url)}`;
+    const proxyRes = await fetch(proxyUrl, { redirect: 'follow', cache: 'no-store' });
+    if (!proxyRes.ok) throw new Error(`Proxy HTTP ${proxyRes.status}`);
+    const proxyText = await proxyRes.text();
+    if (!proxyText || !proxyText.trim()) throw new Error('Réponse CSV proxy vide.');
+    return proxyText;
+  }
+}
+
+async function fetchCsvData() {
+  const csvText = await fetchCsvTextWithFallback(CSV_URL);
+  const results = Papa.parse(csvText, {
+    header: false,
+    skipEmptyLines: false,
+  });
+  if (!results || !results.data || !results.data.length) {
+    throw new Error('Le fichier CSV retourné est vide.');
+  }
+  return parseCsvRows(results.data);
+}
+
+function parseMarketIndicesRows(rows) {
+  const sp500 = { level: NaN, varPct: NaN, capMrd: NaN, items: [], monthlySeries: [] };
+  const msci = { capMrd: NaN, items: [] };
+  const em = { capMrd: NaN, items: [] };
+
+  // Extraire la série mensuelle S&P 500 (EPA:SP5) des lignes 7..12 (cols 17..29 : Année, J..D)
+  const rawMonthly = [];
+  for (let r = 5; r < Math.min(rows.length, 15); r++) {
+    const row = rows[r];
+    if (!row) continue;
+    const yr = parseInt((row[17] || '').trim(), 10);
+    if (yr >= 2020 && yr <= 2030) {
+      for (let m = 0; m < 12; m++) {
+        const pct = parseFrenchNumber(row[18 + m]);
+        if (Number.isFinite(pct)) {
+          rawMonthly.push({ dateObj: new Date(yr, m, 1), pct });
+        }
+      }
+    }
+  }
+
+  // Recherche dynamique de la ligne d'en-tête "ticker | société | nom"
+  let headerIdx = -1;
+  for (let r = 0; r < Math.min(rows.length, 40); r++) {
+    if ((rows[r]?.[4] || '').trim() === 'ticker' && (rows[r]?.[5] || '').trim() === 'société') {
+      headerIdx = r;
+      break;
+    }
+  }
+  if (headerIdx === -1) return { activeIndex: state.marketIndices.activeIndex, sp500, msci, em };
+
+  const totRow = rows[headerIdx - 1];
+  if (totRow) {
+    sp500.level = parseFrenchNumber(totRow[7]);
+    sp500.varPct = parseFrenchNumber(totRow[8]);
+    sp500.capMrd = parseFrenchNumber(totRow[9]);
+    msci.capMrd = parseFrenchNumber(totRow[18]);
+    em.capMrd = parseFrenchNumber(totRow[27]);
+  }
+
+  // Reconstruire l'indice S&P 500 à partir des variations mensuelles et caler sur le niveau actuel
+  if (rawMonthly.length > 0) {
+    let idxVal = 100;
+    const temp = rawMonthly.map((pt) => {
+      idxVal = idxVal * (1 + pt.pct / 100);
+      return { dateObj: pt.dateObj, value: idxVal };
+    });
+    const scale = Number.isFinite(sp500.level) && idxVal > 0 ? sp500.level / idxVal : 1;
+    sp500.monthlySeries = temp.map((pt) => ({
+      dateObj: pt.dateObj,
+      value: Math.round(pt.value * scale * 100) / 100,
+    }));
+  }
+
+  for (let r = headerIdx + 1; r < Math.min(rows.length, headerIdx + 110); r++) {
+    const row = rows[r];
+    if (!row) continue;
+
+    // S&P 500: cols 4..11 (stop before transactions section where col[4] is TRUE/FALSE)
+    const spTicker = (row[4] || '').trim();
+    const spNom = (row[6] || '').trim();
+    if (spTicker === 'TRUE' || spTicker === 'FALSE' || spTicker === 'VRAI' || spTicker === 'FAUX') break;
+    if (spTicker && spNom && spTicker !== 'ticker' && !parseFrDate(spNom)) {
+      sp500.items.push({
+        ticker: spTicker,
+        nom: spNom,
+        valeur: parseFrenchNumber(row[7]),
+        varPct: parseFrenchNumber(row[8]),
+        capMrd: parseFrenchNumber(row[9]),
+        poidsPct: parseFrenchNumber(row[10]),
+        athPct: parseFrenchNumber(row[11]),
+      });
+    }
+
+    // MSCI World: cols 12..20
+    const mTicker = (row[12] || '').trim();
+    const mNom = (row[14] || '').trim();
+    if (mTicker && mNom && mTicker !== 'ticker') {
+      msci.items.push({
+        ticker: mTicker,
+        nom: mNom,
+        valeur: parseFrenchNumber(row[16]),
+        varPct: parseFrenchNumber(row[17]),
+        capMrd: parseFrenchNumber(row[18]),
+        poidsPct: parseFrenchNumber(row[19]),
+        athPct: parseFrenchNumber(row[20]),
+      });
+    }
+
+    // Émergents: cols 21..29
+    const eTicker = (row[21] || '').trim();
+    const eNom = (row[23] || '').trim();
+    if (eTicker && eNom && eTicker !== 'ticker') {
+      em.items.push({
+        ticker: eTicker,
+        nom: eNom,
+        valeur: parseFrenchNumber(row[25]),
+        varPct: parseFrenchNumber(row[26]),
+        capMrd: parseFrenchNumber(row[27]),
+        poidsPct: parseFrenchNumber(row[28]),
+        athPct: parseFrenchNumber(row[29]),
+      });
+    }
+  }
+
+  return { activeIndex: state.marketIndices.activeIndex, sp500, msci, em };
+}
+
+function renderIndicesTab() {
+  renderTvHeatmap(state.lastHeatmapType || "stock");
+  const summaryGrid = document.getElementById('indices-summary-grid');
+  const tbody = document.getElementById('indices-tbody');
+  const titleEl = document.getElementById('indices-table-title');
+  if (!summaryGrid || !tbody) return;
+
+  const { sp500, msci, em, activeIndex } = state.marketIndices;
+
+  const cards = [
+    {
+      id: 'sp500',
+      flag: '🇺🇸',
+      name: 'S&P 500',
+      sub: '500 plus grandes valeurs US',
+      val: Number.isFinite(sp500.level) ? `${sp500.level.toFixed(2).replace('.', ',')} pts` : '--',
+      varPct: sp500.varPct,
+      cap: sp500.capMrd,
+      count: sp500.items.length,
+    },
+    {
+      id: 'msci',
+      flag: '🌍',
+      name: 'MSCI World',
+      sub: 'Marchés développés mondiaux',
+      val: Number.isFinite(msci.capMrd) ? `${Math.round(msci.capMrd).toLocaleString('fr-FR')} Mrd $` : '--',
+      varPct: NaN,
+      cap: msci.capMrd,
+      count: msci.items.length,
+    },
+    {
+      id: 'em',
+      flag: '🌏',
+      name: 'Marchés Émergents',
+      sub: 'Asie, LatAm, Moyen-Orient',
+      val: Number.isFinite(em.capMrd) ? `${Math.round(em.capMrd).toLocaleString('fr-FR')} Mrd $` : '--',
+      varPct: NaN,
+      cap: em.capMrd,
+      count: em.items.length,
+    },
+  ];
+
+  summaryGrid.innerHTML = cards
+    .map((c) => {
+      const varCls = Number.isFinite(c.varPct) ? (c.varPct >= 0 ? 'up' : 'down') : '';
+      return `
+      <article class="envelope-card" style="cursor:pointer;${c.id === activeIndex ? 'border-color:var(--color-accent);' : ''}" data-idx-card="${c.id}">
+        <div class="envelope-header">
+          <div class="envelope-id">
+            <div class="envelope-logo"><span>${c.flag}</span></div>
+            <div>
+              <span class="envelope-name">${c.name}</span>
+              <span class="envelope-provider">${c.sub}</span>
+            </div>
+          </div>
+          <span class="envelope-badge">${c.count} valeurs</span>
+        </div>
+        <div class="envelope-metrics">
+          <div>
+            <span class="env-metric-label">Niveau / Cap.</span>
+            <span class="env-metric-val tabular-nums">${c.val}</span>
+          </div>
+          <div>
+            <span class="env-metric-label">${Number.isFinite(c.varPct) ? 'Var. Jour' : 'Capitalisation'}</span>
+            <span class="env-metric-val ${varCls} tabular-nums">
+              ${Number.isFinite(c.varPct) ? formatPct(c.varPct, 2) : Number.isFinite(c.cap) ? `${Math.round(c.cap).toLocaleString('fr-FR')} Mrd` : '--'}
+            </span>
+          </div>
+        </div>
+      </article>
+    `;
+    })
+    .join('');
+
+  summaryGrid.querySelectorAll('[data-idx-card]').forEach((card) => {
+    card.addEventListener('click', () => {
+      state.marketIndices.activeIndex = card.dataset.idxCard;
+      document.querySelectorAll('#indices-selector .period-btn').forEach((b) => {
+        b.classList.toggle('active', b.dataset.index === state.marketIndices.activeIndex);
+      });
+      renderIndicesTab();
+    });
+  });
+
+  const labelMap = {
+    sp500: 'Top 20 entreprises — S&P 500',
+    msci: 'Top 20 entreprises — MSCI World',
+    em: 'Top 20 entreprises — Marchés Émergents',
+  };
+  if (titleEl) titleEl.textContent = labelMap[activeIndex] || 'Principales valeurs';
+
+  const list = [...(state.marketIndices[activeIndex]?.items || [])]
+    .sort((a, b) => (Number.isFinite(b.capMrd) ? b.capMrd : -1) - (Number.isFinite(a.capMrd) ? a.capMrd : -1))
+    .slice(0, 20);
+  if (!list.length) {
+    tbody.innerHTML = '<tr><td colspan="8">Chargement des valeurs...</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = list
+    .map((item, i) => {
+      const varCls = Number.isFinite(item.varPct) ? (item.varPct >= 0 ? 'val-up' : 'val-down') : '';
+      const athCls = Number.isFinite(item.athPct) ? (item.athPct >= 0 ? 'val-up' : 'val-down') : '';
+      return `
+      <tr>
+        <td class="muted">${i + 1}</td>
+        <td><span class="ticker-badge">${item.ticker}</span></td>
+        <td><strong>${item.nom}</strong></td>
+        <td class="num">${Number.isFinite(item.valeur) ? item.valeur.toLocaleString('fr-FR') : '—'}</td>
+        <td class="num ${varCls}">${Number.isFinite(item.varPct) ? formatPct(item.varPct, 2) : '—'}</td>
+        <td class="num">${Number.isFinite(item.capMrd) ? `${Math.round(item.capMrd).toLocaleString('fr-FR')} Mrd` : '—'}</td>
+        <td class="num">${Number.isFinite(item.poidsPct) ? `${item.poidsPct.toFixed(2).replace('.', ',')} %` : '—'}</td>
+        <td class="num ${athCls}">${Number.isFinite(item.athPct) ? formatPct(item.athPct, 2) : '—'}</td>
+      </tr>
+    `;
+    })
+    .join('');
+}
+
+/* ==================== BILAN PERSO (gid=0) PARSER ==================== */
+
+function getSupportVisuals(name) {
+  const low = name.toLowerCase();
+  if (low.includes('pea') && !low.includes('pme')) {
+    return { favicon: 'icons/Fortuneo.jpg', emoji: '📈' };
+  }
+  if (low.includes('spirit') || low.includes('avenir') || low.includes('per')) {
+    return { favicon: 'https://www.google.com/s2/favicons?domain=linxea.com&sz=64', emoji: '🏛️' };
+  }
+  if (low.includes('chèque') || low.includes('courant')) {
+    return { favicon: 'icons/HelloBank.jpg', emoji: '💳' };
+  }
+  if (low.includes('livret') || low.includes('ldds')) return { emoji: '💶' };
+  if (low.includes('visa') || low.includes('mastercard') || low.includes('liquide')) {
+    return { emoji: '💳' };
+  }
+  if (low.includes('exchange') || low.includes('crypto')) return { favicon: 'icons/Bitvavo.jpg', emoji: '₿' };
+  if (low.includes('cto')) return { favicon: 'icons/gold.jpg', emoji: '🪙' };
+  if (low.includes('remake')) return { favicon: 'icons/remakelive.jpg', emoji: '🏢' };
+  return { emoji: '🏦' };
+}
+
+function parseFrMonthHeader(str) {
+  if (!str) return null;
+  const cleaned = String(str).toLowerCase().replace(/\./g, '').trim();
+  const months = {
+    jan: 0, janv: 0, janvier: 0,
+    fev: 1, fév: 1, fevr: 1, février: 1, fevrier: 1,
+    mar: 2, mars: 2,
+    avr: 3, avril: 3,
+    mai: 4,
+    jun: 5, juin: 5,
+    jul: 6, juil: 6, juill: 6, juillet: 6,
+    aou: 7, aout: 7, août: 7,
+    sep: 8, sept: 8, septembre: 8,
+    oct: 9, octobre: 9,
+    nov: 10, novembre: 10,
+    dec: 11, déc: 11, décembre: 11, decembre: 11,
+  };
+  const m = cleaned.match(/^([a-zàâéèêëîïôùûç]+)\s+(\d{2,4})$/);
+  if (!m) return null;
+  const monthIdx = months[m[1]];
+  if (monthIdx === undefined) return null;
+  let year = parseInt(m[2], 10);
+  if (year < 100) year += 2000;
+  return new Date(year, monthIdx, 1);
+}
+
+function parseBilanPersoRows(rows) {
+  const headerRow = rows[0] || [];
+  const monthCols = [];
+  for (let c = 11; c < headerRow.length; c++) {
+    const label = (headerRow[c] || '').trim();
+    const dateObj = parseFrMonthHeader(label);
+    if (dateObj) {
+      monthCols.push({ idx: c, label, dateObj });
+    }
+  }
+  const monthLabel = monthCols[0]?.label || (headerRow[11] || '').trim();
+  const david = [];
+  const alexis = [];
+  let section = 'david';
+  let current = null;
+
+  const extractRowHistory = (row) =>
+    monthCols
+      .map((mc) => {
+        const v = parseFrenchNumber(row[mc.idx]);
+        return Number.isFinite(v) ? { label: mc.label, dateObj: mc.dateObj, value: v } : null;
+      })
+      .filter(Boolean)
+      .sort((a, b) => a.dateObj - b.dateObj);
+
+  const flushCurrent = () => {
+    if (!current) return;
+    if (current.net === null && current.brut > 0) {
+      current.net = current.brut;
+    }
+    // Pour Livret A / monétaire sans imposition PV, la valeur brute = valeur nette (hors provision prev.)
+    if (current.tax === 0 && current.net !== null && current.name.toLowerCase().includes('livret')) {
+      current.brut = current.net;
+    } else if (current.brut === 0 && current.net !== null) {
+      current.brut = current.net + current.tax;
+    }
+    if (current.net !== null && (current.net > 0 || current.brut > 0)) {
+      const target = section === 'alexis' ? alexis : david;
+      target.push({
+        ...current,
+        history: current.netHistory.length ? current.netHistory : current.brutHistory,
+        detail: current.details.slice(0, 2).join(' • '),
+      });
+    }
+    current = null;
+  };
+
+  for (let r = 1; r < rows.length; r++) {
+    const row = rows[r];
+    if (!row) continue;
+
+    const col0 = (row[0] || '').trim();
+    const col1 = (row[1] || '').trim().replace(/\s+/g, ' ');
+    const col3 = (row[3] || '').trim();
+    const col4 = (row[4] || '').trim().replace(/\s+/g, ' ');
+    const col9 = (row[9] || '').trim().toLowerCase();
+    const val11 = parseFrenchNumber(row[11]);
+
+    if (col0.toUpperCase() === 'BILAN') {
+      flushCurrent();
+      section = 'bilan';
+      continue;
+    }
+    if (col0.toUpperCase() === 'ALEXIS') {
+      flushCurrent();
+      section = 'alexis';
+      continue;
+    }
+    if (section === 'bilan') continue;
+
+    if (col1) {
+      flushCurrent();
+      const vis = getSupportVisuals(col1);
+      const rowHist = extractRowHistory(row);
+      current = {
+        name: col1,
+        category: col3 || 'Épargne',
+        details: col4 ? [col4.slice(0, 42)] : [],
+        subLines: [],
+        brut: col9 === 'brut' && Number.isFinite(val11) ? val11 : 0,
+        net: col9.startsWith('net') && Number.isFinite(val11) ? val11 : null,
+        netHistory: col9.startsWith('net') ? rowHist : [],
+        brutHistory: rowHist,
+        ben: 0,
+        tax: 0,
+        ...vis,
+      };
+      if (col9 === 'brut' && Number.isFinite(val11) && val11 > 0) {
+        current.subLines.push({
+          catKey: normalizeCategoryKey(col3, `${col1} ${col4}`),
+          label: col4 ? col4.slice(0, 32) : col1,
+          value: val11,
+          history: rowHist,
+        });
+      }
+      if (!col9 && Number.isFinite(val11)) {
+        current.brut = val11;
+      }
+      continue;
+    }
+
+    if (!current) continue;
+
+    if (col4 && current.details.length < 3) {
+      current.details.push(col4.slice(0, 42));
+    }
+
+    if (col9.startsWith('net') || (!col9 && current.name.toLowerCase().includes('cto') && Number.isFinite(val11))) {
+      const h = extractRowHistory(row);
+      if (h.length) current.netHistory = h;
+    }
+
+    if (Number.isFinite(val11)) {
+      if (col9 === 'brut') {
+        current.brut += val11;
+        if (val11 > 0 && (col3 || col4)) {
+          current.subLines.push({
+            catKey: normalizeCategoryKey(col3, `${current.name} ${col4}`),
+            label: col4 ? col4.slice(0, 32) : current.name,
+            value: val11,
+            history: extractRowHistory(row),
+          });
+        }
+      } else if (col9.startsWith('net')) {
+        current.net = val11;
+      } else if (col9.startsWith('ben')) {
+        current.ben += val11;
+      } else if (col9.includes('%')) {
+        current.tax += Math.abs(val11);
+      }
+    }
+  }
+
+  flushCurrent();
+  return { david, alexis, monthLabel };
+}
+
+async function fetchBilanPerso() {
+  try {
+    const csvText = await fetchCsvTextWithFallback(BILAN_PERSO_CSV_URL);
+    const results = Papa.parse(csvText, { header: false, skipEmptyLines: false });
+    if (results && results.data && results.data.length) {
+      state.bilanPerso = parseBilanPersoRows(results.data);
+    }
+  } catch (err) {
+    console.warn('Bilan Perso (gid=0) fetch failed:', err);
+  }
+}
+
+function parseEtfSummaryRows(rows) {
+  // Trouver la ligne d'en-tête contenant "SP5 Av" et "EWLD"
+  let headerIdx = -1;
+  for (let r = 0; r < Math.min(rows.length, 20); r++) {
+    if ((rows[r]?.[5] || '').trim() === 'SP5 Av' && (rows[r]?.[8] || '').trim() === 'EWLD') {
+      headerIdx = r;
+      break;
+    }
+  }
+  if (headerIdx === -1) return [];
+
+  const cols = [
+    { idx: 5, name: 'SP5 Av (S&P 500 AV)', tag: 'Linxea AV' },
+    { idx: 6, name: 'SP5 PER (S&P 500 PER)', tag: 'Linxea PER' },
+    { idx: 7, name: 'SP500 TOT', tag: 'Total S&P 500', isTotal: true },
+    { idx: 8, name: 'EWLD (MSCI World)', tag: 'PEA' },
+    { idx: 9, name: 'CW8 (MSCI World)', tag: 'PEA' },
+    { idx: 10, name: 'DCAM (MSCI World)', tag: 'PEA' },
+    { idx: 11, name: 'MSCI W TOT', tag: 'Total World', isTotal: true },
+    { idx: 12, name: 'AEEM (Émergents)', tag: 'AV Spirit 2' },
+    { idx: 13, name: 'GOLD (Or)', tag: 'CTO' },
+  ];
+
+  const rowByLabel = {};
+  for (let r = headerIdx + 1; r < Math.min(rows.length, headerIdx + 20); r++) {
+    const label = (rows[r]?.[4] || '').trim().toLowerCase();
+    if (label) rowByLabel[label] = rows[r];
+  }
+
+  const getNum = (label, colIdx) => {
+    const row = rowByLabel[label];
+    return row ? parseFrenchNumber(row[colIdx]) : NaN;
+  };
+
+  return cols.map((c) => ({
+    name: c.name,
+    tag: c.tag,
+    isTotal: !!c.isTotal,
+    total: getNum('total', c.idx),
+    pv: getNum('plus value', c.idx),
+    pvPct: getNum('%', c.idx),
+    gainJ: getNum('gain j', c.idx),
+    pru: getNum('pru', c.idx),
+    prm: getNum('prm', c.idx),
+    parts: getNum('parts', c.idx),
+    cours: getNum('valeur', c.idx),
+    ath: getNum('ath', c.idx),
+  }));
+}
+
+function renderEtfDetailTable() {
+  const card = document.getElementById('etf-detail-card');
+  const tbody = document.getElementById('etf-detail-tbody');
+  if (!card || !tbody) return;
+
+  const show =
+    state.selectedPortfolioId === 'david_bourse' ||
+    state.selectedPortfolioId === 'david_global' ||
+    state.selectedPortfolioId === 'total';
+  card.classList.toggle('hidden', !show);
+  if (!show) return;
+
+  if (!state.etfSummary.length) {
+    tbody.innerHTML = '<tr><td colspan="10">Chargement des ETFs...</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = state.etfSummary
+    .map((e) => {
+      const pvCls = Number.isFinite(e.pv) ? (e.pv >= 0 ? 'val-up' : 'val-down') : '';
+      const dayCls = Number.isFinite(e.gainJ) ? (e.gainJ >= 0 ? 'val-up' : 'val-down') : '';
+      const athCls = Number.isFinite(e.ath) ? (e.ath >= 0 ? 'val-up' : 'val-down') : '';
+      return `
+      <tr class="${e.isTotal ? 'total-row' : ''}">
+        <td><strong>${e.name}</strong> <span class="envelope-badge" style="margin-left:6px;">${e.tag}</span></td>
+        <td class="num">${Number.isFinite(e.parts) ? e.parts.toFixed(2).replace('.', ',') : '—'}</td>
+        <td class="num">${Number.isFinite(e.cours) ? formatEur(e.cours, 2) : '—'}</td>
+        <td class="num">${Number.isFinite(e.prm) ? formatEur(e.prm, 2) : '—'}</td>
+        <td class="num">${Number.isFinite(e.pru) ? formatEur(e.pru, 0) : '—'}</td>
+        <td class="num"><strong>${Number.isFinite(e.total) ? formatEur(e.total, 0) : '—'}</strong></td>
+        <td class="num ${pvCls}">${Number.isFinite(e.pv) ? formatSignedEur(e.pv, 0) : '—'}</td>
+        <td class="num ${pvCls}">${Number.isFinite(e.pvPct) ? formatPct(e.pvPct, 2) : '—'}</td>
+        <td class="num ${dayCls}">${Number.isFinite(e.gainJ) ? formatSignedEur(e.gainJ, 0) : '—'}</td>
+        <td class="num ${athCls}">${Number.isFinite(e.ath) ? formatPct(e.ath, 2) : '—'}</td>
+      </tr>
+    `;
+    })
+    .join('');
+}
+
+function parseCryptoSummaryRows(rows) {
+  let headerIdx = -1;
+  for (let r = 0; r < Math.min(rows.length, 10); r++) {
+    if ((rows[r]?.[5] || '').trim().toUpperCase() === 'ETH' && (rows[r]?.[6] || '').trim().toUpperCase() === 'BTC') {
+      headerIdx = r;
+      break;
+    }
+  }
+  if (headerIdx === -1) return { btc: null, eth: null };
+
+  const byLabel = {};
+  for (let r = headerIdx + 1; r < Math.min(rows.length, headerIdx + 10); r++) {
+    const label = (rows[r]?.[4] || '').trim().toLowerCase();
+    if (label) byLabel[label] = rows[r];
+  }
+  const get = (label, colIdx) => (byLabel[label] ? parseFrenchNumber(byLabel[label][colIdx]) : NaN);
+
+  return {
+    eth: {
+      val: get('val', 5),
+      gainJ: get('gain j', 5),
+      gainT: get('gain t', 5),
+      pru: get('pru', 5),
+      prm: get('prm', 5),
+      q: get('q', 5),
+    },
+    btc: {
+      val: get('val', 6),
+      gainJ: get('gain j', 6),
+      gainT: get('gain t', 6),
+      pru: get('pru', 6),
+      prm: get('prm', 6),
+      q: get('q', 6),
+    },
+  };
+}
+
+async function fetchAllTransactionsData() {
+  await Promise.all(
+    Object.entries(TRANSACTIONS_URLS).map(async ([owner, url]) => {
+      try {
+        const csvText = await fetchCsvTextWithFallback(url);
+        const results = Papa.parse(csvText, { header: false, skipEmptyLines: false });
+        if (results && results.data && results.data.length) {
+          state.transactionsByOwner[owner] = parseTransactionsRows(results.data);
+          if (owner === 'david') {
+            state.marketIndices = parseMarketIndicesRows(results.data);
+            state.etfSummary = parseEtfSummaryRows(results.data);
+          } else if (owner === 'crypto') {
+            state.cryptoSummary = parseCryptoSummaryRows(results.data);
+          }
+        }
+      } catch (err) {
+        console.warn(`Transactions CSV (${owner}) fetch failed:`, err);
+      }
+    })
+  );
+}
+
+async function fetchImmoDavidDetail() {
+  try {
+    const csvText = await fetchCsvTextWithFallback(IMMO_DAVID_CSV_URL);
+    const results = Papa.parse(csvText, { header: false, skipEmptyLines: false });
+    if (results && results.data && results.data.length) {
+      state.immoDavidDetail = parseImmoDavidRows(results.data);
+    }
+  } catch (err) {
+    console.warn('Immo David CSV fetch failed:', err);
+  }
+}
+
+async function refreshAllData() {
+  const refreshBtn = document.getElementById('refresh-btn');
+  const syncDot = document.getElementById('sync-dot');
+  const lastUpdatedText = document.getElementById('last-updated-text');
+  const errorBanner = document.getElementById('error-banner');
+
+  refreshBtn.classList.add('spinning');
+  syncDot.className = 'sync-dot loading';
+  lastUpdatedText.textContent = 'Actualisation...';
+
+  try {
+    state.macroHistoryCache = {};
+    state.relayCache = {};
+    state.intradayPortfolioCache = {};
+    const [csvData] = await Promise.all([
+      fetchCsvData(),
+      fetchBilanPerso(),
+      fetchAllTransactionsData(),
+      fetchImmoDavidDetail(),
+      fetchCryptoPrices(),
+    ]);
+    state.rawData = csvData;
+    state.lastUpdated = new Date();
+    errorBanner.classList.add('hidden');
+    syncDot.className = 'sync-dot';
+    lastUpdatedText.textContent = `MàJ ${state.lastUpdated.toLocaleTimeString('fr-FR', {
+      hour: '2-digit',
+      minute: '2-digit',
+    })}`;
+    renderAll();
+    preloadMacroSparklines();
+  } catch (err) {
+    console.error('Data refresh error:', err);
+    syncDot.className = 'sync-dot error';
+    lastUpdatedText.textContent = 'Erreur de synchro';
+    document.getElementById('error-message').textContent =
+      'Impossible de charger le flux Google Sheets. Vérifiez votre connexion ou réessayez.';
+    errorBanner.classList.remove('hidden');
+  } finally {
+    refreshBtn.classList.remove('spinning');
+  }
+}
+
+/* ==================== UI EVENTS & INITIALIZATION ==================== */
+
+function openMobileSidebar() {
+  document.getElementById('sidebar').classList.add('open');
+  document.getElementById('sidebar-backdrop').classList.add('visible');
+}
+
+function closeMobileSidebar() {
+  document.getElementById('sidebar').classList.remove('open');
+  document.getElementById('sidebar-backdrop').classList.remove('visible');
+}
+
+function bindEvents() {
+  // Mobile sidebar
+  document.getElementById('sidebar-open-btn').addEventListener('click', openMobileSidebar);
+  document.getElementById('sidebar-close-btn').addEventListener('click', closeMobileSidebar);
+  document.getElementById('sidebar-backdrop').addEventListener('click', closeMobileSidebar);
+
+  // Manual refresh
+  document.getElementById('refresh-btn').addEventListener('click', refreshAllData);
+
+  // Brut / Net toggle
+  document.getElementById('tax-mode-switch').addEventListener('change', (e) => {
+    state.taxModeNet = e.target.checked;
+    renderAll();
+  });
+
+  // Period buttons
+  document.querySelectorAll('.period-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.period-btn').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      state.period = btn.dataset.period;
+      if (state.selectedMacroId) {
+        loadMacroChart(state.selectedMacroId);
+      } else {
+        renderAll();
+      }
+    });
+  });
+
+  // Chart mode toggle (Courbe / Chandeliers TradingView)
+  document.getElementById("chart-mode-btn")?.addEventListener("click", () => {
+    state.chartMode = state.chartMode === "candle" ? "line" : "candle";
+    syncChartModeVisibility();
+    if (state.chartMode === "line" && state.selectedMacroId) {
+      const cached = state.macroHistoryCache[`${state.selectedMacroId}_${state.period}`];
+      if (cached) renderMacroChart(state.selectedMacroId, cached);
+    }
+  });
+
+  // Compare PRU button
+  const compareBtn = document.getElementById('compare-pru-btn');
+  compareBtn.addEventListener('click', () => {
+    state.comparePru = !state.comparePru;
+    compareBtn.classList.toggle('active', state.comparePru);
+    compareBtn.setAttribute('aria-pressed', state.comparePru ? 'true' : 'false');
+    renderAll();
+  });
+
+  // Portfolio Performance scope selector (Global / Classe / Enveloppe)
+  document.getElementById("pp-scope-select")?.addEventListener("change", (e) => {
+    state.ppScope = e.target.value;
+    if (state.rawData) renderPortfolioPerformanceWidgets(state.rawData);
+  });
+
+  // Privacy mode toggle (persisted)
+  initPrivacyMode();
+
+  // App-wide fullscreen button
+  initAppFullscreen();
+
+  // Command palette (Cmd + K)
+  initCommandPalette();
+
+  // Chart Replay button
+  document.getElementById("chart-replay-btn")?.addEventListener("click", () => {
+    toggleChartReplay();
+  });
+
+  // Benchmark range buttons
+  document.querySelectorAll("[data-bench-range]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("[data-bench-range]").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      state.benchRange = btn.getAttribute("data-bench-range") || "1y";
+      if (state.rawData) renderProBenchmark(state.rawData);
+    });
+  });
+
+  // Rebalancer controls
+  document.getElementById("rebal-dca-input")?.addEventListener("input", () => {
+    if (state.rawData) renderProRebalancer(state.rawData);
+  });
+  document.getElementById("rebal-reset-btn")?.addEventListener("click", () => {
+    try { localStorage.removeItem("patrimoine_rebal_targets"); } catch (_) {}
+    if (state.rawData) renderProRebalancer(state.rawData);
+  });
+
+  // Projection sliders
+  ["proj-dca", "proj-rate", "proj-years"].forEach((id) => {
+    document.getElementById(id)?.addEventListener("input", () => {
+      if (state.rawData) renderProProjection(state.rawData);
+    });
+  });
+
+  // Asset class filter
+  document.getElementById('asset-class-filter').addEventListener('change', (e) => {
+    state.assetFilter = e.target.value;
+    renderAll();
+  });
+
+  // Transactions filters
+  document.getElementById('tx-owner-filter')?.addEventListener('change', (e) => {
+    state.txFilters.owner = e.target.value;
+    state.txFilters.asset = 'ALL';
+    state.txFilters.org = 'ALL';
+    renderTransactionsTab();
+  });
+  document.getElementById('tx-asset-filter')?.addEventListener('change', (e) => {
+    state.txFilters.asset = e.target.value;
+    renderTransactionsTab();
+  });
+  document.getElementById('tx-org-filter')?.addEventListener('change', (e) => {
+    state.txFilters.org = e.target.value;
+    renderTransactionsTab();
+  });
+  document.getElementById('tx-in-portfolio-only')?.addEventListener('change', (e) => {
+    state.txFilters.inPortfolioOnly = e.target.checked;
+    renderTransactionsTab();
+  });
+
+  // Heatmap switcher (S&P 500 / Crypto)
+  document.querySelectorAll("#heatmap-selector .period-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#heatmap-selector .period-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      renderTvHeatmap(btn.dataset.heatmap);
+    });
+  });
+
+  // Market indices switcher
+  document.querySelectorAll('#indices-selector .period-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#indices-selector .period-btn').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      state.marketIndices.activeIndex = btn.dataset.index;
+      renderIndicesTab();
+    });
+  });
+
+  // Sub-tabs
+  document.querySelectorAll('.tab-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = btn.dataset.tab;
+      state.activeTab = target;
+      if (target === "indices") renderTvHeatmap(state.lastHeatmapType || "stock");
+      if (target === "crypto-onchain") loadAndRenderCryptoOnchain();
+
+      document.querySelectorAll('.tab-btn').forEach((b) => {
+        const isActive = b.dataset.tab === target;
+        b.classList.toggle('active', isActive);
+        b.setAttribute('aria-selected', isActive ? 'true' : 'false');
+      });
+
+      document.querySelectorAll('.tab-panel').forEach((panel) => {
+        panel.classList.toggle('active', panel.id === `tab-${target}`);
+      });
+
+      // Resize charts when tab becomes visible
+      setTimeout(() => {
+        if (!state.selectedMacroId) syncInsightsCardsForPortfolio(state.selectedPortfolioId);
+        state.charts.geoDonut?.resize();
+        state.charts.allocationBar?.resize();
+        state.charts.sunburst?.resize();
+        state.charts.ppDrawdown?.resize();
+        state.charts.ppPositions?.resize();
+        state.charts.proBenchmark?.resize();
+        state.charts.proProjection?.resize();
+      }, 40);
+    });
+  });
+
+  // Responsive chart resize
+  window.addEventListener('resize', () => {
+    state.charts.main?.resize();
+    state.charts.geoDonut?.resize();
+    state.charts.allocationBar?.resize();
+    state.charts.sunburst?.resize();
+    state.charts.techGauge?.resize();
+    state.charts.ppDrawdown?.resize();
+    state.charts.ppPositions?.resize();
+    state.charts.proBenchmark?.resize();
+    state.charts.proProjection?.resize();
+  });
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  if (window.lucide) {
+    window.lucide.createIcons();
+  }
+  bindEvents();
+  initTvTickerTape();
+  attachFullscreenButtons();
+  refreshAllData();
+  state.refreshTimer = setInterval(refreshAllData, REFRESH_INTERVAL_MS);
+});
+
+
+function renderTvHeatmap(type = "stock") {
+  if (state.lastHeatmapType === type && document.getElementById("tv-heatmap-widget")?.children.length) return;
+  state.lastHeatmapType = type;
+  if (type === "crypto") {
+    injectTvWidget(
+      "tv-heatmap-widget",
+      "https://s3.tradingview.com/external-embedding/embed-widget-crypto-coins-heatmap.js",
+      {
+        dataSource: "Crypto",
+        blockSize: "market_cap_calc",
+        blockColor: "change",
+        locale: "fr",
+        symbolUrl: "",
+        colorTheme: "dark",
+        hasTopBar: false,
+        isDataSetEnabled: false,
+        isZoomEnabled: true,
+        hasSymbolTooltip: true,
+        isMonoSize: false,
+        width: "100%",
+        height: "100%",
+      }
+    );
+  } else {
+    injectTvWidget(
+      "tv-heatmap-widget",
+      "https://s3.tradingview.com/external-embedding/embed-widget-stock-heatmap.js",
+      {
+        exchanges: [],
+        dataSource: "SPX500",
+        grouping: "sector",
+        blockSize: "market_cap_basic",
+        blockColor: "change",
+        locale: "fr",
+        symbolUrl: "",
+        colorTheme: "dark",
+        hasTopBar: false,
+        isDataSetEnabled: false,
+        isZoomEnabled: true,
+        hasSymbolTooltip: true,
+        isMonoSize: false,
+        width: "100%",
+        height: "100%",
+      }
+    );
+  }
+}
+
+function initTvTickerTape() {
+  if (state.tvTickerLoaded) return;
+  state.tvTickerLoaded = true;
+  injectTvWidget(
+    "tv-ticker-tape",
+    "https://s3.tradingview.com/external-embedding/embed-widget-ticker-tape.js",
+    {
+      symbols: [
+        { proName: "FOREXCOM:SPXUSD", title: "S&P 500" },
+        { proName: "FX:EURUSD", title: "EUR/USD" },
+        { proName: "NASDAQ:QQQ", title: "Nasdaq 100" },
+        { proName: "FX:EURGBP", title: "EUR/GBP" },
+        { proName: "BINANCE:BTCEUR", title: "Bitcoin" },
+        { proName: "BINANCE:ETHEUR", title: "Ethereum" },
+        { proName: "AMEX:GLD", title: "Or (GLD)" },
+        { proName: "AMEX:URTH", title: "MSCI World" },
+      ],
+      showSymbolLogo: true,
+      isTransparent: true,
+      displayMode: "adaptive",
+      colorTheme: "dark",
+      locale: "fr",
+    }
+  );
+}
+
+function openCompanyModal(rawTicker, companyName) {
+  const modal = document.getElementById("company-modal");
+  const backdrop = document.getElementById("company-modal-backdrop");
+  const titleEl = document.getElementById("company-modal-title");
+  if (!modal || !backdrop) return;
+
+  let tvSym = String(rawTicker || "").replace(/\s+/g, "");
+  if (tvSym.startsWith("EPA:")) tvSym = "EURONEXT:" + tvSym.slice(4);
+  else if (tvSym.startsWith("HKG:")) tvSym = "HKEX:" + tvSym.slice(4);
+  else if (tvSym.startsWith("TYO:")) tvSym = "TSE:" + tvSym.slice(4);
+
+  if (titleEl) titleEl.textContent = `${companyName} (${tvSym})`;
+  modal.classList.remove("hidden");
+  backdrop.classList.remove("hidden");
+  document.body.style.overflow = "hidden";
+
+  injectTvWidget(
+    "tv-company-profile",
+    "https://s3.tradingview.com/external-embedding/embed-widget-symbol-profile.js",
+    {
+      width: "100%",
+      height: "100%",
+      isTransparent: true,
+      colorTheme: "dark",
+      symbol: tvSym,
+      locale: "fr",
+    }
+  );
+  injectTvWidget(
+    "tv-company-financials",
+    "https://s3.tradingview.com/external-embedding/embed-widget-financials.js",
+    {
+      isTransparent: true,
+      largeChartUrl: "",
+      displayMode: "regular",
+      width: "100%",
+      height: "100%",
+      colorTheme: "dark",
+      symbol: tvSym,
+      locale: "fr",
+    }
+  );
+
+  const closeModal = () => {
+    modal.classList.add("hidden");
+    backdrop.classList.add("hidden");
+    document.body.style.overflow = "";
+  };
+  document.getElementById("company-modal-close").onclick = closeModal;
+  backdrop.onclick = closeModal;
+  if (window.lucide) window.lucide.createIcons();
+}
+
+function attachFullscreenButtons() {
+  const widgetIds = [
+    "tv-ta-widget",
+    "tv-news-widget",
+    "tv-calendar-widget",
+    "tv-forex-cross-rates",
+    "tv-market-overview",
+    "tv-screener-widget",
+    "tv-heatmap-widget",
+  ];
+  let backdrop = document.getElementById("card-fs-backdrop");
+  if (!backdrop) {
+    backdrop = document.createElement("div");
+    backdrop.id = "card-fs-backdrop";
+    backdrop.className = "card-fullscreen-backdrop hidden";
+    document.body.appendChild(backdrop);
+  }
+
+  const closeAllFullscreen = () => {
+    document.querySelectorAll(".card.card-fullscreen").forEach((c) => {
+      if (c.id === "company-modal") return;
+      c.classList.remove("card-fullscreen");
+      const b = c.querySelector(".fs-toggle-btn");
+      if (b) {
+        b.setAttribute("title", "Plein écran");
+        b.innerHTML = `<i data-lucide="maximize-2"></i>`;
+      }
+    });
+    backdrop.classList.add("hidden");
+    document.body.style.overflow = "";
+    const cBtn = document.getElementById("chart-fs-btn");
+    if (cBtn) { cBtn.setAttribute("title", "Plein écran"); cBtn.innerHTML = `<i data-lucide="maximize-2"></i>`; }
+    const eBtn = document.getElementById("explorer-fs-btn");
+    if (eBtn) { eBtn.setAttribute("title", "Plein écran"); eBtn.innerHTML = `<i data-lucide="maximize-2"></i>`; }
+    setTimeout(() => { state.charts.main?.resize(); state.charts.sunburst?.resize(); }, 40);
+    if (window.lucide) window.lucide.createIcons();
+  };
+
+  backdrop.onclick = closeAllFullscreen;
+  if (!window.__fsEscBound) {
+    window.__fsEscBound = true;
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeAllFullscreen();
+    });
+  }
+
+  widgetIds.forEach((wid) => {
+    const card = document.getElementById(wid)?.closest(".card");
+    const header = card?.querySelector(".sub-card-header");
+    if (!card || !header || header.querySelector(".fs-toggle-btn")) return;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "fs-toggle-btn";
+    btn.setAttribute("title", "Plein écran");
+    btn.innerHTML = `<i data-lucide="maximize-2"></i>`;
+    btn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      const isFs = card.classList.contains("card-fullscreen");
+      closeAllFullscreen();
+      if (!isFs) {
+        card.classList.add("card-fullscreen");
+        backdrop.classList.remove("hidden");
+        document.body.style.overflow = "hidden";
+        btn.setAttribute("title", "Fermer plein écran");
+        btn.innerHTML = `<i data-lucide="x"></i>`;
+        if (window.lucide) window.lucide.createIcons();
+      }
+    });
+    header.appendChild(btn);
+  });
+
+  const bindCustomFs = (btnId, cardEl, onResize) => {
+    const btn = document.getElementById(btnId);
+    if (!btn || !cardEl || btn.dataset.fsBound) return;
+    btn.dataset.fsBound = "1";
+    btn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      const isFs = cardEl.classList.contains("card-fullscreen");
+      closeAllFullscreen();
+      if (!isFs) {
+        cardEl.classList.add("card-fullscreen");
+        backdrop.classList.remove("hidden");
+        document.body.style.overflow = "hidden";
+        btn.setAttribute("title", "Fermer plein écran");
+        btn.innerHTML = `<i data-lucide="x"></i>`;
+        setTimeout(onResize, 50);
+        if (window.lucide) window.lucide.createIcons();
+      }
+    });
+  };
+
+  bindCustomFs("chart-fs-btn", document.getElementById("chart-fs-btn")?.closest(".chart-card"), () => state.charts.main?.resize());
+  bindCustomFs("explorer-fs-btn", document.getElementById("explorer-panel"), () => state.charts.sunburst?.resize());
+}
+
+/* ==================== PRO ANALYTICS SUITE ==================== */
+
+function escapeHtml(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function initPrivacyMode() {
+  const btn = document.getElementById("privacy-toggle-btn");
+  if (!btn || btn.dataset.bound) return;
+  btn.dataset.bound = "1";
+  let active = false;
+  try { active = localStorage.getItem("patrimoine_privacy") === "1"; } catch (_) {}
+  const apply = (on) => {
+    document.body.classList.toggle("privacy-mode", on);
+    btn.classList.toggle("active", on);
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+    const icon = document.getElementById("privacy-icon");
+    const label = document.getElementById("privacy-label");
+    if (icon) icon.setAttribute("data-lucide", on ? "eye-off" : "eye");
+    if (label) label.textContent = on ? "Masqué" : "Confidentialité";
+    if (window.lucide) window.lucide.createIcons();
+  };
+  apply(active);
+  btn.addEventListener("click", () => {
+    active = !active;
+    try { localStorage.setItem("patrimoine_privacy", active ? "1" : "0"); } catch (_) {}
+    apply(active);
+  });
+}
+
+/**
+ * Calcule le TRI (XIRR) annualisé en % à partir de flux [{date: Date, amount: number}]
+ * Les achats sont négatifs, la valeur actuelle finale est positive.
+ */
+function computeXIRR(cashflows) {
+  if (!cashflows || cashflows.length < 2) return NaN;
+  const sorted = [...cashflows].sort((a, b) => a.date - b.date);
+  const t0 = sorted[0].date.getTime();
+  const hasNeg = sorted.some((c) => c.amount < 0);
+  const hasPos = sorted.some((c) => c.amount > 0);
+  if (!hasNeg || !hasPos) return NaN;
+
+  const npv = (rate) =>
+    sorted.reduce((sum, c) => {
+      const years = (c.date.getTime() - t0) / (365.25 * 24 * 3600 * 1000);
+      return sum + c.amount / Math.pow(1 + rate, years);
+    }, 0);
+
+  // Recherche par dichotomie robuste entre -95% et +500%
+  let lo = -0.95;
+  let hi = 5.0;
+  let fLo = npv(lo);
+  let fHi = npv(hi);
+  if (!Number.isFinite(fLo) || !Number.isFinite(fHi) || fLo * fHi > 0) return NaN;
+
+  for (let i = 0; i < 80; i++) {
+    const mid = (lo + hi) / 2;
+    const fMid = npv(mid);
+    if (Math.abs(fMid) < 1e-4) return mid * 100;
+    if (fLo * fMid <= 0) {
+      hi = mid;
+      fHi = fMid;
+    } else {
+      lo = mid;
+      fLo = fMid;
+    }
+  }
+  return ((lo + hi) / 2) * 100;
+}
+
+function buildTxCashflows(txList, finalValue) {
+  const valid = (txList || []).filter(
+    (t) => t.inPortfolio && t.dateObj instanceof Date && Number.isFinite(t.valPru) && t.valPru > 0
+  );
+  if (!valid.length || !Number.isFinite(finalValue) || finalValue <= 0) return { flows: [], valid: [] };
+  const flows = valid.map((t) => ({ date: t.dateObj, amount: -Math.abs(t.valPru) }));
+  flows.push({ date: new Date(), amount: finalValue });
+  return { flows, valid };
+}
+
+function calcDcaStats(validTxs) {
+  if (!validTxs.length) return { count: 0, totalPru: 0, avgOrder: 0, avgMonthly: 0, months: 0, firstDate: null };
+  const totalPru = validTxs.reduce((s, t) => s + t.valPru, 0);
+  const dates = validTxs.map((t) => t.dateObj.getTime());
+  const minT = Math.min(...dates);
+  const maxT = Date.now();
+  const months = Math.max(1, (maxT - minT) / (30.44 * 24 * 3600 * 1000));
+  return {
+    count: validTxs.length,
+    totalPru,
+    avgOrder: totalPru / validTxs.length,
+    avgMonthly: totalPru / months,
+    months,
+    firstDate: new Date(minT),
+  };
+}
+
+function renderProXirrAndDca(data) {
+  const kpiEl = document.getElementById("pro-xirr-kpis");
+  const tableEl = document.getElementById("pro-dca-breakdown");
+  if (!kpiEl || !tableEl) return;
+
+  const kv = data.kv || {};
+  const bourseVal = Number(kv.BOURSE_DAVID_BRUT) || 0;
+  const cryptoVal = Number(kv.CRYPTO_DAVID_BRUT) || 0;
+
+  const bourseTxs = state.transactionsByOwner?.david || [];
+  const cryptoTxs = state.transactionsByOwner?.crypto || [];
+
+  const bourseCf = buildTxCashflows(bourseTxs, bourseVal);
+  const cryptoCf = buildTxCashflows(cryptoTxs, cryptoVal);
+  const combinedFlows = [
+    ...bourseCf.flows.filter((f) => f.amount < 0),
+    ...cryptoCf.flows.filter((f) => f.amount < 0),
+    { date: new Date(), amount: bourseVal + cryptoVal },
+  ];
+
+  const bourseXirr = computeXIRR(bourseCf.flows);
+  const cryptoXirr = computeXIRR(cryptoCf.flows);
+  const totalXirr = computeXIRR(combinedFlows);
+
+  const bStats = calcDcaStats(bourseCf.valid);
+  const cStats = calcDcaStats(cryptoCf.valid);
+  const totalMonthlyDca = bStats.avgMonthly + cStats.avgMonthly;
+
+  const fmtXirr = (v) => (Number.isFinite(v) ? `${v >= 0 ? "+" : ""}${v.toFixed(2).replace(".", ",")} %` : "—");
+  const xirrCls = (v) => (Number.isFinite(v) ? (v >= 0 ? "up" : "down") : "");
+
+  kpiEl.innerHTML = `
+    <div class="pro-kpi-card">
+      <span class="k-label">TRI réel Bourse &amp; ETF (XIRR)</span>
+      <span class="k-val ${xirrCls(bourseXirr)} tabular-nums">${fmtXirr(bourseXirr)}</span>
+      <span class="k-sub">Rendement annualisé net de vos apports</span>
+    </div>
+    <div class="pro-kpi-card">
+      <span class="k-label">TRI réel Crypto (XIRR)</span>
+      <span class="k-val ${xirrCls(cryptoXirr)} tabular-nums">${fmtXirr(cryptoXirr)}</span>
+      <span class="k-sub">Sur vos ordres BTC &amp; ETH en portefeuille</span>
+    </div>
+    <div class="pro-kpi-card">
+      <span class="k-label">TRI combiné (Bourse + Crypto)</span>
+      <span class="k-val ${xirrCls(totalXirr)} tabular-nums">${fmtXirr(totalXirr)}</span>
+      <span class="k-sub">Vraie performance annualisée de votre capital</span>
+    </div>
+    <div class="pro-kpi-card">
+      <span class="k-label">Rythme DCA moyen / mois</span>
+      <span class="k-val money-mask tabular-nums">${formatEur(totalMonthlyDca, 0)}</span>
+      <span class="k-sub">${bStats.count + cStats.count} ordres enregistrés</span>
+    </div>
+  `;
+
+  // Regroupement par actif pour le suivi DCA / PRU moyen
+  const groups = new Map();
+  [...bourseCf.valid, ...cryptoCf.valid].forEach((t) => {
+    const key = t.ticker || t.nom;
+    if (!groups.has(key)) {
+      groups.set(key, { ticker: key, nom: t.nom, count: 0, pru: 0, val: 0, parts: 0 });
+    }
+    const g = groups.get(key);
+    g.count += 1;
+    g.pru += Number.isFinite(t.valPru) ? t.valPru : 0;
+    g.val += Number.isFinite(t.valActuelle) ? t.valActuelle : 0;
+    g.parts += Number.isFinite(t.nbParts) ? t.nbParts : 0;
+  });
+
+  const rows = [...groups.values()]
+    .sort((a, b) => b.val - a.val)
+    .map((g) => {
+      const pruUnit = g.parts > 0 ? g.pru / g.parts : NaN;
+      const gain = g.val - g.pru;
+      const pct = g.pru > 0 ? (gain / g.pru) * 100 : 0;
+      return `
+        <tr>
+          <td><strong>${escapeHtml(g.ticker)}</strong> <span style="color:var(--text-secondary);font-size:11px;">${escapeHtml(cleanShortLabel(g.nom))}</span></td>
+          <td class="num">${g.count}</td>
+          <td class="num money-mask">${Number.isFinite(pruUnit) ? formatEur(pruUnit, 2) : "—"}</td>
+          <td class="num money-mask">${formatEur(g.pru, 0)}</td>
+          <td class="num money-mask"><strong>${formatEur(g.val, 0)}</strong></td>
+          <td class="num money-mask ${gain >= 0 ? "val-up" : "val-down"}">${formatSignedEur(gain, 0)}</td>
+          <td class="num ${pct >= 0 ? "val-up" : "val-down"}">${formatPct(pct, 1)}</td>
+        </tr>
+      `;
+    })
+    .join("");
+
+  tableEl.innerHTML = `
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Actif / Support</th>
+          <th class="num">Ordres</th>
+          <th class="num">PRU moyen</th>
+          <th class="num">Total investi</th>
+          <th class="num">Valeur act.</th>
+          <th class="num">Plus-value</th>
+          <th class="num">Perf. %</th>
+        </tr>
+      </thead>
+      <tbody>${rows || `<tr><td colspan="7" style="text-align:center;color:var(--text-secondary);">Aucun ordre en portefeuille détecté.</td></tr>`}</tbody>
+    </table>
+  `;
+}
+
+async function renderProBenchmark(data) {
+  const chartEl = document.getElementById("pro-benchmark-chart");
+  const sumEl = document.getElementById("pro-benchmark-summary");
+  if (!chartEl || !sumEl) return;
+
+  const range = state.benchRange || "1y";
+  if (!state.charts.proBenchmark) state.charts.proBenchmark = echarts.init(chartEl);
+
+  const hist = (data.history || []).filter((h) => h.alloc && Number.isFinite(h.alloc.actions) && h.alloc.actions > 0);
+  const monthsBack = range === "6mo" ? 6 : range === "3y" ? 36 : 12;
+  const sliced = hist.slice(-Math.max(2, monthsBack + 1));
+  if (sliced.length < 2) {
+    sumEl.innerHTML = `<div class="pro-kpi-card"><span class="k-label">Historique insuffisant pour comparer.</span></div>`;
+    return;
+  }
+
+  let spPts = [];
+  let cw8Pts = [];
+  try {
+    const [spRes, cw8Res] = await Promise.all([
+      fetchRelayChart("SP5.PA", range),
+      fetchRelayChart("CW8.PA", range),
+    ]);
+    spPts = Array.isArray(spRes) ? spRes : (spRes?.points || []);
+    cw8Pts = Array.isArray(cw8Res) ? cw8Res : (cw8Res?.points || []);
+  } catch (_) {}
+
+  const toMonthMap = (pts) => {
+    const m = new Map();
+    pts.forEach((p) => {
+      const k = `${p.dateObj.getFullYear()}-${String(p.dateObj.getMonth() + 1).padStart(2, "0")}`;
+      m.set(k, p.value);
+    });
+    return m;
+  };
+
+  const spMap = toMonthMap(spPts);
+  const cw8Map = toMonthMap(cw8Pts);
+
+  // Aligner les 3 courbes sur le premier mois commun où les deux ETF EUR ont une cote
+  const monthKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  let startIdx = 0;
+  for (let i = 0; i < sliced.length; i++) {
+    const k = monthKey(sliced[i].dateObj);
+    if (spMap.has(k) && cw8Map.has(k)) {
+      startIdx = i;
+      break;
+    }
+  }
+  const aligned = sliced.slice(startIdx);
+  if (aligned.length < 2) {
+    sumEl.innerHTML = `<div class="pro-kpi-card"><span class="k-label">Historique commun insuffisant sur cette période.</span></div>`;
+    return;
+  }
+
+  const labels = aligned.map((h) => formatShortDate(h.dateObj));
+  const keys = aligned.map((h) => monthKey(h.dateObj));
+
+  // Calcul TWR mensuel (Modified Dietz) SANS LES APPORTS à partir des vrais ordres d'achat
+  // Neutralise automatiquement les gros transferts/arbitrages internes (>= 5 000 €) absents de la variation mensuelle
+  const bourseTxs = (state.transactionsByOwner?.david || []).filter(
+    (t) => t.dateObj instanceof Date && Number.isFinite(t.valPru) && t.valPru > 0
+  );
+  const davidB100 = [100];
+  const neutralizedTransfers = [];
+  let twr = 100;
+  for (let i = 1; i < aligned.length; i++) {
+    const prevDate = aligned[i - 1].dateObj;
+    const curDate = aligned[i].dateObj;
+    const vPrev = aligned[i - 1].alloc.actions;
+    const vCur = aligned[i].alloc.actions;
+    const monthTxs = bourseTxs.filter((t) => t.dateObj > prevDate && t.dateObj <= curDate);
+    const rawFlux = monthTxs.reduce((s, t) => s + t.valPru, 0);
+    const deltaActions = vCur - vPrev;
+
+    let flux = rawFlux;
+    if (rawFlux >= 5000 && deltaActions < rawFlux * 0.35) {
+      const kept = [];
+      monthTxs.forEach((t) => {
+        if (t.valPru >= 5000) {
+          neutralizedTransfers.push({ date: t.dateObj, amount: t.valPru, ticker: t.ticker });
+        } else {
+          kept.push(t);
+        }
+      });
+      flux = kept.reduce((s, t) => s + t.valPru, 0);
+    }
+
+    const denom = vPrev + 0.5 * flux;
+    const r = denom > 0 ? (deltaActions - flux) / denom : 0;
+    twr = twr * (1 + r);
+    davidB100.push(Math.round(twr * 100) / 100);
+  }
+
+  const base100 = (arr) => {
+    const firstValid = arr.find((v) => Number.isFinite(v) && v > 0);
+    if (!firstValid) return arr.map(() => null);
+    return arr.map((v) => (Number.isFinite(v) && v > 0 ? Math.round((v / firstValid) * 10000) / 100 : null));
+  };
+
+  const spRaw = keys.map((k) => spMap.get(k) ?? null);
+  const cw8Raw = keys.map((k) => cw8Map.get(k) ?? null);
+
+  const spB100 = base100(spRaw);
+  const cw8B100 = base100(cw8Raw);
+
+  const lastValid = (arr) => {
+    for (let i = arr.length - 1; i >= 0; i--) if (Number.isFinite(arr[i])) return arr[i];
+    return null;
+  };
+
+  const dEnd = lastValid(davidB100);
+  const spEnd = lastValid(spB100);
+  const cw8End = lastValid(cw8B100);
+
+  state.charts.proBenchmark.setOption({
+    backgroundColor: "transparent",
+    tooltip: {
+      trigger: "axis",
+      backgroundColor: "#1E222A",
+      borderColor: "#475569",
+      textStyle: { color: "#F8FAFC", fontSize: 12 },
+      valueFormatter: (v) => (Number.isFinite(v) ? `${v.toFixed(1).replace(".", ",")} (${v - 100 >= 0 ? "+" : ""}${(v - 100).toFixed(1).replace(".", ",")} %)` : "—"),
+    },
+    legend: {
+      top: 0,
+      textStyle: { color: "#CBD5E1", fontSize: 11.5 },
+    },
+    grid: { left: 10, right: 16, top: 34, bottom: 20, containLabel: true },
+    xAxis: {
+      type: "category",
+      boundaryGap: false,
+      data: labels,
+      axisLine: { lineStyle: { color: "#475569" } },
+      axisLabel: { color: "#94A3B8", fontSize: 10.5 },
+    },
+    yAxis: {
+      type: "value",
+      scale: true,
+      splitLine: { lineStyle: { color: "rgba(71,85,105,0.3)", type: "dashed" } },
+      axisLabel: { color: "#94A3B8", fontSize: 10.5, formatter: (v) => `${v}` },
+    },
+    series: [
+      {
+        name: "David Actions/ETF (TWR sans apports)",
+        type: "line",
+        smooth: true,
+        symbol: "circle",
+        symbolSize: 4,
+        data: davidB100,
+        lineStyle: { width: 2.4, color: "#38BDF8" },
+        itemStyle: { color: "#38BDF8" },
+      },
+      {
+        name: "S&P 500 EUR (SP5.PA)",
+        type: "line",
+        smooth: true,
+        connectNulls: true,
+        symbol: "none",
+        data: spB100,
+        lineStyle: { width: 2, color: "#10B981", type: "dashed" },
+        itemStyle: { color: "#10B981" },
+      },
+      {
+        name: "MSCI World (CW8.PA)",
+        type: "line",
+        smooth: true,
+        connectNulls: true,
+        symbol: "none",
+        data: cw8B100,
+        lineStyle: { width: 2, color: "#F59E0B", type: "dotted" },
+        itemStyle: { color: "#F59E0B" },
+      },
+    ],
+  }, true);
+
+  const deltaCard = (label, endVal, sub) => {
+    const pct = Number.isFinite(endVal) ? endVal - 100 : NaN;
+    return `
+      <div class="pro-kpi-card">
+        <span class="k-label">${label}</span>
+        <span class="k-val ${Number.isFinite(pct) ? (pct >= 0 ? "up" : "down") : ""} tabular-nums">${Number.isFinite(pct) ? formatPct(pct, 1) : "—"}</span>
+        <span class="k-sub">${sub}</span>
+      </div>
+    `;
+  };
+
+  const transferNote = neutralizedTransfers.length
+    ? `<div style="grid-column:1 / -1;font-size:11px;color:var(--text-secondary);padding:6px 10px;border-radius:6px;background:rgba(56,189,248,0.08);border:1px solid rgba(56,189,248,0.2);">ℹ️ ${neutralizedTransfers.length} transfert${neutralizedTransfers.length > 1 ? "s" : ""} interne${neutralizedTransfers.length > 1 ? "s" : ""} détecté${neutralizedTransfers.length > 1 ? "s" : ""} et neutralisé${neutralizedTransfers.length > 1 ? "s" : ""} : ${neutralizedTransfers.map((tr) => `${escapeHtml(tr.ticker)} <span class="money-mask">${formatEur(tr.amount, 0)}</span> (${tr.date.toLocaleDateString("fr-FR")})`).join(", ")}.</div>`
+    : "";
+
+  sumEl.innerHTML = [
+    deltaCard("David Actions/ETF (TWR)", dEnd, "Sans apports (Modified Dietz)"),
+    deltaCard("S&P 500 EUR (SP5.PA)", spEnd, "ETF capitalisant en EUR"),
+    deltaCard("MSCI World EUR (CW8.PA)", cw8End, "ETF capitalisant en EUR"),
+    transferNote,
+  ].join("");
+  requestAnimationFrame(() => state.charts.proBenchmark?.resize());
+}
+
+function getRebalDefaults() {
+  return {
+    actions: 55,
+    obligations: 18,
+    immo: 10,
+    monetaire: 14,
+    crypto: 2,
+    or: 1,
+  };
+}
+
+function loadRebalTargets() {
+  const def = getRebalDefaults();
+  try {
+    const raw = localStorage.getItem("patrimoine_rebal_targets");
+    if (!raw) return def;
+    return { ...def, ...JSON.parse(raw) };
+  } catch (_) {
+    return def;
+  }
+}
+
+function renderProRebalancer(data) {
+  const tableEl = document.getElementById("pro-rebalance-table");
+  const pillEl = document.getElementById("rebal-total-pill");
+  const dcaInput = document.getElementById("rebal-dca-input");
+  if (!tableEl || !pillEl) return;
+
+  const latest = (data.history || []).slice().reverse().find((h) => h.alloc && h.alloc.actions > 0);
+  if (!latest) return;
+
+  const meta = [
+    { key: "actions", label: "Actions / ETF" },
+    { key: "obligations", label: "Obligations / Fonds €" },
+    { key: "immo", label: "Immobilier SCPI" },
+    { key: "monetaire", label: "Liquidités / Monétaire" },
+    { key: "crypto", label: "Cryptomonnaies" },
+    { key: "or", label: "Or" },
+  ];
+
+  const actuals = {};
+  let totalActual = 0;
+  meta.forEach((m) => {
+    const v = Math.max(0, Number(latest.alloc[m.key]) || 0);
+    actuals[m.key] = v;
+    totalActual += v;
+  });
+
+  const targets = loadRebalTargets();
+  const targetSum = meta.reduce((s, m) => s + (Number(targets[m.key]) || 0), 0);
+  pillEl.textContent = `Total : ${targetSum} %`;
+  pillEl.classList.toggle("warn", Math.abs(targetSum - 100) > 0.1);
+
+  const dca = Math.max(0, Number(dcaInput?.value) || 0);
+  const newTotal = totalActual + dca;
+
+  // Calcul des manques positifs (catégories sous-pondérées)
+  const needs = meta.map((m) => {
+    const targetVal = newTotal * ((Number(targets[m.key]) || 0) / 100);
+    return Math.max(0, targetVal - actuals[m.key]);
+  });
+  const totalNeed = needs.reduce((s, n) => s + n, 0);
+
+  const rowsHtml = meta
+    .map((m, idx) => {
+      const actVal = actuals[m.key];
+      const actPct = totalActual > 0 ? (actVal / totalActual) * 100 : 0;
+      const tgtPct = Number(targets[m.key]) || 0;
+      const diffPct = actPct - tgtPct;
+      const recDca = totalNeed > 0 ? (needs[idx] / totalNeed) * dca : 0;
+      const barPct = Math.min(100, actPct);
+      const tgtMark = Math.min(100, tgtPct);
+      return `
+        <tr>
+          <td>
+            <div style="font-weight:600;">${m.label}</div>
+            <div class="rebal-bar-wrap" style="margin-top:4px;">
+              <div class="rebal-bar-actual" style="width:${barPct.toFixed(1)}%;"></div>
+              <div class="rebal-bar-target-mark" style="left:${tgtMark.toFixed(1)}%;"></div>
+            </div>
+          </td>
+          <td class="num money-mask">${formatEur(actVal, 0)}</td>
+          <td class="num">${actPct.toFixed(1).replace(".", ",")} %</td>
+          <td class="num"><input class="pro-input-sm rebal-tgt-input" data-rebal-key="${m.key}" type="number" min="0" max="100" step="1" value="${tgtPct}" /></td>
+          <td class="num ${Math.abs(diffPct) < 1 ? "" : diffPct < 0 ? "val-up" : "val-down"}">${diffPct >= 0 ? "+" : ""}${diffPct.toFixed(1).replace(".", ",")} %</td>
+          <td class="num money-mask"><strong>${recDca > 0 ? formatEur(recDca, 0) : "—"}</strong></td>
+        </tr>
+      `;
+    })
+    .join("");
+
+  tableEl.innerHTML = `
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Classe d'actifs</th>
+          <th class="num">Actuel (€)</th>
+          <th class="num">Réel %</th>
+          <th class="num">Cible %</th>
+          <th class="num">Écart</th>
+          <th class="num">DCA suggéré</th>
+        </tr>
+      </thead>
+      <tbody>${rowsHtml}</tbody>
+    </table>
+  `;
+
+  tableEl.querySelectorAll(".rebal-tgt-input").forEach((inp) => {
+    inp.addEventListener("change", () => {
+      const k = inp.getAttribute("data-rebal-key");
+      const next = loadRebalTargets();
+      next[k] = Math.max(0, Math.min(100, Number(inp.value) || 0));
+      try { localStorage.setItem("patrimoine_rebal_targets", JSON.stringify(next)); } catch (_) {}
+      renderProRebalancer(data);
+    });
+  });
+}
+
+function renderProFees(data) {
+  const sumEl = document.getElementById("pro-fees-summary");
+  const tableEl = document.getElementById("pro-fees-table");
+  if (!sumEl || !tableEl) return;
+
+  const latest = (data.history || []).slice().reverse().find((h) => h.alloc && h.alloc.actions > 0);
+  if (!latest) return;
+
+  // Taux moyens réalistes (enveloppes FR : Linxea Spirit 2/Avenir 2 = 0,5-0,6% + TER ETF ~0,15-0,20%)
+  const lines = [
+    { label: "Actions / ETF (PEA + AV + PER)", amount: Number(latest.alloc.actions) || 0, ratePct: 0.45 },
+    { label: "Fonds Euros / Obligations (AV)", amount: Number(latest.alloc.obligations) || 0, ratePct: 0.0 },
+    { label: "Immobilier SCPI (gestion interne est.)", amount: Number(latest.alloc.immo) || 0, ratePct: 0.50 },
+    { label: "Liquidités / Livrets", amount: Number(latest.alloc.monetaire) || 0, ratePct: 0.0 },
+    { label: "Cryptomonnaies (hors frais d'ordre)", amount: Number(latest.alloc.crypto) || 0, ratePct: 0.0 },
+    { label: "Or / Matières premières (ETC)", amount: Number(latest.alloc.or) || 0, ratePct: 0.12 },
+  ];
+
+  const totalAssets = lines.reduce((s, l) => s + l.amount, 0);
+  const annualFees = lines.reduce((s, l) => s + (l.amount * l.ratePct) / 100, 0);
+  const weightedRate = totalAssets > 0 ? (annualFees / totalAssets) * 100 : 0;
+  // Coût cumulé approximatif sur 10 ans avec composition à 6%/an
+  const drag10y = annualFees * ((Math.pow(1.06, 10) - 1) / 0.06);
+
+  sumEl.innerHTML = `
+    <div class="fee-summary-banner">
+      <div>
+        <div style="font-size:11px;color:var(--text-secondary);">Frais récurrents estimés / an</div>
+        <div class="money-mask" style="font-family:'JetBrains Mono',monospace;font-size:18px;font-weight:700;color:#F59E0B;">${formatEur(annualFees, 0)} / an</div>
+      </div>
+      <div>
+        <div style="font-size:11px;color:var(--text-secondary);">Taux moyen pondéré</div>
+        <div style="font-family:'JetBrains Mono',monospace;font-size:15px;font-weight:700;">${weightedRate.toFixed(2).replace(".", ",")} %</div>
+      </div>
+      <div>
+        <div style="font-size:11px;color:var(--text-secondary);">Impact composé sur 10 ans</div>
+        <div class="money-mask" style="font-family:'JetBrains Mono',monospace;font-size:15px;font-weight:700;color:var(--color-down);">~${formatEur(drag10y, 0)}</div>
+      </div>
+    </div>
+  `;
+
+  tableEl.innerHTML = `
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Poche</th>
+          <th class="num">Encours</th>
+          <th class="num">Taux est.</th>
+          <th class="num">Coût / an</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${lines
+          .map((l) => {
+            const c = (l.amount * l.ratePct) / 100;
+            return `
+              <tr>
+                <td>${l.label}</td>
+                <td class="num money-mask">${formatEur(l.amount, 0)}</td>
+                <td class="num">${l.ratePct.toFixed(2).replace(".", ",")} %</td>
+                <td class="num money-mask">${c > 0 ? formatEur(c, 0) : "0 €"}</td>
+              </tr>
+            `;
+          })
+          .join("")}
+      </tbody>
+    </table>
+    <p style="margin:6px 0 0;font-size:10.5px;color:var(--text-secondary);">Fonds euros nets de frais de gestion. Actions/ETF estimés à 0,45 % moyen pondéré (PEA ~0,15 % / AV ~0,65 %).</p>
+  `;
+}
+
+function renderProProjection(data) {
+  const chartEl = document.getElementById("pro-projection-chart");
+  const milesEl = document.getElementById("pro-projection-milestones");
+  if (!chartEl || !milesEl) return;
+
+  if (!state.charts.proProjection) state.charts.proProjection = echarts.init(chartEl);
+
+  const hist = (data.history || []).filter((h) => Number.isFinite(h.david) && h.david > 0);
+  const startCap = hist.length ? hist[hist.length - 1].david : 0; // Patrimoine net d'impôts (feuille Google Sheets)
+
+  const dca = Number(document.getElementById("proj-dca")?.value) || 1500;
+  const medRate = Number(document.getElementById("proj-rate")?.value) || 6.5;
+  const years = Number(document.getElementById("proj-years")?.value) || 15;
+
+  const dcaLbl = document.getElementById("proj-dca-val");
+  const rateLbl = document.getElementById("proj-rate-val");
+  const yrsLbl = document.getElementById("proj-years-val");
+  if (dcaLbl) dcaLbl.textContent = formatEur(dca, 0);
+  if (rateLbl) rateLbl.textContent = `${medRate.toFixed(1).replace(".", ",")} %`;
+  if (yrsLbl) yrsLbl.textContent = `${years} ans`;
+
+  const sim = (annRate) => {
+    const rM = Math.pow(1 + annRate / 100, 1 / 12) - 1;
+    const pts = [Math.round(startCap)];
+    let cur = startCap;
+    for (let y = 1; y <= years; y++) {
+      for (let m = 0; m < 12; m++) cur = cur * (1 + rM) + dca;
+      pts.push(Math.round(cur));
+    }
+    return pts;
+  };
+
+  const curYear = new Date().getFullYear();
+  const labels = Array.from({ length: years + 1 }, (_, i) => `${curYear + i}`);
+  const cons = sim(Math.max(1, medRate - 2));
+  const med = sim(medRate);
+  const opt = sim(medRate + 2);
+  const contrib = Array.from({ length: years + 1 }, (_, i) => Math.round(startCap + dca * 12 * i));
+
+  state.charts.proProjection.setOption({
+    backgroundColor: "transparent",
+    tooltip: {
+      trigger: "axis",
+      backgroundColor: "#1E222A",
+      borderColor: "#475569",
+      textStyle: { color: "#F8FAFC", fontSize: 12 },
+      valueFormatter: (v) => formatEur(v, 0),
+    },
+    legend: { top: 0, textStyle: { color: "#CBD5E1", fontSize: 11.5 } },
+    grid: { left: 10, right: 16, top: 34, bottom: 20, containLabel: true },
+    xAxis: {
+      type: "category",
+      boundaryGap: false,
+      data: labels,
+      axisLine: { lineStyle: { color: "#475569" } },
+      axisLabel: { color: "#94A3B8", fontSize: 10.5 },
+    },
+    yAxis: {
+      type: "value",
+      splitLine: { lineStyle: { color: "rgba(71,85,105,0.3)", type: "dashed" } },
+      axisLabel: { color: "#94A3B8", fontSize: 10.5, formatter: (v) => `${Math.round(v / 1000)} k€` },
+    },
+    series: [
+      {
+        name: `Optimiste (${(medRate + 2).toFixed(1).replace(".", ",")} %)`,
+        type: "line",
+        smooth: true,
+        symbol: "none",
+        data: opt,
+        lineStyle: { width: 1.6, color: "#10B981", type: "dashed" },
+      },
+      {
+        name: `Médian (${medRate.toFixed(1).replace(".", ",")} %)`,
+        type: "line",
+        smooth: true,
+        symbol: "none",
+        data: med,
+        lineStyle: { width: 2.5, color: "#38BDF8" },
+        areaStyle: {
+          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: "rgba(56,189,248,0.28)" },
+            { offset: 1, color: "rgba(56,189,248,0.02)" },
+          ]),
+        },
+      },
+      {
+        name: `Conservateur (${Math.max(1, medRate - 2).toFixed(1).replace(".", ",")} %)`,
+        type: "line",
+        smooth: true,
+        symbol: "none",
+        data: cons,
+        lineStyle: { width: 1.6, color: "#F59E0B", type: "dashed" },
+      },
+      {
+        name: "Capital versé",
+        type: "line",
+        symbol: "none",
+        data: contrib,
+        lineStyle: { width: 1.4, color: "#94A3B8", type: "dotted" },
+      },
+      {
+        name: "Objectif 1 M€",
+        type: "line",
+        symbol: "none",
+        data: Array(years + 1).fill(1000000),
+        lineStyle: { width: 1.4, color: "#A78BFA", type: "dashed" },
+      },
+    ],
+  }, true);
+
+  // Progression vers le cap du 1 000 000 € (patrimoine net d'impôts actuel) + estimation retraite à 15 ans
+  const goalEl = document.getElementById("pro-projection-goal");
+  if (goalEl) {
+    const goalTarget = 1000000;
+    const pctGoal = Math.min(100, Math.max(0, (startCap / goalTarget) * 100));
+    const remaining = Math.max(0, goalTarget - startCap);
+
+    // Calcul dédié à l'horizon retraite fixe de 15 ans (avec les curseurs DCA et rendement médian)
+    const retireYears = 15;
+    const rM15 = Math.pow(1 + medRate / 100, 1 / 12) - 1;
+    let cap15 = startCap;
+    for (let m = 0; m < retireYears * 12; m++) cap15 = cap15 * (1 + rM15) + dca;
+    const contrib15 = startCap + dca * 12 * retireYears;
+    const gainShare15 = cap15 > 0 ? Math.max(0, (cap15 - contrib15) / cap15) : 0;
+    const effTax15 = gainShare15 * 0.172; // Prélèvements sociaux (17,2 %) sur la part de plus-value estimée
+    const cap15Real = cap15 / Math.pow(1.02, retireYears); // En € d'aujourd'hui (inflation 2 %/an)
+    const rente35Net = (cap15Real * 0.035 * (1 - effTax15)) / 12;
+    const rente40Net = (cap15Real * 0.04 * (1 - effTax15)) / 12;
+
+    let pensionEst = 2400;
+    try {
+      const saved = Number(localStorage.getItem("patrimoine_pension_est"));
+      if (Number.isFinite(saved) && saved >= 0) pensionEst = saved;
+    } catch (_) {}
+    const totalRetireLow = pensionEst + rente35Net;
+    const totalRetireHigh = pensionEst + rente40Net;
+
+    goalEl.innerHTML = `
+      <div class="goal-header-row">
+        <span class="goal-title">🎯 Objectif 1 000 000 € — <span class="money-mask">${formatEur(startCap, 0)}</span> nets d'impôts</span>
+        <span class="goal-pct-badge">${pctGoal.toFixed(1).replace(".", ",")} %</span>
+      </div>
+      <div class="goal-bar-track" role="progressbar" aria-valuenow="${pctGoal.toFixed(1)}" aria-valuemin="0" aria-valuemax="100">
+        <div class="goal-bar-fill" style="width:${pctGoal.toFixed(2)}%;"></div>
+      </div>
+      <div class="goal-ticks">
+        <span>0 €</span>
+        <span>250 k€</span>
+        <span>500 k€</span>
+        <span>750 k€</span>
+        <span>1 M€ (reste <span class="money-mask">${formatEur(remaining, 0)}</span>)</span>
+      </div>
+      <div class="goal-retire-grid">
+        <div class="goal-retire-item">
+          <span class="r-label">Retraite dans 15 ans (${curYear + retireYears})</span>
+          <span class="r-val money-mask tabular-nums">${formatEur(cap15, 0)}</span>
+          <span class="r-sub">Capital projeté (rendement ${medRate.toFixed(1).replace(".", ",")} %/an)</span>
+        </div>
+        <div class="goal-retire-item">
+          <span class="r-label">Pouvoir d'achat réel (inflation 2 %)</span>
+          <span class="r-val money-mask tabular-nums">${formatEur(cap15Real, 0)}</span>
+          <span class="r-sub">Équivalent en euros d'aujourd'hui</span>
+        </div>
+        <div class="goal-retire-item">
+          <span class="r-label">Rente patrimoine seule (nette)</span>
+          <span class="r-val up money-mask tabular-nums">${formatEur(rente35Net, 0)} – ${formatEur(rente40Net, 0)} / mois</span>
+          <span class="r-sub">Règle 3,5 % – 4 % (en € d'aujourd'hui, après PS)</span>
+        </div>
+        <div class="goal-retire-item">
+          <span class="r-label" style="display:flex;align-items:center;gap:6px;">
+            Total retraite (pension
+            <input id="proj-pension-input" class="pro-input-sm" type="number" min="0" step="100" value="${pensionEst}" style="width:66px;padding:2px 5px;font-size:11px;" aria-label="Pension Éducation nationale estimée" /> €)
+          </span>
+          <span class="r-val up money-mask tabular-nums">${formatEur(totalRetireLow, 0)} – ${formatEur(totalRetireHigh, 0)} / mois</span>
+          <span class="r-sub">Pension Éduc. nat. + rente patrimoine (€ d'aujourd'hui)</span>
+        </div>
+      </div>
+    `;
+    const pensionInp = document.getElementById("proj-pension-input");
+    if (pensionInp) {
+      pensionInp.addEventListener("change", () => {
+        const val = Math.max(0, Number(pensionInp.value) || 0);
+        try { localStorage.setItem("patrimoine_pension_est", String(val)); } catch (_) {}
+        renderProProjection(data);
+      });
+    }
+  }
+
+  const findYear = (target) => {
+    const idx = med.findIndex((v) => v >= target);
+    return idx >= 0 ? `${curYear + idx} (${idx} an${idx > 1 ? "s" : ""})` : `> ${years} ans`;
+  };
+  const finalMed = med[med.length - 1];
+  const swr35 = (finalMed * 0.035) / 12;
+  const swr40 = (finalMed * 0.04) / 12;
+
+  milesEl.innerHTML = `
+    <div class="pro-kpi-card">
+      <span class="k-label">Capital estimé (${curYear + years})</span>
+      <span class="k-val money-mask tabular-nums">${formatEur(finalMed, 0)}</span>
+      <span class="k-sub">Scénario médian</span>
+    </div>
+    <div class="pro-kpi-card">
+      <span class="k-label">Cap des 500 000 €</span>
+      <span class="k-val tabular-nums">${findYear(500000)}</span>
+      <span class="k-sub">Projection médiane</span>
+    </div>
+    <div class="pro-kpi-card">
+      <span class="k-label">Cap du 1 000 000 €</span>
+      <span class="k-val tabular-nums">${findYear(1000000)}</span>
+      <span class="k-sub">Projection médiane</span>
+    </div>
+    <div class="pro-kpi-card">
+      <span class="k-label">Rente estimée à terme</span>
+      <span class="k-val up money-mask tabular-nums">${formatEur(swr35, 0)} – ${formatEur(swr40, 0)}</span>
+      <span class="k-sub">Par mois (règle des 3,5 % – 4 %)</span>
+    </div>
+  `;
+  requestAnimationFrame(() => state.charts.proProjection?.resize());
+}
+
+const WIDGET_HELP_TEXTS = [
+  { match: "pp-section-title", title: "Performance & Indicateurs de risque", text: "Mesure l'évolution du solde mensuel de l'enveloppe choisie : rendement annualisé (CAGR), pire baisse depuis un sommet (Drawdown), volatilité et ratio de Sharpe. Inclut vos versements (différent d'un TRI/TWR)." },
+  { match: "pp-heatmap-grid", title: "Carte de chaleur mensuelle", text: "Variation en % d'un mois sur l'autre (vert = hausse, rouge = baisse) et total cumulé de chaque année." },
+  { match: "pro-xirr-dca-card", title: "Vrai rendement TRI (XIRR) & Suivi DCA", text: "Calcule votre vrai rendement annualisé net de vos dépôts à partir de chaque date d'achat réelle. C'est le chiffre le plus fiable pour comparer votre performance à un indice." },
+  { match: "pro-benchmark-card", title: "Comparaison vs Benchmark (Base 100)", text: "Les 3 courbes démarrent exactement à 100 le même mois. Ta poche Actions/ETF est calculée en TWR (Modified Dietz) SANS tes apports mensuels. Comparaison 100 % en EUR dividendes réinvestis face à SP5.PA et CW8.PA." },
+  { match: "pro-rebalance-card", title: "Allocation cible & Rééquilibrage", text: "Compare vos poids réels à vos objectifs (%) et répartit automatiquement votre prochain versement DCA vers les classes d'actifs en retard sur leur cible (sans vendre)." },
+  { match: "pro-fees-card", title: "Bilan des frais annuels (Fee Drag)", text: "Estime vos frais récurrents annuels (TER des ETF, gestion AV/PER/SCPI) et ce que leur perte d'intérêts composés représente sur 10 ans." },
+  { match: "pro-projection-card", title: "Simulateur de projection", text: "Projette votre patrimoine selon 3 scénarios de rendement (Conservateur, Médian, Optimiste) face au capital versé. La rente mensuelle est basée sur un taux de retrait prudent de 3,5 % à 4 %/an." },
+  { match: "pp-positions-donut", title: "État des actifs — Positions (%)", text: "Répartition détaillée en pourcentage de vos lignes individuelles. Les micro-positions sous 2 % restent visibles dans la bulle au survol." },
+  { match: "pp-rents-heatmap", title: "Revenus passifs SCPI / SCI", text: "Montant mensuel des loyers nets de frais UC perçus sur vos supports immobiliers." },
+  { match: "pro-xray-stocks-card", title: "X-Ray Top 10 Entreprises", text: "Estime votre exposition réelle en euros dans les 10 plus grandes capitalisations du S&P 500 en croisant votre exposition USA (S&P 500 + 71 % MSCI World) avec leur poids dans le Top 20." },
+  { match: "geo-donut-chart", title: "Exposition géographique réelle", text: "Transparence complète (Rayons X) de vos ETF actions : part réelle exposée aux États-Unis, au reste du monde, aux émergents et à l'or." },
+  { match: "allocation-bar-chart", title: "Allocation patrimoniale complète", text: "Évolution dans le temps du poids de chaque grande classe d'actifs (Actions, Obligations/Fonds €, Immobilier, Liquidités, Crypto, Or)." },
+  { match: "scpi-table", title: "Analyse SCPI / SCI", text: "Compare le capital investi, les frais/baisses de parts, les loyers encaissés et la valeur nette récupérable." },
+  { match: "immo-david-summary-table", title: "Détail Immobilier David", text: "Bilan complet ligne par ligne des entrées, frais d'achat, frais UC, variations de part et loyers perçus." },
+];
+
+function closeAllHelpPopovers() {
+  document.querySelectorAll(".info-help-popover").forEach((el) => el.remove());
+  document.querySelectorAll(".info-help-wrap.open").forEach((el) => el.classList.remove("open"));
+}
+
+function attachWidgetHelpTooltips() {
+  if (!window.__helpGlobalBound) {
+    window.__helpGlobalBound = true;
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest(".info-help-wrap") && !e.target.closest(".info-help-popover")) {
+        closeAllHelpPopovers();
+      }
+    });
+    document.addEventListener("scroll", closeAllHelpPopovers, true);
+  }
+
+  WIDGET_HELP_TEXTS.forEach((item) => {
+    const anchor = document.getElementById(item.match);
+    const card = anchor?.closest(".card");
+    const h3 = card?.querySelector(".sub-card-header h3");
+    if (!h3 || h3.querySelector(".info-help-wrap")) return;
+
+    const wrap = document.createElement("span");
+    wrap.className = "info-help-wrap";
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "info-help-btn";
+    btn.textContent = "?";
+    btn.setAttribute("aria-label", `Explication : ${item.title}`);
+
+    const showPopover = () => {
+      closeAllHelpPopovers();
+      wrap.classList.add("open");
+      const pop = document.createElement("div");
+      pop.className = "info-help-popover";
+      pop.innerHTML = `<strong>${escapeHtml(item.title)}</strong>${escapeHtml(item.text)}`;
+      document.body.appendChild(pop);
+      const rect = btn.getBoundingClientRect();
+      const popW = Math.min(310, window.innerWidth - 24);
+      let left = rect.left + rect.width / 2 - popW / 2;
+      left = Math.max(12, Math.min(window.innerWidth - popW - 12, left));
+      let top = rect.bottom + 8;
+      if (top + pop.offsetHeight > window.innerHeight - 12) {
+        top = Math.max(12, rect.top - pop.offsetHeight - 8);
+      }
+      pop.style.left = `${left}px`;
+      pop.style.top = `${top}px`;
+    };
+
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (wrap.classList.contains("open")) {
+        closeAllHelpPopovers();
+      } else {
+        showPopover();
+      }
+    });
+    btn.addEventListener("mouseenter", showPopover);
+    wrap.addEventListener("mouseleave", closeAllHelpPopovers);
+
+    wrap.appendChild(btn);
+    h3.appendChild(wrap);
+  });
+}
+
+function renderProAnalyticsSuite(data) {
+  try { renderProXirrAndDca(data); } catch (e) { console.warn("Pro XIRR/DCA:", e); }
+  try { renderProBenchmark(data); } catch (e) { console.warn("Pro Benchmark:", e); }
+  try { renderProRebalancer(data); } catch (e) { console.warn("Pro Rebalancer:", e); }
+  try { renderProFees(data); } catch (e) { console.warn("Pro Fees:", e); }
+  try { renderProProjection(data); } catch (e) { console.warn("Pro Projection:", e); }
+  try { renderXrayTopStocks(data); } catch (e) { console.warn("Pro X-Ray:", e); }
+  try { attachWidgetHelpTooltips(); } catch (_) {}
+}
+
+/* ==================== ODOMETER, MORNING BRIEF, X-RAY & CMD+K ==================== */
+
+let __odometerRaf = null;
+let __lastHeroNumeric = null;
+
+function animateHeroOdometer(targetVal, decimals = 2) {
+  const el = document.getElementById("hero-value");
+  if (!el || !Number.isFinite(targetVal)) return;
+  if (__odometerRaf) {
+    cancelAnimationFrame(__odometerRaf);
+    __odometerRaf = null;
+  }
+  const from = Number.isFinite(__lastHeroNumeric) ? __lastHeroNumeric : targetVal * 0.96;
+  __lastHeroNumeric = targetVal;
+  if (Math.abs(targetVal - from) < 0.01) {
+    el.textContent = formatEur(targetVal, decimals);
+    return;
+  }
+  const duration = 480;
+  const start = performance.now();
+  const easeOut = (t) => 1 - Math.pow(1 - t, 3);
+  const step = (now) => {
+    const t = Math.min(1, (now - start) / duration);
+    const cur = from + (targetVal - from) * easeOut(t);
+    el.textContent = formatEur(cur, decimals);
+    if (t < 1) {
+      __odometerRaf = requestAnimationFrame(step);
+    } else {
+      el.textContent = formatEur(targetVal, decimals);
+      __odometerRaf = null;
+    }
+  };
+  __odometerRaf = requestAnimationFrame(step);
+}
+
+function renderMorningBrief(data, portfolios) {
+  const bar = document.getElementById("morning-brief-bar");
+  if (!bar) return;
+  const david = (portfolios || []).find((p) => p.id === "david_global");
+  const dayVal = david && Number.isFinite(david.jour) ? david.jour : NaN;
+  const btcChg = state.cryptoPrices?.btc?.change24h;
+  const vix = data?.kv?.MACRO_VIX;
+  const vixLabel = Number.isFinite(vix) ? (vix < 18 ? "Calme" : vix < 25 ? "Tension" : "Panique") : "";
+  const vixCls = Number.isFinite(vix) ? (vix < 18 ? "up" : vix < 25 ? "warn" : "down") : "";
+  const hist = (data?.history || []).filter((h) => Number.isFinite(h.david) && h.david > 0);
+  const netNow = hist.length ? hist[hist.length - 1].david : 0;
+  const pct1M = netNow > 0 ? (netNow / 1000000) * 100 : 0;
+
+  const pills = [];
+  if (Number.isFinite(dayVal)) {
+    pills.push(`<span class="brief-pill">Journée <strong class="money-mask ${dayVal >= 0 ? "up" : "down"}">${formatSignedEur(dayVal, 0)}</strong></span>`);
+  }
+  if (Number.isFinite(btcChg)) {
+    pills.push(`<span class="brief-pill">BTC 24h <strong class="${btcChg >= 0 ? "up" : "down"}">${formatPct(btcChg, 2)}</strong></span>`);
+  }
+  if (Number.isFinite(vix)) {
+    pills.push(`<span class="brief-pill">VIX <strong class="${vixCls}">${vix.toFixed(1).replace(".", ",")} (${vixLabel})</strong></span>`);
+  }
+  if (pct1M > 0) {
+    pills.push(`<span class="brief-pill">🎯 Cap 1 M€ <strong class="accent">${pct1M.toFixed(1).replace(".", ",")} %</strong></span>`);
+  }
+  const sp = data?.kv?.BOURSE_DAVID_PV;
+  if (Number.isFinite(sp)) {
+    pills.push(`<span class="brief-pill">PV Bourse <strong class="money-mask ${sp >= 0 ? "up" : "down"}">${formatSignedEur(sp, 0)}</strong></span>`);
+  }
+  bar.innerHTML = pills.join("");
+}
+
+function renderXrayTopStocks(data) {
+  const el = document.getElementById("pro-xray-stocks-list");
+  if (!el) return;
+  const geo = data?.geoAndEtf || [];
+  const usaEntry = geo.find((g) => String(g.label || "").toLowerCase().includes("usa"));
+  const usaAmount = usaEntry ? usaEntry.amount : 0;
+  const spItems = (state.marketIndices?.sp500?.items || []).slice(0, 10);
+  const totCapMrd = Number(state.marketIndices?.sp500?.capMrd) || 0;
+
+  if (!usaAmount || !spItems.length) {
+    el.innerHTML = `<div style="font-size:12px;color:var(--text-secondary);">Données S&amp;P 500 en cours de chargement…</div>`;
+    return;
+  }
+
+  // Estimation de la part de chaque géant dans l'indice (~50 000 Mrd$ si capMrd absent)
+  const idxCap = totCapMrd > 10000 ? totCapMrd : 52000;
+  const items = spItems
+    .map((it) => {
+      const cap = Number(it.capMrd) || 0;
+      const weight = idxCap > 0 ? cap / idxCap : 0;
+      const estEur = usaAmount * weight;
+      return { name: it.nom || it.ticker, ticker: it.ticker, weightPct: weight * 100, estEur };
+    })
+    .filter((i) => i.estEur > 0)
+    .sort((a, b) => b.estEur - a.estEur);
+
+  const maxEur = items.length ? items[0].estEur : 1;
+  el.innerHTML = items
+    .map((it) => {
+      const barW = Math.max(6, (it.estEur / maxEur) * 100);
+      return `
+        <div class="xray-stock-card">
+          <div class="xray-stock-top">
+            <span class="xray-stock-name" title="${escapeHtml(it.name)}">${escapeHtml(it.ticker || it.name)}</span>
+            <span class="xray-stock-pct">${it.weightPct.toFixed(1).replace(".", ",")} %</span>
+          </div>
+          <div class="xray-stock-val money-mask tabular-nums">${formatEur(it.estEur, 0)}</div>
+          <div class="xray-bar-track"><div class="xray-bar-fill" style="width:${barW.toFixed(1)}%;"></div></div>
+          <div style="font-size:10.5px;color:var(--text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(it.name)}</div>
+        </div>
+      `;
+    })
+    .join("");
+}
+
+function initCommandPalette() {
+  const modal = document.getElementById("cmdk-modal");
+  const input = document.getElementById("cmdk-input");
+  const resultsEl = document.getElementById("cmdk-results");
+  const openBtn = document.getElementById("cmdk-open-btn");
+  const closeBtn = document.getElementById("cmdk-close-btn");
+  const backdrop = document.getElementById("cmdk-backdrop");
+  if (!modal || !input || !resultsEl || modal.dataset.bound) return;
+  modal.dataset.bound = "1";
+
+  const buildItems = () => {
+    const items = [
+      { group: "Portefeuilles", label: "David — Patrimoine Global", sub: "Vue complète", run: () => { state.selectedPortfolioId = "david_global"; state.selectedMacroId = null; setDefaultPeriod("1J"); renderAll(); } },
+      { group: "Portefeuilles", label: "David — Bourse & ETF", sub: "PEA / AV / PER", run: () => { state.selectedPortfolioId = "david_bourse"; state.selectedMacroId = null; setDefaultPeriod("1J"); renderAll(); } },
+      { group: "Portefeuilles", label: "David — Crypto", sub: "BTC & ETH", run: () => { state.selectedPortfolioId = "david_crypto"; state.selectedMacroId = null; setDefaultPeriod("1J"); renderAll(); } },
+      { group: "Portefeuilles", label: "Immobilier SCPI", sub: "Remake Live", run: () => { state.selectedPortfolioId = "immo_scpi"; state.selectedMacroId = null; setDefaultPeriod("MAX"); renderAll(); } },
+      { group: "Navigation", label: "Avoirs & Enveloppes", sub: "Onglet", run: () => document.getElementById("tab-btn-avoirs")?.click() },
+      { group: "Navigation", label: "Vision & Stratégie (TRI, Retraite, 1 M€)", sub: "Global", run: () => { state.selectedPortfolioId = "david_global"; state.selectedMacroId = null; renderAll(); document.getElementById("tab-btn-insights")?.click(); } },
+      { group: "Navigation", label: "Analyses Bourse (Benchmark, X-Ray Top 10)", sub: "Bourse & ETF", run: () => { state.selectedPortfolioId = "david_bourse"; state.selectedMacroId = null; renderAll(); document.getElementById("tab-btn-insights")?.click(); } },
+      { group: "Navigation", label: "Achats par actif", sub: "Bourse & ETF", run: () => { state.selectedPortfolioId = "david_bourse"; state.selectedMacroId = null; renderAll(); document.getElementById("tab-btn-transactions")?.click(); } },
+      { group: "Navigation", label: "Achats BTC & ETH", sub: "Crypto", run: () => { state.selectedPortfolioId = "david_crypto"; state.selectedMacroId = null; renderAll(); document.getElementById("tab-btn-transactions")?.click(); } },
+      { group: "Navigation", label: "Fondamentaux & On-Chain (BTC/ETH, Halving, Fear & Greed)", sub: "Crypto", run: () => { state.selectedPortfolioId = "david_crypto"; state.selectedMacroId = null; renderAll(); document.getElementById("tab-btn-crypto-onchain")?.click(); } },
+      { group: "Navigation", label: "Marchés & Indices (Top 20 & Heatmaps)", sub: "Bourse & ETF", run: () => { state.selectedPortfolioId = "david_bourse"; state.selectedMacroId = null; renderAll(); document.getElementById("tab-btn-indices")?.click(); } },
+      { group: "Actions rapides", label: "Rejouer la courbe (Replay)", sub: "Animation", run: () => toggleChartReplay() },
+      { group: "Actions rapides", label: "Mode Confidentialité", sub: "Masquer les €", run: () => document.getElementById("privacy-toggle-btn")?.click() },
+      { group: "Actions rapides", label: "Plein écran application", sub: "Affichage", run: () => document.getElementById("app-fullscreen-btn")?.click() },
+      { group: "Actions rapides", label: "Actualiser les données", sub: "Synchronisation", run: () => document.getElementById("refresh-btn")?.click() },
+    ];
+    if (typeof MACRO_META !== "undefined") {
+      Object.keys(MACRO_META).forEach((id) => {
+        const m = MACRO_META[id];
+        items.push({
+          group: "Indices & ETF",
+          label: m.name,
+          sub: m.tag || "Marché",
+          run: () => {
+            state.selectedMacroId = id;
+            setDefaultPeriod("1J");
+            renderAll();
+            loadMacroChart(id);
+          },
+        });
+      });
+    }
+    return items;
+  };
+
+  const renderList = (query = "") => {
+    const q = query.trim().toLowerCase();
+    const all = buildItems().filter(
+      (it) => !q || it.label.toLowerCase().includes(q) || it.sub.toLowerCase().includes(q) || it.group.toLowerCase().includes(q)
+    );
+    if (!all.length) {
+      resultsEl.innerHTML = `<div style="padding:18px;text-align:center;color:#64748B;font-size:13px;">Aucun résultat pour « ${escapeHtml(query)} »</div>`;
+      return;
+    }
+    const groups = {};
+    all.forEach((it) => {
+      if (!groups[it.group]) groups[it.group] = [];
+      groups[it.group].push(it);
+    });
+    resultsEl.innerHTML = Object.keys(groups)
+      .map(
+        (g) =>
+          `<div class="cmdk-group-label">${escapeHtml(g)}</div>` +
+          groups[g]
+            .map(
+              (it) =>
+                `<button type="button" class="cmdk-item" data-cmdk-idx="${all.indexOf(it)}"><span>${escapeHtml(it.label)}</span><span class="cmdk-item-sub">${escapeHtml(it.sub)}</span></button>`
+            )
+            .join("")
+      )
+      .join("");
+    resultsEl.querySelectorAll(".cmdk-item").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.dataset.cmdkIdx);
+        close();
+        all[idx]?.run();
+      });
+    });
+  };
+
+  const open = () => {
+    modal.classList.remove("hidden");
+    input.value = "";
+    renderList("");
+    setTimeout(() => input.focus(), 20);
+  };
+  const close = () => modal.classList.add("hidden");
+
+  openBtn?.addEventListener("click", open);
+  closeBtn?.addEventListener("click", close);
+  backdrop?.addEventListener("click", close);
+  input.addEventListener("input", () => renderList(input.value));
+  document.addEventListener("keydown", (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      if (modal.classList.contains("hidden")) open();
+      else close();
+    } else if (e.key === "Escape" && !modal.classList.contains("hidden")) {
+      close();
+    }
+  });
+}
+
+/* ==================== CRYPTO FUNDAMENTALS & ON-CHAIN ==================== */
+
+let __cryptoOnchainCache = null;
+
+function formatCompactNum(n, suffix = "") {
+  if (!Number.isFinite(n)) return "—";
+  if (n >= 1e12) return `${(n / 1e12).toFixed(2).replace(".", ",")} T${suffix}`;
+  if (n >= 1e9) return `${(n / 1e9).toFixed(1).replace(".", ",")} Md${suffix}`;
+  if (n >= 1e6) return `${(n / 1e6).toFixed(2).replace(".", ",")} M${suffix}`;
+  return `${Math.round(n).toLocaleString("fr-FR")}${suffix}`;
+}
+
+async function loadAndRenderCryptoOnchain() {
+  const macroEl = document.getElementById("crypto-macro-panel");
+  const gridEl = document.getElementById("crypto-fundamentals-grid");
+  if (!macroEl || !gridEl) return;
+
+  if (!__cryptoOnchainCache) {
+    // Restaurer depuis le cache local (30 min) pour éviter les blocages 429 CoinGecko
+    try {
+      const raw = localStorage.getItem("patrimoine_onchain_v1");
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && Date.now() - parsed.ts < 30 * 60 * 1000 && (parsed.btc || parsed.eth)) {
+          __cryptoOnchainCache = parsed;
+        }
+      }
+    } catch (_) {}
+  }
+
+  if (!__cryptoOnchainCache) {
+    macroEl.innerHTML = `<div style="font-size:12.5px;color:#94A3B8;">Chargement des données on-chain en direct (CoinGecko &amp; Alternative.me)…</div>`;
+    try {
+      const fetchJsonSafe = async (url) => {
+        const r = await fetch(url);
+        if (!r.ok) return null;
+        return r.json();
+      };
+      const fngJson = await fetchJsonSafe("https://api.alternative.me/fng/?limit=1").catch(() => null);
+      const btcJson = await fetchJsonSafe("https://api.coingecko.com/api/v3/coins/bitcoin?localization=false&tickers=false&community_data=false&developer_data=false").catch(() => null);
+      await new Promise((res) => setTimeout(res, 250));
+      const ethJson = await fetchJsonSafe("https://api.coingecko.com/api/v3/coins/ethereum?localization=false&tickers=false&community_data=false&developer_data=false").catch(() => null);
+      await new Promise((res) => setTimeout(res, 250));
+      let globalJson = await fetchJsonSafe("https://api.coingecko.com/api/v3/global").catch(() => null);
+      if (!globalJson?.data) {
+        // Fallback gratuit sans limite CoinGecko : CoinPaprika global
+        const cp = await fetchJsonSafe("https://api.coinpaprika.com/v1/global").catch(() => null);
+        if (cp && Number.isFinite(cp.bitcoin_dominance_percentage)) {
+          const eurusd = Number(state.rawData?.kv?.MACRO_EURUSD) || 1.07;
+          const mcapEur = Number.isFinite(cp.market_cap_usd) ? cp.market_cap_usd / eurusd : null;
+          globalJson = {
+            data: {
+              market_cap_percentage: {
+                btc: cp.bitcoin_dominance_percentage,
+                eth: null,
+              },
+              total_market_cap: {
+                eur: mcapEur,
+              },
+            },
+          };
+        }
+      }
+      __cryptoOnchainCache = {
+        ts: Date.now(),
+        fng: fngJson?.data?.[0] || null,
+        global: globalJson?.data || null,
+        btc: btcJson || null,
+        eth: ethJson || null,
+      };
+      if (btcJson || ethJson || globalJson?.data) {
+        try { localStorage.setItem("patrimoine_onchain_v1", JSON.stringify(__cryptoOnchainCache)); } catch (_) {}
+      }
+    } catch (_) {
+      __cryptoOnchainCache = { fng: null, global: null, btc: null, eth: null };
+    }
+  }
+
+  const { fng, global: gData, btc, eth } = __cryptoOnchainCache;
+
+  // 1. Sentiment Fear & Greed + Dominance BTC + Market Cap globale
+  const fngVal = Number(fng?.value);
+  const fngLabelMap = {
+    "Extreme Fear": "Peur extrême",
+    Fear: "Peur",
+    Neutral: "Neutre",
+    Greed: "Cupidité",
+    "Extreme Greed": "Cupidité extrême",
+  };
+  const fngFr = fngLabelMap[fng?.value_classification] || fng?.value_classification || "—";
+  const fngColor = !Number.isFinite(fngVal) ? "#94A3B8" : fngVal < 25 ? "#EF4444" : fngVal < 45 ? "#F59E0B" : fngVal < 55 ? "#EAB308" : fngVal < 75 ? "#84CC16" : "#10B981";
+  const btcDom = gData?.market_cap_percentage?.btc;
+  const ethDom = gData?.market_cap_percentage?.eth;
+  const totMcap = gData?.total_market_cap?.eur;
+
+  // Prochain halving BTC (~avril 2028)
+  const nextHalvingDate = new Date("2028-04-17T00:00:00Z");
+  const daysToHalving = Math.max(0, Math.round((nextHalvingDate - Date.now()) / (24 * 3600 * 1000)));
+
+  macroEl.innerHTML = `
+    <div class="fng-card">
+      <div class="fng-head">
+        <div>
+          <span style="font-size:11.5px;color:#94A3B8;display:block;">Indice Fear &amp; Greed Crypto</span>
+          <strong style="color:${fngColor};font-size:14px;">${escapeHtml(fngFr)}</strong>
+        </div>
+        <span class="fng-score" style="color:${fngColor};">${Number.isFinite(fngVal) ? `${fngVal} / 100` : "—"}</span>
+      </div>
+      <div class="fng-bar-track">
+        ${Number.isFinite(fngVal) ? `<div class="fng-marker" style="left:${Math.max(2, Math.min(98, fngVal))}%;"></div>` : ""}
+      </div>
+      <div class="fng-labels"><span>Peur extrême (0)</span><span>Neutre (50)</span><span>Cupidité extrême (100)</span></div>
+    </div>
+    <div class="pro-kpi-card">
+      <span class="k-label">Dominance Bitcoin (BTC)</span>
+      <span class="k-val accent tabular-nums" style="color:#F59E0B;">${Number.isFinite(btcDom) ? `${btcDom.toFixed(1).replace(".", ",")} %` : "—"}</span>
+      <span class="k-sub">ETH : ${Number.isFinite(ethDom) ? `${ethDom.toFixed(1).replace(".", ",")} %` : "—"}</span>
+    </div>
+    <div class="pro-kpi-card">
+      <span class="k-label">Capitalisation totale crypto</span>
+      <span class="k-val tabular-nums">${formatCompactNum(totMcap, " €")}</span>
+      <span class="k-sub">Prochain Halving BTC : ~${daysToHalving} j</span>
+    </div>
+  `;
+
+  // 2. Cartes détaillées Bitcoin & Ethereum
+  const buildCoinCard = (coin, coinId, accent, fallbackName, fallbackSym, isBtc) => {
+    const md = coin?.market_data || {};
+    const price = md.current_price?.eur ?? state.cryptoPrices?.[coinId]?.eur;
+    const ath = md.ath?.eur;
+    const athPct = md.ath_change_percentage?.eur;
+    const mcap = md.market_cap?.eur;
+    const vol24 = md.total_volume?.eur;
+    const rank = coin?.market_cap_rank;
+    const circ = md.circulating_supply;
+    const maxSup = isBtc ? 21000000 : md.max_supply;
+    const pctMined = maxSup && circ ? (circ / maxSup) * 100 : null;
+    const remain = maxSup && circ ? Math.max(0, maxSup - circ) : null;
+
+    // Stats perso de David (fallback fiable sur les ordres si PRU/PRM résumé = 0)
+    const mine = getCryptoCoinStats(coinId);
+    const cryptoTxs = state.transactionsByOwner?.crypto || [];
+    const coinRows = cryptoTxs.filter(
+      (t) => t.inPortfolio && String(t.ticker || "").toUpperCase().includes(fallbackSym)
+    );
+    const earnRows = cryptoTxs.filter(
+      (t) => String(t.organisme || "").toLowerCase().includes("earn") && String(t.ticker || "").toUpperCase().includes(fallbackSym)
+    );
+    const earnQty = earnRows.reduce((s, t) => s + (Number.isFinite(t.nbParts) ? t.nbParts : 0), 0);
+    const earnEur =
+      Number.isFinite(price) && earnQty > 0
+        ? earnQty * price
+        : earnRows.reduce((s, t) => s + (Number.isFinite(t.valActuelle) ? t.valActuelle : 0), 0);
+    const txPruSum = coinRows.reduce((s, t) => s + (Number.isFinite(t.valPru) ? t.valPru : 0), 0);
+    const txPartsSum = coinRows.reduce((s, t) => s + (Number.isFinite(t.nbParts) ? t.nbParts : 0), 0);
+    const effParts = mine.parts > 0 ? mine.parts : txPartsSum;
+    const pruUnit =
+      Number.isFinite(mine.prm) && mine.prm > 0
+        ? mine.prm
+        : mine.pru > 0 && effParts > 0
+          ? mine.pru / effParts
+          : txPruSum > 0 && txPartsSum > 0
+            ? txPruSum / txPartsSum
+            : NaN;
+    const needToBreakeven =
+      Number.isFinite(pruUnit) && pruUnit > 0 && Number.isFinite(price) && price > 0
+        ? ((pruUnit - price) / price) * 100
+        : NaN;
+    const valAtAth = Number.isFinite(ath) && effParts > 0 ? effParts * ath : NaN;
+
+    const supplyHtml = isBtc
+      ? `
+        <div class="coin-supply-box">
+          <div style="display:flex;justify-content:space-between;font-size:12px;">
+            <span style="color:#CBD5E1;font-weight:600;">⛏️ Rareté Bitcoin (offre max : 21 000 000)</span>
+            <strong style="color:${accent};font-family:'JetBrains Mono',monospace;">${pctMined ? `${pctMined.toFixed(2).replace(".", ",")} % minés` : "—"}</strong>
+          </div>
+          <div class="coin-supply-track"><div class="coin-supply-fill" style="width:${pctMined ? pctMined.toFixed(2) : 0}%;"></div></div>
+          <div style="display:flex;justify-content:space-between;font-size:11px;color:#94A3B8;font-family:'JetBrains Mono',monospace;">
+            <span>En circulation : ${circ ? Math.round(circ).toLocaleString("fr-FR") : "—"} BTC</span>
+            <span>Restants : ${remain ? Math.round(remain).toLocaleString("fr-FR") : "—"} BTC</span>
+          </div>
+        </div>
+      `
+      : `
+        <div class="coin-supply-box">
+          <div style="display:flex;justify-content:space-between;font-size:12px;">
+            <span style="color:#CBD5E1;font-weight:600;">🔥 Offre Ethereum en circulation</span>
+            <strong style="color:${accent};font-family:'JetBrains Mono',monospace;">${circ ? `${(circ / 1e6).toFixed(2).replace(".", ",")} M ETH` : "—"}</strong>
+          </div>
+          <div style="font-size:11px;color:#94A3B8;margin-top:6px;">Pas de plafond fixe — le mécanisme <strong>EIP-1559</strong> détruit (« burn ») une partie des frais à chaque transaction pour limiter l'inflation.</div>
+        </div>
+      `;
+
+    const halvingExtra = isBtc
+      ? `<div class="coin-metric-tile"><span class="m-lbl">Récompense / bloc (Halving)</span><span class="m-val">3,125 → 1,5625 BTC</span></div>`
+      : `<div class="coin-metric-tile"><span class="m-lbl">Consensus réseau</span><span class="m-val">Proof of Stake (PoS)</span></div>`;
+
+    const beLine = Number.isFinite(needToBreakeven)
+      ? needToBreakeven > 0
+        ? `Il manque <strong style="color:#F59E0B;">+${needToBreakeven.toFixed(1).replace(".", ",")} %</strong> pour retrouver ton PRU moyen (${formatEur(pruUnit, 0)}).`
+        : `✅ Tu es <strong>au-dessus</strong> de ton PRU moyen (${formatEur(pruUnit, 0)}).`
+      : `PRU moyen non disponible.`;
+
+    return `
+      <div class="coin-fund-card" style="--coin-accent:${accent};">
+        <div class="coin-fund-head">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <span class="crypto-chip-icon ${coinId}" style="width:40px;height:40px;font-size:18px;">${isBtc ? "₿" : "Ξ"}</span>
+            <div>
+              <h3 style="margin:0;font-size:16px;color:#F8FAFC;">${fallbackName} (${fallbackSym})</h3>
+              <span style="font-size:11.5px;color:#94A3B8;">Rang mondial #${rank || (isBtc ? 1 : 2)} · Cours : ${Number.isFinite(price) ? formatEur(price, 0) : "—"}</span>
+            </div>
+          </div>
+          <span class="pro-tag" style="border-color:${accent}66;color:${accent};background:${accent}1A;">${isBtc ? "Or numérique" : "Smart Contracts"}</span>
+        </div>
+
+        ${supplyHtml}
+
+        <div class="coin-metrics-grid">
+          <div class="coin-metric-tile"><span class="m-lbl">ATH historique (EUR)</span><span class="m-val">${Number.isFinite(ath) ? formatEur(ath, 0) : "—"}</span></div>
+          <div class="coin-metric-tile"><span class="m-lbl">Distance à l'ATH</span><span class="m-val" style="color:${Number.isFinite(athPct) && athPct < 0 ? "#EF4444" : "#10B981"};">${Number.isFinite(athPct) ? `${athPct.toFixed(1).replace(".", ",")} %` : "—"}</span></div>
+          <div class="coin-metric-tile"><span class="m-lbl">Capitalisation</span><span class="m-val">${formatCompactNum(mcap, " €")}</span></div>
+          <div class="coin-metric-tile"><span class="m-lbl">Volume 24h</span><span class="m-val">${formatCompactNum(vol24, " €")}</span></div>
+          ${halvingExtra}
+          <div class="coin-metric-tile"><span class="m-lbl">Revenus Bitvavo Earn</span><span class="m-val money-mask" style="color:#10B981;">+${formatEur(earnEur, 2)}</span></div>
+        </div>
+
+        <div class="coin-diag-box">
+          <strong>📊 Ton diagnostic ${fallbackSym}</strong><br/>
+          ${beLine}<br/>
+          ${Number.isFinite(valAtAth) ? `Si ${fallbackSym} retrouve son ATH, ta position vaudrait <strong class="money-mask" style="color:#10B981;">${formatEur(valAtAth, 0)}</strong>.` : ""}
+        </div>
+      </div>
+    `;
+  };
+
+  gridEl.innerHTML =
+    buildCoinCard(btc, "btc", "#F59E0B", "Bitcoin", "BTC", true) +
+    buildCoinCard(eth, "eth", "#818CF8", "Ethereum", "ETH", false);
+}
+
+/* ==================== APP FULLSCREEN & CHART REPLAY ==================== */
+
+function initAppFullscreen() {
+  const btn = document.getElementById("app-fullscreen-btn");
+  if (!btn || btn.dataset.bound) return;
+  btn.dataset.bound = "1";
+
+  const syncUi = () => {
+    const isFs = Boolean(document.fullscreenElement);
+    btn.classList.toggle("active", isFs);
+    btn.setAttribute("aria-pressed", isFs ? "true" : "false");
+    const icon = document.getElementById("app-fs-icon");
+    const lbl = document.getElementById("app-fs-label");
+    if (icon) icon.setAttribute("data-lucide", isFs ? "minimize" : "maximize");
+    if (lbl) lbl.textContent = isFs ? "Quitter" : "Plein écran";
+    if (window.lucide) window.lucide.createIcons();
+    setTimeout(() => {
+      state.charts.main?.resize();
+      state.charts.sunburst?.resize();
+      state.charts.proBenchmark?.resize();
+      state.charts.proProjection?.resize();
+    }, 120);
+  };
+
+  btn.addEventListener("click", async () => {
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch (_) {}
+  });
+
+  document.addEventListener("fullscreenchange", syncUi);
+}
+
+let __replayTimer = null;
+let __replayOriginalOption = null;
+
+function stopChartReplay(restore = true) {
+  if (__replayTimer) {
+    clearTimeout(__replayTimer);
+    __replayTimer = null;
+  }
+  const btn = document.getElementById("chart-replay-btn");
+  const icon = document.getElementById("chart-replay-icon");
+  const lbl = document.getElementById("chart-replay-label");
+  const hud = document.getElementById("replay-hud");
+  if (btn) btn.classList.remove("active");
+  if (icon) icon.setAttribute("data-lucide", "play");
+  if (lbl) lbl.textContent = "Replay";
+  if (hud) hud.classList.add("hidden");
+  if (window.lucide) window.lucide.createIcons();
+
+  if (restore && __replayOriginalOption && state.charts.main) {
+    state.charts.main.setOption(__replayOriginalOption, true);
+  }
+  __replayOriginalOption = null;
+}
+
+function setDefaultPeriod(period) {
+  state.period = period;
+  document.querySelectorAll('.period-btn[data-period]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.period === period);
+  });
+}
+
+function scheduleAutoReplay() {
+  if (state.chartMode === "candle") return;
+  if (!state.selectedMacroId && state.selectedPortfolioId === "immo_scpi") return;
+  const key = `${state.selectedMacroId || state.selectedPortfolioId}_${state.period}_${state.assetFilter}_${state.taxModeNet}`;
+  if (window.__lastReplayAutoKey === key) return;
+  const chart = state.charts.main;
+  if (!chart) return;
+  const opt = chart.getOption();
+  const rawLen = opt?.series?.[0]?.data?.length || 0;
+  if (rawLen < 3) return;
+  window.__lastReplayAutoKey = key;
+  if (__replayTimer) stopChartReplay(true);
+  setTimeout(() => {
+    if (state.chartMode !== "candle" && !__replayTimer) {
+      toggleChartReplay(1900, 600);
+    }
+  }, 120);
+}
+
+function toggleChartReplay(targetDurationMs = 3200, holdEndMs = 1600) {
+  if (__replayTimer) {
+    stopChartReplay(true);
+    return;
+  }
+  const chart = state.charts.main;
+  if (!chart) return;
+  const opt = chart.getOption();
+  const s0 = opt?.series?.[0];
+  const xLabels = opt?.xAxis?.[0]?.data || [];
+  const rawData = s0?.data || [];
+  if (!rawData.length || rawData.length < 3) return;
+
+  // Extraire valeurs numériques propres
+  const vals = rawData.map((d) => (typeof d === "object" && d !== null ? Number(d.value) : Number(d)));
+  const validVals = vals.filter((v) => Number.isFinite(v));
+  if (validVals.length < 3) return;
+
+  const yMin = Math.min(...validVals);
+  const yMax = Math.max(...validVals);
+  const pad = (yMax - yMin) * 0.12 || 1;
+
+  const startVal = validVals[0];
+  __replayOriginalOption = opt;
+
+  const btn = document.getElementById("chart-replay-btn");
+  const icon = document.getElementById("chart-replay-icon");
+  const lbl = document.getElementById("chart-replay-label");
+  const hud = document.getElementById("replay-hud");
+  if (btn) btn.classList.add("active");
+  if (icon) icon.setAttribute("data-lucide", "square");
+  if (lbl) lbl.textContent = "Stop";
+  if (hud) hud.classList.remove("hidden");
+  if (window.lucide) window.lucide.createIcons();
+
+  // Déterminer le formatage selon l'actif courant
+  const formatVal = (v) => {
+    if (!Number.isFinite(v)) return "—";
+    if (state.selectedMacroId && typeof MACRO_META !== "undefined" && MACRO_META[state.selectedMacroId]) {
+      return formatMacroValue(v, MACRO_META[state.selectedMacroId]);
+    }
+    return formatEur(v, 0);
+  };
+
+  // Rythme fluide : durée configurable (1,9 s en auto, 3,2 s au clic Replay)
+  const total = vals.length;
+  const stepMs = Math.max(18, Math.min(95, Math.round(targetDurationMs / total)));
+  let idx = 1;
+
+  const tick = () => {
+    const slice = vals.slice(0, idx);
+    const curVal = slice[slice.length - 1];
+    const label = xLabels[idx - 1] ?? "";
+    const pct = startVal !== 0 && Number.isFinite(curVal) ? ((curVal - startVal) / Math.abs(startVal)) * 100 : 0;
+    const isUp = Number.isFinite(curVal) ? curVal >= startVal : true;
+    const lineColor = isUp ? "#10B981" : "#EF4444";
+
+    if (hud) {
+      hud.innerHTML = `
+        <span class="replay-hud-dot" style="background:${lineColor};"></span>
+        <span style="color:#94A3B8;">${escapeHtml(label)}</span>
+        <strong class="money-mask">${escapeHtml(formatVal(curVal))}</strong>
+        <span style="color:${lineColor};font-weight:700;">${pct >= 0 ? "+" : ""}${pct.toFixed(2).replace(".", ",")} %</span>
+        <span style="color:#64748B;font-size:10.5px;">${Math.round((idx / total) * 100)} %</span>
+      `;
+    }
+
+    const paddedData = [...slice, ...new Array(total - idx).fill(null)];
+    const tipData = Number.isFinite(curVal) ? [[idx - 1, curVal]] : [];
+
+    chart.setOption(
+      {
+        animation: false,
+        backgroundColor: "transparent",
+        grid: { left: 12, right: 18, top: 20, bottom: 24, containLabel: true },
+        xAxis: {
+          type: "category",
+          boundaryGap: false,
+          data: xLabels,
+          axisLine: { lineStyle: { color: "rgba(148,163,184,0.28)" } },
+          axisLabel: { color: "#94A3B8", fontSize: 11 },
+        },
+        yAxis: {
+          type: "value",
+          min: yMin - pad,
+          max: yMax + pad,
+          splitLine: { lineStyle: { color: "rgba(148,163,184,0.14)", type: "dashed" } },
+          axisLabel: { color: "#94A3B8", fontSize: 11 },
+        },
+        series: [
+          {
+            name: "Replay",
+            type: "line",
+            smooth: false,
+            symbol: "none",
+            data: paddedData,
+            lineStyle: { width: 2.6, color: lineColor },
+            areaStyle: {
+              color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                { offset: 0, color: isUp ? "rgba(16,185,129,0.34)" : "rgba(239,68,68,0.34)" },
+                { offset: 1, color: isUp ? "rgba(16,185,129,0.01)" : "rgba(239,68,68,0.01)" },
+              ]),
+            },
+          },
+          {
+            name: "Référence départ",
+            type: "line",
+            symbol: "none",
+            silent: true,
+            data: new Array(total).fill(startVal),
+            lineStyle: { width: 1.1, color: "rgba(148,163,184,0.5)", type: "dotted" },
+          },
+          {
+            name: "Point actif",
+            type: "effectScatter",
+            coordinateSystem: "cartesian2d",
+            data: tipData,
+            symbolSize: 10,
+            rippleEffect: { brushType: "stroke", scale: 3.8, period: 1.4 },
+            itemStyle: { color: lineColor, shadowBlur: 14, shadowColor: lineColor },
+            z: 10,
+          },
+        ],
+      },
+      true
+    );
+
+    if (idx < total) {
+      idx += 1;
+      __replayTimer = setTimeout(tick, stepMs);
+    } else {
+      // Garde l'image finale avec le point pulsant puis restaure le graphique interactif complet
+      __replayTimer = setTimeout(() => stopChartReplay(true), holdEndMs);
+    }
+  };
+
+  tick();
+}

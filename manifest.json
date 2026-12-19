@@ -1,0 +1,19 @@
+{
+  "name": "Patrimoine & Bourse",
+  "short_name": "Patrimoine",
+  "description": "Tableau de bord personnel de patrimoine, bourse, ETF, crypto et SCPI.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0B0F17",
+  "theme_color": "#0B0F17",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "icons/app-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
+
