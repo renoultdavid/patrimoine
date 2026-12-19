@@ -5283,6 +5283,9 @@ function bindEvents() {
   // Command palette (Cmd + K)
   initCommandPalette();
 
+  // Collapsible left sidebar (desktop & iPad)
+  initSidebarCollapse();
+
   // Chart Replay button
   document.getElementById("chart-replay-btn")?.addEventListener("click", () => {
     toggleChartReplay();
@@ -7007,6 +7010,47 @@ async function loadAndRenderCryptoOnchain() {
   gridEl.innerHTML =
     buildCoinCard(btc, "btc", "#F59E0B", "Bitcoin", "BTC", true) +
     buildCoinCard(eth, "eth", "#818CF8", "Ethereum", "ETH", false);
+}
+
+function initSidebarCollapse() {
+  const btn = document.getElementById("sidebar-collapse-btn");
+  if (!btn || btn.dataset.bound) return;
+  btn.dataset.bound = "1";
+
+  let collapsed = false;
+  try {
+    collapsed = localStorage.getItem("patrimoine_sidebar_collapsed") === "1";
+  } catch (_) {}
+
+  const apply = (on) => {
+    document.body.classList.toggle("sidebar-collapsed", on);
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+    btn.setAttribute("title", on ? "Afficher la colonne gauche" : "Réduire la colonne gauche");
+    const icon = document.getElementById("sidebar-collapse-icon");
+    if (icon) icon.setAttribute("data-lucide", on ? "panel-left-open" : "panel-left-close");
+    if (window.lucide) window.lucide.createIcons();
+    setTimeout(() => {
+      state.charts.main?.resize();
+      state.charts.geoDonut?.resize();
+      state.charts.allocationBar?.resize();
+      state.charts.sunburst?.resize();
+      state.charts.ppDrawdown?.resize();
+      state.charts.ppPositions?.resize();
+      state.charts.proBenchmark?.resize();
+      state.charts.proProjection?.resize();
+      state.charts.inlineSupport?.resize();
+    }, 260);
+  };
+
+  apply(collapsed);
+
+  btn.addEventListener("click", () => {
+    collapsed = !collapsed;
+    try {
+      localStorage.setItem("patrimoine_sidebar_collapsed", collapsed ? "1" : "0");
+    } catch (_) {}
+    apply(collapsed);
+  });
 }
 
 /* ==================== APP FULLSCREEN & CHART REPLAY ==================== */

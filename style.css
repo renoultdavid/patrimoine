@@ -3266,6 +3266,47 @@ html, body {
   color: #E2E8F0;
 }
 
+/* ==================== COLLAPSIBLE LEFT SIDEBAR (DESKTOP & IPAD) ==================== */
+.desktop-only-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+@media (max-width: 900px) {
+  .desktop-only-btn {
+    display: none !important;
+  }
+}
+
+@media (min-width: 901px) {
+  .sidebar {
+    transition: width 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease, transform 0.24s ease;
+  }
+
+  .main-content {
+    transition: margin-left 0.24s cubic-bezier(0.22, 1, 0.36, 1), width 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  body.sidebar-collapsed .sidebar {
+    width: 0 !important;
+    min-width: 0 !important;
+    padding: 0 !important;
+    border-right: none !important;
+    opacity: 0;
+    overflow: hidden;
+    pointer-events: none;
+    transform: translateX(-20px);
+  }
+
+  body.sidebar-collapsed .main-content {
+    margin-left: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+}
+
 .pea-split-section {
   margin-bottom: 14px;
   padding: 12px 14px;
