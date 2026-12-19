@@ -3313,9 +3313,9 @@ html, body {
   inset: 0;
   z-index: 11200;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
+  align-items: stretch;
+  justify-content: stretch;
+  padding: 0;
 }
 
 .guide-modal.hidden {
@@ -3324,17 +3324,18 @@ html, body {
 
 .guide-dialog {
   position: relative;
-  width: 100%;
-  max-width: 980px;
-  max-height: 88vh;
+  width: 100vw;
+  height: 100vh;
+  max-width: 100vw;
+  max-height: 100vh;
   display: flex;
   flex-direction: column;
-  border-radius: 18px;
-  background: #101622;
-  border: 1px solid rgba(148, 163, 184, 0.24);
-  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.7);
+  border-radius: 0;
+  background: #0B0F17;
+  border: none;
+  box-shadow: none;
   overflow: hidden;
-  animation: themeZoomIn 0.2s ease;
+  animation: themeZoomIn 0.18s ease;
 }
 
 .guide-header {

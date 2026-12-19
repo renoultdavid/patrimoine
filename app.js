@@ -7121,9 +7121,9 @@ const GUIDE_SECTIONS = {
         <tbody>
           <tr><td><strong>Livret A</strong></td><td>22 950 €</td><td class="val-up">0 % (exonéré IR &amp; PS)</td><td>Immédiate</td></tr>
           <tr><td><strong>LDDS</strong></td><td>12 000 €</td><td class="val-up">0 % (exonéré IR &amp; PS)</td><td>Immédiate</td></tr>
-          <tr><td><strong>PEA</strong></td><td>150 000 €</td><td>Après 5 ans : <strong>0 % IR</strong>, PS uniquement</td><td>Retrait libre après 5 ans</td></tr>
-          <tr><td><strong>PEA-PME</strong></td><td>225 000 €</td><td>Après 5 ans : <strong>0 % IR</strong>, PS uniquement</td><td>Retrait libre après 5 ans</td></tr>
-          <tr><td><strong>Assurance-Vie</strong></td><td>Illimité</td><td>Après 8 ans : abattement 4 600 €/an (9 200 € couple)</td><td>Disponible à tout moment</td></tr>
+          <tr><td><strong>PEA</strong></td><td>150 000 €</td><td>Après 5 ans : <strong>0 % IR + 18,6 % PS</strong></td><td>Retrait libre après 5 ans</td></tr>
+          <tr><td><strong>PEA-PME</strong></td><td>225 000 €</td><td>Après 5 ans : <strong>0 % IR + 18,6 % PS</strong></td><td>Retrait libre après 5 ans</td></tr>
+          <tr><td><strong>Assurance-Vie</strong></td><td>Illimité<br/><span style="font-size:10.5px;color:#F59E0B;">Seuil fiscal : 150 000 €</span></td><td><strong>17,2 % PS</strong> + après 8 ans : abattement 4 600 €/an (9 200 € couple).<br/><span style="font-size:10.5px;color:#CBD5E1;">7,5 % IR &lt; 150 k€ versés · <strong>12,8 % IR &gt; 150 k€</strong></span></td><td>Disponible à tout moment</td></tr>
           <tr><td><strong>PER</strong></td><td>Selon revenus</td><td>Versements déductibles de l'impôt sur le revenu</td><td>Bloqué jusqu'à la retraite (sauf RP)</td></tr>
           <tr><td><strong>CTO / Crypto</strong></td><td>Illimité</td><td>Flat tax (PFU 31,4 %)</td><td>Immédiate</td></tr>
         </tbody>
@@ -7133,7 +7133,7 @@ const GUIDE_SECTIONS = {
       <div class="guide-card"><h4>Livret A &amp; LDDS <span class="guide-pill green">Précaution</span></h4><p>La base indispensable avant d'investir : épargne de sécurité (3 à 6 mois de dépenses), capital garanti par l'État, disponible en 1 clic et 100 % exonérée d'impôt.</p></div>
       <div class="guide-card"><h4>PEA (Plan d'Épargne en Actions) <span class="guide-pill">Incontournable</span></h4><p>L'enveloppe reine en France pour investir en Bourse (ETFs S&amp;P 500, MSCI World, Émergents éligibles). Les gains composés s'accumulent sans impôt tant qu'ils restent dans le PEA.</p></div>
       <div class="guide-card"><h4>PEA-PME <span class="guide-pill">PME / ETI</span></h4><p>Petit frère du PEA dédié aux petites et moyennes entreprises européennes. Même avantage fiscal après 5 ans, plafond de versements distinct (cumul max PEA + PEA-PME : 225 000 €).</p></div>
-      <div class="guide-card"><h4>Assurance-Vie <span class="guide-pill">Polyvalente</span></h4><p>Couteau suisse patrimonial : Fonds Euros garantis, ETF, SCPI et avantage énorme en succession (152 500 € par bénéficiaire pour les versements avant 70 ans).</p></div>
+      <div class="guide-card"><h4>Assurance-Vie <span class="guide-pill">Polyvalente</span></h4><p>Couteau suisse patrimonial : Fonds Euros garantis, ETF, SCPI et avantage énorme en succession (152 500 € par bénéficiaire avant 70 ans). <strong>Prélèvements sociaux : 17,2 %.</strong> Attention au <strong>seuil des 150 000 € de versements</strong> (tous contrats confondus) : au-delà, la fiscalité sur les gains passe de <strong>7,5 % à 12,8 % d'IR</strong> (après 8 ans).</p></div>
       <div class="guide-card"><h4>PER (Plan Épargne Retraite) <span class="guide-pill warn">Long terme</span></h4><p>Permet de déduire vos versements de vos impôts dès aujourd'hui (très intéressant si votre TMI ≥ 30 %). En contrepartie, l'argent est bloqué jusqu'à la retraite.</p></div>
       <div class="guide-card"><h4>CTO &amp; Crypto <span class="guide-pill">Liberté totale</span></h4><p>Aucune limite de montant ni d'actifs (actions US en direct, ETC Or, Bitcoin, Ethereum). Fiscalité simple : la flat tax s'applique uniquement sur les plus-values réalisées.</p></div>
     </div>
