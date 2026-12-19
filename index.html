@@ -21,13 +21,13 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
 
   <!-- Stylesheet -->
-  <link rel="stylesheet" href="style.css?v=20261219u" />
+  <link rel="stylesheet" href="style.css?v=20261220a" />
 
   <!-- CDN Libraries: Apache ECharts, PapaParse, Lucide Icons -->
   <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js" defer></script>
-  <script src="app.js?v=20261219u" defer></script>
+  <script src="app.js?v=20261220a" defer></script>
 </head>
 <body>
   <!-- Mobile Sidebar Backdrop -->
@@ -120,6 +120,10 @@
           <span id="breadcrumb-active" class="active-crumb">David — Patrimoine Global</span>
         </div>
         <div class="topbar-actions">
+          <button id="guide-open-btn" class="privacy-toggle-btn" type="button" title="Guide pédagogique : comprendre les enveloppes, ETF, SCPI et l'économie">
+            <i data-lucide="book-open"></i>
+            <span id="guide-btn-label">Guide</span>
+          </button>
           <button id="cmdk-open-btn" class="privacy-toggle-btn cmdk-trigger" type="button" title="Recherche rapide (Cmd + K)">
             <i data-lucide="search"></i>
             <span class="cmdk-btn-label">Rechercher</span>
@@ -608,6 +612,60 @@
             </div>
           </div>
 
+          <!-- SCPI Simulator & Direct vs AV Comparator (immo_scpi uniquement) -->
+          <div id="scpi-sim-card" class="card sub-card" style="margin-bottom: 16px;">
+            <div class="sub-card-header">
+              <div>
+                <h3>Simulateur de loyers SCPI &amp; Effet boule de neige</h3>
+                <p class="sub-card-desc">Estimez vos revenus passifs mensuels et l'impact du réinvestissement des loyers</p>
+              </div>
+              <button type="button" class="bench-btn" id="scpi-guide-shortcut" style="border:1px solid var(--border-subtle);color:#38BDF8;">📖 Comprendre les SCPI</button>
+            </div>
+            <div class="proj-controls-grid">
+              <div class="proj-field">
+                <label for="scpi-sim-cap">Montant investi <strong id="scpi-sim-cap-val">26 657 €</strong></label>
+                <input id="scpi-sim-cap" type="range" min="5000" max="200000" step="1000" value="27000" />
+              </div>
+              <div class="proj-field">
+                <label for="scpi-sim-rate">Rendement annuel brut <strong id="scpi-sim-rate-val">7,0 %</strong></label>
+                <input id="scpi-sim-rate" type="range" min="3" max="9" step="0.2" value="7" />
+              </div>
+              <div class="proj-field">
+                <label for="scpi-sim-years">Horizon réinvestissement <strong id="scpi-sim-years-val">10 ans</strong></label>
+                <input id="scpi-sim-years" type="range" min="5" max="20" step="1" value="10" />
+              </div>
+            </div>
+            <div id="scpi-sim-kpis" class="pro-kpi-grid"></div>
+          </div>
+
+          <div id="scpi-compare-card" class="card sub-card" style="margin-bottom: 16px;">
+            <div class="sub-card-header">
+              <div>
+                <h3>Comparateur : SCPI en direct vs en Assurance-Vie</h3>
+                <p class="sub-card-desc">Comprendre l'impact de l'enveloppe sur la fiscalité, les frais et la liquidité</p>
+              </div>
+              <span class="pro-tag">Pédagogie</span>
+            </div>
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Critère</th>
+                    <th>SCPI en direct</th>
+                    <th>SCPI en Assurance-Vie (ex. Linxea Spirit 2)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr><td><strong>Fiscalité des loyers</strong></td><td>Impôt sur le revenu (TMI) + PS 17,2 %</td><td><strong>Capitalisés sans IR</strong> tant qu'on ne retire pas (abattement 4 600 € après 8 ans)</td></tr>
+                  <tr><td><strong>Frais de gestion annuels</strong></td><td>0 % en plus des frais internes</td><td>Frais UC du contrat (~0,50 % / an)</td></tr>
+                  <tr><td><strong>Liquidité</strong></td><td>Dépend du marché des parts (plus lente)</td><td><strong>Assureur garantit le rachat</strong> plus rapidement</td></tr>
+                  <tr><td><strong>Délai de jouissance</strong></td><td>Souvent 3 à 6 mois</td><td>Généralement réduit (1er du mois suivant)</td></tr>
+                  <tr><td><strong>Achat à crédit</strong></td><td>Oui (intérêts déductibles)</td><td>Non (cash uniquement)</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
           <div class="card sub-card scpi-card">
             <div class="sub-card-header">
               <div>
@@ -895,6 +953,30 @@
         <button type="button" id="cmdk-close-btn" class="cmdk-esc-btn">Échap</button>
       </div>
       <div id="cmdk-results" class="cmdk-results"></div>
+    </div>
+  </div>
+  <!-- Académie / Guide Pédagogique Modal -->
+  <div id="guide-modal" class="guide-modal hidden" role="dialog" aria-modal="true" aria-label="Guide Patrimoine et Économie">
+    <div class="cmdk-backdrop" id="guide-backdrop"></div>
+    <div class="guide-dialog">
+      <div class="guide-header">
+        <div>
+          <h2 style="margin:0;font-size:18px;color:#F8FAFC;">📖 Guide Patrimoine &amp; Économie</h2>
+          <p style="margin:3px 0 0;font-size:12px;color:#94A3B8;">Comprendre simplement les enveloppes fiscales, les ETF, les SCPI, la macroéconomie et les cryptos</p>
+        </div>
+        <button type="button" id="guide-close-btn" class="fs-toggle-btn" title="Fermer le guide" aria-label="Fermer le guide">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+      <div class="guide-tabs" role="tablist">
+        <button type="button" class="guide-tab active" data-guide-tab="enveloppes">Enveloppes fiscales</button>
+        <button type="button" class="guide-tab" data-guide-tab="bourse">Bourse &amp; ETF</button>
+        <button type="button" class="guide-tab" data-guide-tab="scpi">Immobilier SCPI</button>
+        <button type="button" class="guide-tab" data-guide-tab="macro">Lire l'économie</button>
+        <button type="button" class="guide-tab" data-guide-tab="crypto">Crypto &amp; Bitcoin</button>
+        <button type="button" class="guide-tab" data-guide-tab="simulateurs">Mini-simulateurs</button>
+      </div>
+      <div id="guide-content" class="guide-content"></div>
     </div>
   </div>
 </body>

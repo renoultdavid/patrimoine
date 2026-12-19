@@ -4354,6 +4354,8 @@ function syncInsightsCardsForPortfolio(portfolioId) {
     { id: 'pro-xray-stocks-card', scopes: ['david_bourse'] },
     { id: 'geo-donut-chart', scopes: ['david_bourse'] },
 
+    { id: 'scpi-sim-card', scopes: ['immo_scpi'] },
+    { id: 'scpi-compare-card', scopes: ['immo_scpi'] },
     { id: 'pp-rents-heatmap', scopes: ['immo_scpi'] },
     { id: 'scpi-table', scopes: ['immo_scpi'] },
     { id: 'immo-david-summary-table', scopes: ['immo_scpi'] },
@@ -5285,6 +5287,10 @@ function bindEvents() {
 
   // Collapsible left sidebar (desktop & iPad)
   initSidebarCollapse();
+
+  // Guide Académie modal + SCPI simulator
+  initGuideAcademy();
+  initScpiSimulator();
 
   // Chart Replay button
   document.getElementById("chart-replay-btn")?.addEventListener("click", () => {
@@ -6688,6 +6694,7 @@ function initCommandPalette() {
       { group: "Navigation", label: "Achats BTC & ETH", sub: "Crypto", run: () => { state.selectedPortfolioId = "david_crypto"; state.selectedMacroId = null; renderAll(); document.getElementById("tab-btn-transactions")?.click(); } },
       { group: "Navigation", label: "Fondamentaux & On-Chain (BTC/ETH, Halving, Fear & Greed)", sub: "Crypto", run: () => { state.selectedPortfolioId = "david_crypto"; state.selectedMacroId = null; renderAll(); document.getElementById("tab-btn-crypto-onchain")?.click(); } },
       { group: "Navigation", label: "Marchés & Indices (Top 20 & Heatmaps)", sub: "Bourse & ETF", run: () => { state.selectedPortfolioId = "david_bourse"; state.selectedMacroId = null; renderAll(); document.getElementById("tab-btn-indices")?.click(); } },
+      { group: "Actions rapides", label: "Guide Patrimoine & Économie (PEA, ETF, SCPI…)", sub: "Académie", run: () => openGuideModal("enveloppes") },
       { group: "Actions rapides", label: "Rejouer la courbe (Replay)", sub: "Animation", run: () => toggleChartReplay() },
       { group: "Actions rapides", label: "Mode Confidentialité", sub: "Masquer les €", run: () => document.getElementById("privacy-toggle-btn")?.click() },
       { group: "Actions rapides", label: "Plein écran application", sub: "Affichage", run: () => document.getElementById("app-fullscreen-btn")?.click() },
@@ -7050,6 +7057,200 @@ function initSidebarCollapse() {
       localStorage.setItem("patrimoine_sidebar_collapsed", collapsed ? "1" : "0");
     } catch (_) {}
     apply(collapsed);
+  });
+}
+
+/* ==================== SCPI SIMULATOR & GUIDE ACADÉMIE ==================== */
+
+function initScpiSimulator() {
+  const capInp = document.getElementById("scpi-sim-cap");
+  const rateInp = document.getElementById("scpi-sim-rate");
+  const yrsInp = document.getElementById("scpi-sim-years");
+  const kpiEl = document.getElementById("scpi-sim-kpis");
+  if (!capInp || !rateInp || !yrsInp || !kpiEl) return;
+
+  const update = () => {
+    const cap = Number(capInp.value) || 27000;
+    const rate = Number(rateInp.value) || 7;
+    const yrs = Number(yrsInp.value) || 10;
+    document.getElementById("scpi-sim-cap-val").textContent = formatEur(cap, 0);
+    document.getElementById("scpi-sim-rate-val").textContent = `${rate.toFixed(1).replace(".", ",")} %`;
+    document.getElementById("scpi-sim-years-val").textContent = `${yrs} ans`;
+
+    const annRent = (cap * rate) / 100;
+    const monRent = annRent / 12;
+    const compounded = cap * Math.pow(1 + rate / 100, yrs);
+    const interestGain = compounded - cap;
+
+    kpiEl.innerHTML = `
+      <div class="pro-kpi-card">
+        <span class="k-label">Loyer mensuel brut estimé</span>
+        <span class="k-val up tabular-nums">${formatEur(monRent, 0)} / mois</span>
+        <span class="k-sub">Sans gérer aucun locataire</span>
+      </div>
+      <div class="pro-kpi-card">
+        <span class="k-label">Loyer annuel brut estimé</span>
+        <span class="k-val tabular-nums">${formatEur(annRent, 0)} / an</span>
+        <span class="k-sub">Taux de distribution : ${rate.toFixed(1).replace(".", ",")} %</span>
+      </div>
+      <div class="pro-kpi-card">
+        <span class="k-label">Capital si loyers réinvestis (${yrs} ans)</span>
+        <span class="k-val tabular-nums">${formatEur(compounded, 0)}</span>
+        <span class="k-sub">Effet boule de neige (hors fiscalité)</span>
+      </div>
+      <div class="pro-kpi-card">
+        <span class="k-label">Gains générés par les loyers</span>
+        <span class="k-val up tabular-nums">+${formatEur(interestGain, 0)}</span>
+        <span class="k-sub">Soit +${((interestGain / cap) * 100).toFixed(0)} % cumulés</span>
+      </div>
+    `;
+  };
+
+  [capInp, rateInp, yrsInp].forEach((inp) => inp.addEventListener("input", update));
+  document.getElementById("scpi-guide-shortcut")?.addEventListener("click", () => openGuideModal("scpi"));
+  update();
+}
+
+const GUIDE_SECTIONS = {
+  enveloppes: () => `
+    <div class="table-responsive">
+      <table class="data-table">
+        <thead>
+          <tr><th>Enveloppe</th><th>Plafond versements</th><th>Fiscalité sur les gains</th><th>Disponibilité</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>Livret A</strong></td><td>22 950 €</td><td class="val-up">0 % (exonéré IR &amp; PS)</td><td>Immédiate</td></tr>
+          <tr><td><strong>LDDS</strong></td><td>12 000 €</td><td class="val-up">0 % (exonéré IR &amp; PS)</td><td>Immédiate</td></tr>
+          <tr><td><strong>PEA</strong></td><td>150 000 €</td><td>Après 5 ans : <strong>0 % IR</strong>, PS uniquement</td><td>Retrait libre après 5 ans</td></tr>
+          <tr><td><strong>PEA-PME</strong></td><td>225 000 €</td><td>Après 5 ans : <strong>0 % IR</strong>, PS uniquement</td><td>Retrait libre après 5 ans</td></tr>
+          <tr><td><strong>Assurance-Vie</strong></td><td>Illimité</td><td>Après 8 ans : abattement 4 600 €/an (9 200 € couple)</td><td>Disponible à tout moment</td></tr>
+          <tr><td><strong>PER</strong></td><td>Selon revenus</td><td>Versements déductibles de l'impôt sur le revenu</td><td>Bloqué jusqu'à la retraite (sauf RP)</td></tr>
+          <tr><td><strong>CTO / Crypto</strong></td><td>Illimité</td><td>Flat tax (PFU 31,4 %)</td><td>Immédiate</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="guide-cards-grid">
+      <div class="guide-card"><h4>Livret A &amp; LDDS <span class="guide-pill green">Précaution</span></h4><p>La base indispensable avant d'investir : épargne de sécurité (3 à 6 mois de dépenses), capital garanti par l'État, disponible en 1 clic et 100 % exonérée d'impôt.</p></div>
+      <div class="guide-card"><h4>PEA (Plan d'Épargne en Actions) <span class="guide-pill">Incontournable</span></h4><p>L'enveloppe reine en France pour investir en Bourse (ETFs S&amp;P 500, MSCI World, Émergents éligibles). Les gains composés s'accumulent sans impôt tant qu'ils restent dans le PEA.</p></div>
+      <div class="guide-card"><h4>PEA-PME <span class="guide-pill">PME / ETI</span></h4><p>Petit frère du PEA dédié aux petites et moyennes entreprises européennes. Même avantage fiscal après 5 ans, plafond de versements distinct (cumul max PEA + PEA-PME : 225 000 €).</p></div>
+      <div class="guide-card"><h4>Assurance-Vie <span class="guide-pill">Polyvalente</span></h4><p>Couteau suisse patrimonial : Fonds Euros garantis, ETF, SCPI et avantage énorme en succession (152 500 € par bénéficiaire pour les versements avant 70 ans).</p></div>
+      <div class="guide-card"><h4>PER (Plan Épargne Retraite) <span class="guide-pill warn">Long terme</span></h4><p>Permet de déduire vos versements de vos impôts dès aujourd'hui (très intéressant si votre TMI ≥ 30 %). En contrepartie, l'argent est bloqué jusqu'à la retraite.</p></div>
+      <div class="guide-card"><h4>CTO &amp; Crypto <span class="guide-pill">Liberté totale</span></h4><p>Aucune limite de montant ni d'actifs (actions US en direct, ETC Or, Bitcoin, Ethereum). Fiscalité simple : la flat tax s'applique uniquement sur les plus-values réalisées.</p></div>
+    </div>
+  `,
+  bourse: () => `
+    <div class="guide-cards-grid">
+      <div class="guide-card"><h4>Action vs Obligation</h4><p>Une <strong>action</strong> = une micro-part d'entreprise (Apple, LVMH) : fort potentiel à long terme, mais ça monte et descend. Une <strong>obligation</strong> = un prêt à un État ou une entreprise contre des intérêts réguliers : plus calme et prévisible.</p></div>
+      <div class="guide-card"><h4>Indice (S&amp;P 500, MSCI World)</h4><p>Un panier automatique des plus grandes entreprises : le <strong>S&amp;P 500</strong> suit les 500 géants américains ; le <strong>MSCI World</strong> suit ~1 400 grandes entreprises de 23 pays développés (~70 % USA).</p></div>
+      <div class="guide-card"><h4>C'est quoi un ETF ? <span class="guide-pill green">Clé</span></h4><p>Un fonds coté en Bourse qui réplique un indice automatiquement pour des frais minuscules (~0,15 % à 0,40 %/an contre ~2 % pour un fonds bancaire classique). 1 seul achat = des centaines d'entreprises diversifiées !</p></div>
+      <div class="guide-card"><h4>Capitalisant (Acc) vs Distribuant (Dist)</h4><p>Un ETF <strong>capitalisant</strong> (ex. CW8, DCAM) réinvestit automatiquement les dividendes dans le fonds (effet boule de neige maximal). Un ETF <strong>distribuant</strong> (ex. EWLD) les verse en espèces.</p></div>
+      <div class="guide-card"><h4>DCA (Investissement programmé)</h4><p>Investir la même somme chaque mois, qu'il pleuve ou qu'il fasse soleil. On évite de stresser sur le « bon moment » et on achète automatiquement plus de parts quand les prix baissent.</p></div>
+      <div class="guide-card"><h4>Fonds Euros</h4><p>La poche sécurisée de l'Assurance-Vie (principalement des obligations d'État et d'entreprises) : le capital est garanti et les intérêts acquis chaque année sont définitivement sécurisés.</p></div>
+    </div>
+  `,
+  scpi: () => `
+    <div class="guide-cards-grid">
+      <div class="guide-card"><h4>Principe de la « Pierre-Papier »</h4><p>Une <strong>SCPI</strong> collecte l'argent de milliers d'épargnants pour acheter et gérer des immeubles (bureaux, santé, logistique, commerces). En échange, vous touchez votre part des <strong>loyers</strong> chaque mois ou trimestre.</p></div>
+      <div class="guide-card"><h4>Les 3 grands avantages</h4><p>① Zéro gestion locative (pas de travaux ni d'impayés à gérer).<br/>② Accessible dès quelques centaines d'euros.<br/>③ Diversification immédiate sur des dizaines d'immeubles en Europe.</p></div>
+      <div class="guide-card"><h4>Les 3 risques à connaître <span class="guide-pill warn">Important</span></h4><p>① Le <strong>capital n'est pas garanti</strong> (le prix des parts peut baisser si les taux montent).<br/>② La <strong>liquidité</strong> n'est pas instantanée.<br/>③ Les loyers en direct sont imposés comme des revenus fonciers.</p></div>
+      <div class="guide-card"><h4>SCPI « sans frais d'entrée »</h4><p>Des SCPI récentes comme <strong>Remake Live</strong> suppriment les 8 à 12 % de frais de souscription initiaux (en contrepartie de frais de gestion légèrement plus élevés et d'une pénalité si retrait anticipé avant 5 ans).</p></div>
+    </div>
+  `,
+  macro: () => `
+    <div class="guide-cards-grid">
+      <div class="guide-card"><h4>Inflation</h4><p>La hausse générale des prix qui réduit votre pouvoir d'achat chaque année. À 2 %/an, 100 000 € laissés sur un compte courant perdent environ 18 % de pouvoir d'achat en 10 ans.</p></div>
+      <div class="guide-card"><h4>Taux US à 10 ans (^TNX) <span class="guide-pill">Boussole mondiale</span></h4><p>Le taux auquel les États-Unis empruntent sur 10 ans. Quand ce taux grimpe vite, emprunter coûte plus cher aux entreprises et l'immobilier/la tech peuvent être chahutés.</p></div>
+      <div class="guide-card"><h4>Indice VIX (« indice de la peur »)</h4><p>Mesure la nervosité attendue sur la Bourse américaine.<br/><span class="guide-pill green">&lt; 18 Calme</span> <span class="guide-pill warn">18–25 Tension</span> <span class="guide-pill" style="border-color:#EF4444;color:#FCA5A5;">&gt; 25 Panique</span></p></div>
+      <div class="guide-card"><h4>EUR / USD</h4><p>Le prix d'1 euro en dollars. Si le <strong>dollar monte</strong> (EUR/USD baisse), vos ETF américains en euros (S&amp;P 500, World) gagnent mécaniquement de la valeur grâce à l'effet de change — et inversement.</p></div>
+    </div>
+  `,
+  crypto: () => `
+    <div class="guide-cards-grid">
+      <div class="guide-card"><h4>Blockchain &amp; Bitcoin (BTC)</h4><p>Un registre numérique public et infalsifiable partagé par des milliers d'ordinateurs. Bitcoin est souvent comparé à de l'<strong>« or numérique »</strong> car son offre est mathématiquement limitée à <strong>21 000 000</strong> d'unités.</p></div>
+      <div class="guide-card"><h4>Halving Bitcoin (~tous les 4 ans)</h4><p>Tous les 210 000 blocs, la récompense versée aux mineurs est <strong>divisée par 2</strong> (actuellement 3,125 → 1,5625 BTC en ~2028), ce qui ralentit la création de nouveaux bitcoins.</p></div>
+      <div class="guide-card"><h4>Ethereum (ETH) &amp; Proof of Stake</h4><p>Une plateforme programmable (« smart contracts »). En <strong>Proof of Stake</strong>, vous pouvez mettre vos ETH en <strong>staking</strong> (comme Bitvavo Earn) pour sécuriser le réseau et recevoir un petit rendement.</p></div>
+      <div class="guide-card"><h4>Volatilité &amp; règle d'or <span class="guide-pill warn">Prudence</span></h4><p>Des hausses de +100 % comme des chutes de −60 % sont normales en crypto. Règle classique : ne consacrer qu'une <strong>petite poche</strong> (ex. 2 à 5 % du patrimoine) à un horizon long terme.</p></div>
+    </div>
+  `,
+  simulateurs: () => `
+    <div class="guide-card">
+      <h4>✨ La magie des intérêts composés</h4>
+      <p>Chaque année, les intérêts génèrent eux-mêmes de nouveaux intérêts. Testez l'impact de la durée :</p>
+      <div class="proj-controls-grid" style="margin:10px 0;">
+        <div class="proj-field"><label>Versement / mois <strong id="g-ci-dca-val">200 €</strong></label><input id="g-ci-dca" type="range" min="50" max="2000" step="50" value="200" /></div>
+        <div class="proj-field"><label>Rendement / an <strong id="g-ci-rate-val">7,0 %</strong></label><input id="g-ci-rate" type="range" min="2" max="10" step="0.5" value="7" /></div>
+        <div class="proj-field"><label>Durée <strong id="g-ci-yrs-val">25 ans</strong></label><input id="g-ci-yrs" type="range" min="5" max="35" step="1" value="25" /></div>
+      </div>
+      <div id="g-ci-out" class="pro-kpi-grid"></div>
+    </div>
+    <div class="guide-card">
+      <h4>⚠️ Le piège mathématique des pertes</h4>
+      <p>Une perte fait plus mal qu'un gain identique ne répare :</p>
+      <div class="table-responsive" style="margin-top:6px;">
+        <table class="data-table">
+          <thead><tr><th>Baisse subie</th><th class="num">Hausse nécessaire pour revenir à 0</th></tr></thead>
+          <tbody>
+            <tr><td>−10 %</td><td class="num val-up">+11,1 %</td></tr>
+            <tr><td>−25 %</td><td class="num val-up">+33,3 %</td></tr>
+            <tr><td>−50 %</td><td class="num val-warn" style="color:#F59E0B;"><strong>+100,0 %</strong></td></tr>
+            <tr><td>−70 %</td><td class="num val-down"><strong>+233,3 %</strong></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `,
+};
+
+function openGuideModal(tabKey = "enveloppes") {
+  const modal = document.getElementById("guide-modal");
+  if (!modal) return;
+  modal.classList.remove("hidden");
+  renderGuideTab(tabKey);
+  if (window.lucide) window.lucide.createIcons();
+}
+
+function renderGuideTab(tabKey) {
+  const content = document.getElementById("guide-content");
+  if (!content) return;
+  document.querySelectorAll(".guide-tab").forEach((t) => t.classList.toggle("active", t.dataset.guideTab === tabKey));
+  content.innerHTML = (GUIDE_SECTIONS[tabKey] || GUIDE_SECTIONS.enveloppes)();
+  if (tabKey === "simulateurs") {
+    const updateCi = () => {
+      const dca = Number(document.getElementById("g-ci-dca")?.value) || 200;
+      const rate = Number(document.getElementById("g-ci-rate")?.value) || 7;
+      const yrs = Number(document.getElementById("g-ci-yrs")?.value) || 25;
+      document.getElementById("g-ci-dca-val").textContent = formatEur(dca, 0);
+      document.getElementById("g-ci-rate-val").textContent = `${rate.toFixed(1).replace(".", ",")} %`;
+      document.getElementById("g-ci-yrs-val").textContent = `${yrs} ans`;
+      const rM = Math.pow(1 + rate / 100, 1 / 12) - 1;
+      let total = 0;
+      for (let m = 0; m < yrs * 12; m++) total = total * (1 + rM) + dca;
+      const vers = dca * 12 * yrs;
+      const gains = total - vers;
+      document.getElementById("g-ci-out").innerHTML = `
+        <div class="pro-kpi-card"><span class="k-label">Argent versé</span><span class="k-val">${formatEur(vers, 0)}</span></div>
+        <div class="pro-kpi-card"><span class="k-label">Intérêts gagnés</span><span class="k-val up">+${formatEur(gains, 0)}</span></div>
+        <div class="pro-kpi-card"><span class="k-label">Capital final</span><span class="k-val">${formatEur(total, 0)}</span></div>
+      `;
+    };
+    ["g-ci-dca", "g-ci-rate", "g-ci-yrs"].forEach((id) => document.getElementById(id)?.addEventListener("input", updateCi));
+    updateCi();
+  }
+}
+
+function initGuideAcademy() {
+  const modal = document.getElementById("guide-modal");
+  if (!modal || modal.dataset.bound) return;
+  modal.dataset.bound = "1";
+  const close = () => modal.classList.add("hidden");
+  document.getElementById("guide-open-btn")?.addEventListener("click", () => openGuideModal("enveloppes"));
+  document.getElementById("guide-close-btn")?.addEventListener("click", close);
+  document.getElementById("guide-backdrop")?.addEventListener("click", close);
+  document.querySelectorAll(".guide-tab").forEach((btn) => {
+    btn.addEventListener("click", () => renderGuideTab(btn.dataset.guideTab));
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !modal.classList.contains("hidden")) close();
   });
 }
 
