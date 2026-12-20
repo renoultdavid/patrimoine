@@ -3765,8 +3765,8 @@ html, body {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 14px;
-  flex: 1;
-  min-height: 0;
+  align-items: start;
+  flex: 0 0 auto;
 }
 
 @media (max-width: 1200px) {
@@ -3790,7 +3790,8 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  min-height: 440px;
+  min-height: 0;
+  overflow: hidden;
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
 }
 
@@ -3815,9 +3816,8 @@ html, body {
   display: flex;
   align-items: stretch;
   justify-content: space-around;
-  gap: 12px;
-  flex: 1;
-  min-height: 340px;
+  gap: 10px;
+  min-height: 0;
 }
 
 .live-bar-col {
@@ -3825,16 +3825,16 @@ html, body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  min-width: 72px;
+  gap: 5px;
+  min-width: 64px;
 }
 
 .live-bar-stage {
   position: relative;
   width: 100%;
-  max-width: 86px;
-  flex: 1;
-  min-height: 230px;
+  max-width: 82px;
+  height: 190px;
+  flex: 0 0 190px;
   border-radius: 12px;
   background:
     linear-gradient(to bottom, transparent 24.5%, rgba(148, 163, 184, 0.12) 25%, transparent 25.5%, transparent 74.5%, rgba(148, 163, 184, 0.12) 75%, transparent 75.5%),
