@@ -24,13 +24,13 @@
     rel="stylesheet" />
 
   <!-- Stylesheet -->
-  <link rel="stylesheet" href="style.css?v=20261221c" />
+  <link rel="stylesheet" href="style.css?v=20261221e" />
 
   <!-- CDN Libraries: Apache ECharts, PapaParse, Lucide Icons -->
   <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js" defer></script>
-  <script src="app.js?v=20261221c" defer></script>
+  <script src="app.js?v=20261221e" defer></script>
 </head>
 
 <body>
@@ -998,7 +998,15 @@
 
         <!-- TAB 5: Marchés & Indices (S&P 500 / MSCI World / Émergents + Heatmap 2) -->
         <div id="tab-indices" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-indices">
-          <div class="card sub-card" style="margin-bottom: 16px;">
+          <nav id="indices-jump-bar" class="indices-jump-bar" aria-label="Sommaire rapide Marchés & Indices">
+            <button type="button" class="jump-pill" data-jump="#indices-heatmap-anchor">🔥 Heatmap</button>
+            <button type="button" class="jump-pill" data-jump="#indices-table-anchor">📋 Valeurs</button>
+            <button type="button" class="jump-pill" data-jump="#macro-central-banks-card">🏦 Fed / BCE</button>
+            <button type="button" class="jump-pill" data-jump="#indices-corr-anchor">🔗 Corrélations</button>
+            <button type="button" class="jump-pill" data-jump="#pro-lab-section">🔬 Lab Pro</button>
+          </nav>
+
+          <div id="indices-heatmap-anchor" class="card sub-card" style="margin-bottom: 16px;">
             <div class="sub-card-header">
               <div>
                 <h3>Heatmap en direct (S&amp;P 500 &amp; Crypto)</h3>
@@ -1014,7 +1022,7 @@
 
           <div id="indices-summary-grid" class="envelopes-grid" style="margin-bottom: 16px;"></div>
 
-          <div class="card sub-card">
+          <div id="indices-table-anchor" class="card sub-card">
             <div class="sub-card-header">
               <div>
                 <h3 id="indices-table-title">Principales valeurs — S&amp;P 500</h3>
@@ -1073,7 +1081,7 @@
             </div>
 
             <!-- Comparateur de corrélations Base 100 -->
-            <div class="macro-subsection">
+            <div id="indices-corr-anchor" class="macro-subsection">
               <div class="macro-sub-head">
                 <div>
                   <h4>🔗 Comparateur de corrélations (Base 100)</h4>
@@ -1111,7 +1119,10 @@
                 <h3>🔬 Laboratoire d'analyse Pro</h3>
                 <p class="sub-card-desc">7 outils inspirés de TradingView, Koyfin &amp; Morningstar — cliquez sur <strong>?</strong> sur chaque bloc pour savoir exactement comment le lire</p>
               </div>
-              <span class="sub-card-badge">Données réelles</span>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <button type="button" id="pro-lab-collapse-all-btn" class="period-btn" title="Replier ou déplier tous les graphiques">▾ Tout replier</button>
+                <span class="sub-card-badge">Données réelles</span>
+              </div>
             </div>
 
             <div class="pro-lab-grid">
@@ -1429,6 +1440,33 @@
       <a href="https://fr.finance.yahoo.com/" target="_blank" rel="noopener noreferrer">Yahoo Finance ↗</a>
     </div>
   </aside>
+
+  <!-- Floating Back-to-Top Button -->
+  <button type="button" id="scroll-top-btn" class="scroll-top-btn hidden" aria-label="Retour en haut" title="Retour en haut">↑</button>
+
+  <!-- Mobile Bottom Navigation Bar (Smartphone ≤ 680px) -->
+  <nav id="mobile-bottom-nav" class="mobile-bottom-nav" aria-label="Navigation rapide mobile">
+    <button type="button" class="mob-nav-btn active" data-mob-portfolio="global">
+      <span class="mob-nav-ico">€</span>
+      <span>Global</span>
+    </button>
+    <button type="button" class="mob-nav-btn" data-mob-portfolio="bourse">
+      <span class="mob-nav-ico">📈</span>
+      <span>Bourse</span>
+    </button>
+    <button type="button" class="mob-nav-btn" data-mob-portfolio="crypto">
+      <span class="mob-nav-ico">₿</span>
+      <span>Crypto</span>
+    </button>
+    <button type="button" class="mob-nav-btn live" data-mob-action="live">
+      <span class="mob-nav-ico">●</span>
+      <span>LIVE</span>
+    </button>
+    <button type="button" class="mob-nav-btn" data-mob-action="menu">
+      <span class="mob-nav-ico">☰</span>
+      <span>Menu</span>
+    </button>
+  </nav>
 </body>
 
 </html>

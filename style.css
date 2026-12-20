@@ -3127,6 +3127,17 @@ html, body {
   }
 }
 
+@media (max-width: 680px) {
+  .tv-ticker-tape-wrap {
+    height: 78px;
+    min-height: 78px;
+  }
+
+  .tv-ticker-tape-wrap iframe {
+    min-height: 76px;
+  }
+}
+
 /* ==================== CRYPTO FUNDAMENTALS & ON-CHAIN ==================== */
 .crypto-macro-grid {
   display: grid;
@@ -5658,4 +5669,181 @@ body.privacy-mode .theme-hero-val:hover {
   font-size: 11px;
   color: #6EE7B7;
   line-height: 1.4;
+}
+
+
+/* ==================== ERGONOMIE : SOMMAIRE RAPIDE, RETOUR HAUT, NAV MOBILE & LAB COMPACT ==================== */
+.indices-jump-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 6px 2px 10px;
+  margin-bottom: 10px;
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: linear-gradient(180deg, rgba(11, 15, 23, 0.96) 75%, rgba(11, 15, 23, 0));
+  scrollbar-width: none;
+}
+
+.indices-jump-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.jump-pill {
+  flex: 0 0 auto;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(15, 23, 42, 0.88);
+  color: #CBD5E1;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.jump-pill:hover {
+  border-color: rgba(56, 189, 248, 0.6);
+  color: #F8FAFC;
+  background: rgba(56, 189, 248, 0.14);
+}
+
+.scroll-top-btn {
+  position: fixed;
+  right: 22px;
+  bottom: 76px;
+  z-index: 10500;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  background: rgba(11, 15, 24, 0.92);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: #7DD3FC;
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+  transition: transform 0.16s ease, background 0.16s ease;
+}
+
+.scroll-top-btn:hover {
+  transform: translateY(-2px);
+  background: rgba(56, 189, 248, 0.2);
+  color: #FFFFFF;
+}
+
+.scroll-top-btn.hidden {
+  display: none !important;
+}
+
+/* Lab Pro controls (collapse + fullscreen) */
+.pro-card-ctrls {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.pro-card-ctrl-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(15, 23, 42, 0.8);
+  color: #CBD5E1;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.14s ease;
+}
+
+.pro-card-ctrl-btn:hover {
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #F8FAFC;
+  background: rgba(56, 189, 248, 0.16);
+}
+
+.pro-lab-card.is-collapsed .pro-chart-box,
+.pro-lab-card.is-collapsed .pro-matrix-wrap,
+.pro-lab-card.is-collapsed .pro-mm200-list {
+  display: none !important;
+}
+
+.pro-lab-card.is-collapsed {
+  gap: 0;
+}
+
+/* Mobile bottom navigation bar (smartphone ≤ 680px) */
+.mobile-bottom-nav {
+  display: none;
+}
+
+@media (max-width: 680px) {
+  .mobile-bottom-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 11000;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    align-items: center;
+    padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 0px));
+    background: rgba(9, 13, 21, 0.94);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-top: 1px solid rgba(148, 163, 184, 0.18);
+  }
+
+  .mob-nav-btn {
+    background: transparent;
+    border: 0;
+    color: #94A3B8;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 4px 2px;
+    font-size: 10px;
+    font-weight: 600;
+    cursor: pointer;
+    border-radius: 10px;
+  }
+
+  .mob-nav-ico {
+    font-size: 15px;
+    line-height: 1.1;
+  }
+
+  .mob-nav-btn.active {
+    color: #38BDF8;
+    background: rgba(56, 189, 248, 0.1);
+  }
+
+  .mob-nav-btn.live .mob-nav-ico {
+    color: #10B981;
+  }
+
+  body {
+    padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .scroll-top-btn {
+    bottom: calc(78px + env(safe-area-inset-bottom, 0px));
+    right: 14px;
+  }
+
+  .media-mini-pill,
+  .media-player-widget {
+    bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+  }
 }

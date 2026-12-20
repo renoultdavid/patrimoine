@@ -10268,3 +10268,150 @@ function toggleChartReplay(targetDurationMs = 3200, holdEndMs = 1600) {
     setup();
   }
 })();
+
+
+// ==================== ERGONOMIE : NAV MOBILE, SOMMAIRE, RACCOURCIS & LAB COMPACT ====================
+(function initErgoEnhancements() {
+  const setup = () => {
+    // 1. Sommaire rapide Marchés & Indices
+    document.querySelectorAll(".jump-pill[data-jump]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const target = document.querySelector(btn.dataset.jump);
+        if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    });
+
+    // 2. Bouton flottant Retour en haut
+    const topBtn = document.getElementById("scroll-top-btn");
+    const scroller = document.querySelector(".main-content") || window;
+    const getScrollY = () => {
+      const m = document.querySelector(".main-content");
+      return Math.max(window.scrollY || 0, m ? m.scrollTop : 0);
+    };
+    const updateTopBtn = () => {
+      if (!topBtn) return;
+      topBtn.classList.toggle("hidden", getScrollY() < 360);
+    };
+    window.addEventListener("scroll", updateTopBtn, { passive: true });
+    scroller.addEventListener?.("scroll", updateTopBtn, { passive: true });
+    topBtn?.addEventListener("click", () => {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      document.querySelector(".main-content")?.scrollTo({ top: 0, behavior: "smooth" });
+    });
+
+    // 3. Barre de navigation basse smartphone
+    const mobNav = document.getElementById("mobile-bottom-nav");
+    const portfolioIdxMap = { global: 0, bourse: 1, crypto: 2, scpi: 3 };
+    const clickPortfolioByIdx = (idx) => {
+      const btns = document.querySelectorAll(".portfolio-list .portfolio-card, #portfolio-list .portfolio-card, [data-portfolio-id]");
+      if (btns[idx]) {
+        btns[idx].click();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        document.querySelector(".main-content")?.scrollTo({ top: 0, behavior: "smooth" });
+        return true;
+      }
+      return false;
+    };
+    mobNav?.querySelectorAll("[data-mob-portfolio]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.dataset.mobPortfolio;
+        const idx = portfolioIdxMap[key];
+        if (idx !== undefined) clickPortfolioByIdx(idx);
+        mobNav.querySelectorAll("[data-mob-portfolio]").forEach((b) =>
+          b.classList.toggle("active", b === btn)
+        );
+      });
+    });
+    mobNav?.querySelector("[data-mob-action='live']")?.addEventListener("click", () => {
+      document.getElementById("live-wall-open-btn")?.click();
+    });
+    mobNav?.querySelector("[data-mob-action='menu']")?.addEventListener("click", () => {
+      document.getElementById("sidebar-open-btn")?.click();
+    });
+
+    // 4. Raccourcis clavier (1-4 portefeuilles, L = LIVE, P = Confidentialité, Esc = fermer)
+    document.addEventListener("keydown", (e) => {
+      const tag = (e.target?.tagName || "").toLowerCase();
+      if (tag === "input" || tag === "textarea" || tag === "select" || e.target?.isContentEditable) {
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+      if (e.key === "1" || e.key === "2" || e.key === "3" || e.key === "4") {
+        clickPortfolioByIdx(Number(e.key) - 1);
+      } else if (e.key.toLowerCase() === "l") {
+        const modal = document.getElementById("live-wall-modal");
+        if (modal && !modal.classList.contains("hidden")) {
+          document.getElementById("live-wall-close-btn")?.click();
+        } else {
+          document.getElementById("live-wall-open-btn")?.click();
+        }
+      } else if (e.key.toLowerCase() === "p") {
+        document.getElementById("privacy-toggle-btn")?.click();
+      } else if (e.key === "Escape") {
+        document.getElementById("pro-info-popover")?.classList.add("hidden");
+        const fsCard = document.querySelector(".card.card-fullscreen");
+        if (fsCard) {
+          fsCard.classList.remove("card-fullscreen");
+          window.dispatchEvent(new Event("resize"));
+        }
+      }
+    });
+
+    // 5. Mode compact + Plein écran dans le Laboratoire Pro
+    const labCards = document.querySelectorAll("#pro-lab-section .pro-lab-card");
+    const collapseAllBtn = document.getElementById("pro-lab-collapse-all-btn");
+    let allCollapsed = false;
+
+    labCards.forEach((card) => {
+      const header = card.querySelector(".sub-card-header");
+      if (!header || header.querySelector(".pro-card-ctrls")) return;
+      const ctrls = document.createElement("div");
+      ctrls.className = "pro-card-ctrls";
+
+      const colBtn = document.createElement("button");
+      colBtn.type = "button";
+      colBtn.className = "pro-card-ctrl-btn";
+      colBtn.title = "Replier / Déplier";
+      colBtn.textContent = "▾";
+      colBtn.addEventListener("click", () => {
+        const collapsed = card.classList.toggle("is-collapsed");
+        colBtn.textContent = collapsed ? "▸" : "▾";
+        if (!collapsed) setTimeout(() => window.dispatchEvent(new Event("resize")), 80);
+      });
+
+      const fsBtn = document.createElement("button");
+      fsBtn.type = "button";
+      fsBtn.className = "pro-card-ctrl-btn";
+      fsBtn.title = "Plein écran";
+      fsBtn.textContent = "⛶";
+      fsBtn.addEventListener("click", () => {
+        card.classList.remove("is-collapsed");
+        colBtn.textContent = "▾";
+        card.classList.toggle("card-fullscreen");
+        setTimeout(() => window.dispatchEvent(new Event("resize")), 100);
+      });
+
+      ctrls.appendChild(colBtn);
+      ctrls.appendChild(fsBtn);
+      header.appendChild(ctrls);
+    });
+
+    collapseAllBtn?.addEventListener("click", () => {
+      allCollapsed = !allCollapsed;
+      labCards.forEach((card) => {
+        card.classList.toggle("is-collapsed", allCollapsed);
+        const btn = card.querySelector(".pro-card-ctrl-btn");
+        if (btn) btn.textContent = allCollapsed ? "▸" : "▾";
+      });
+      collapseAllBtn.textContent = allCollapsed ? "▸ Tout déplier" : "▾ Tout replier";
+      if (!allCollapsed) setTimeout(() => window.dispatchEvent(new Event("resize")), 100);
+    });
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", setup);
+  } else {
+    setup();
+  }
+})();
