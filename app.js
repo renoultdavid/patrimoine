@@ -1275,7 +1275,7 @@ function renderSupportChart(env) {
         valueFormatter: (v) => formatEur(v, 0),
       },
       legend: { show: false },
-      grid: { left: 16, right: showBaseline ? 115 : 18, top: 18, bottom: 24, containLabel: true },
+      grid: { left: 16, right: 20, top: 18, bottom: 24, containLabel: true },
       xAxis: {
         type: 'category',
         boundaryGap: false,
@@ -3827,7 +3827,7 @@ function renderMacroChart(macroId, points) {
         valueFormatter: (v) => formatMacroValue(v, meta),
       },
       legend: { show: false },
-      grid: { left: 16, right: showBaseline ? 158 : 18, top: 18, bottom: 24, containLabel: true },
+      grid: { left: 16, right: 20, top: 18, bottom: 24, containLabel: true },
       xAxis: {
         type: 'category',
         boundaryGap: false,
@@ -3893,17 +3893,29 @@ function renderMacroChart(macroId, points) {
                 silent: true,
                 data: dates.map(() => baseline),
                 lineStyle: { type: 'dotted', color: '#94A3B8', width: 1.5 },
-                endLabel: {
-                  show: true,
-                  formatter: () =>
-                    `${isCryptoMacro ? 'Minuit 00:00' : 'Clôture veille'} · ${formatMacroValue(baseline, meta)}`,
-                  color: '#F8FAFC',
-                  backgroundColor: 'rgba(53, 59, 69, 0.94)',
-                  borderColor: '#475569',
-                  borderWidth: 1,
-                  borderRadius: 4,
-                  padding: [3, 7],
-                  fontSize: 11,
+                endLabel: { show: false },
+                markLine: {
+                  silent: true,
+                  symbol: 'none',
+                  data: [
+                    {
+                      yAxis: baseline,
+                      lineStyle: { type: 'dotted', color: '#94A3B8', width: 1.5 },
+                      label: {
+                        show: true,
+                        position: 'insideEndTop',
+                        formatter: () =>
+                          `${isCryptoMacro ? 'Minuit 00:00' : 'Clôture veille'} · ${formatMacroValue(baseline, meta)}`,
+                        color: '#F8FAFC',
+                        backgroundColor: 'rgba(53, 59, 69, 0.92)',
+                        borderColor: '#475569',
+                        borderWidth: 1,
+                        borderRadius: 4,
+                        padding: [3, 7],
+                        fontSize: 11,
+                      },
+                    },
+                  ],
                 },
               },
             ]
