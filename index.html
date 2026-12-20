@@ -24,13 +24,13 @@
     rel="stylesheet" />
 
   <!-- Stylesheet -->
-  <link rel="stylesheet" href="style.css?v=20261221f" />
+  <link rel="stylesheet" href="style.css?v=20261221g" />
 
   <!-- CDN Libraries: Apache ECharts, PapaParse, Lucide Icons -->
   <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js" defer></script>
-  <script src="app.js?v=20261221f" defer></script>
+  <script src="app.js?v=20261221g" defer></script>
 </head>
 
 <body>
@@ -1001,6 +1001,7 @@
           <nav id="indices-jump-bar" class="indices-jump-bar" aria-label="Sommaire rapide Marchés & Indices">
             <button type="button" class="jump-pill" data-jump="#indices-heatmap-anchor">🔥 Heatmap</button>
             <button type="button" class="jump-pill" data-jump="#indices-table-anchor">📋 Valeurs</button>
+            <button type="button" class="jump-pill" data-jump="#earnings-calendar-card">📊 Earnings</button>
             <button type="button" class="jump-pill" data-jump="#macro-central-banks-card">🏦 Fed / BCE</button>
             <button type="button" class="jump-pill" data-jump="#indices-corr-anchor">🔗 Corrélations</button>
             <button type="button" class="jump-pill" data-jump="#pro-lab-section">🔬 Lab Pro</button>
@@ -1052,6 +1053,87 @@
                 </thead>
                 <tbody id="indices-tbody"></tbody>
               </table>
+            </div>
+          </div>
+
+          <!-- EARNINGS CALENDAR (façon Bloomberg, alimenté par Finnhub gratuit) -->
+          <div class="card sub-card" style="margin-top: 16px;" id="earnings-calendar-card">
+            <div class="sub-card-header">
+              <div>
+                <h3 style="margin:0;">📊 Earnings Calendar — Résultats trimestriels (Attendu vs Réalisé)</h3>
+                <p class="sub-card-desc">Données officielles via l'API gratuite Finnhub (votre clé reste stockée localement dans votre navigateur)</p>
+              </div>
+              <div class="earn-key-wrap">
+                <input type="password" id="finnhub-key-input" class="earn-key-input" placeholder="Clé API Finnhub…" aria-label="Clé API Finnhub" autocomplete="off" />
+                <button type="button" id="finnhub-key-save-btn" class="earn-key-btn">Enregistrer</button>
+                <a href="https://finnhub.io/register" target="_blank" rel="noopener noreferrer" class="earn-key-link">Obtenir clé gratuite ↗</a>
+              </div>
+            </div>
+
+            <div class="earn-toolbar">
+              <div class="period-selector" id="earn-range-selector" role="group" aria-label="Période Earnings">
+                <button type="button" class="period-btn" data-earn-range="today">Aujourd'hui</button>
+                <button type="button" class="period-btn" data-earn-range="tomorrow">Demain</button>
+                <button type="button" class="period-btn active" data-earn-range="week">Cette semaine</button>
+                <button type="button" class="period-btn" data-earn-range="month">Ce mois</button>
+                <button type="button" class="period-btn" data-earn-range="top10">Mes 10 US</button>
+              </div>
+              <input type="search" id="earn-search-input" class="macro-glossary-search" placeholder="Filtrer ticker (ex. AAPL, NVDA…)" aria-label="Rechercher un ticker" />
+            </div>
+
+            <div id="earn-status-msg" class="earn-status-msg"></div>
+
+            <div class="earn-layout">
+              <div class="earn-table-wrap table-responsive table-scroll-max">
+                <table class="data-table earn-table">
+                  <thead>
+                    <tr>
+                      <th>Société</th>
+                      <th>Date</th>
+                      <th>Heure</th>
+                      <th class="num">EPS Est.</th>
+                      <th class="num">EPS Réal.</th>
+                      <th class="num">Surprise</th>
+                      <th class="num">CA Est.</th>
+                      <th class="num">CA Réal.</th>
+                    </tr>
+                  </thead>
+                  <tbody id="earn-tbody">
+                    <tr><td colspan="8" style="text-align:center;color:#94A3B8;padding:24px;">Collez votre clé gratuite Finnhub ci-dessus pour charger le calendrier en direct.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="earn-side-panel">
+                <div class="earn-side-box">
+                  <h4>Earnings Density</h4>
+                  <p class="sub-card-desc" style="margin:2px 0 8px;">Publications par jour de semaine</p>
+                  <div id="earn-density-chart" style="width:100%;height:190px;"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Détail 4 derniers trimestres EPS Attendu vs Réalisé -->
+            <div id="earn-detail-box" class="earn-detail-box">
+              <div class="macro-sub-head">
+                <div>
+                  <h4 id="earn-detail-title">📈 Historique EPS Attendu vs Réalisé — 4 derniers trimestres</h4>
+                  <p class="sub-card-desc" style="margin:2px 0 0;">Cliquez sur une ligne du tableau ou choisissez une de vos 10 actions US</p>
+                </div>
+                <select id="earn-stock-select" class="pro-select" aria-label="Choisir une action US">
+                  <option value="AAPL">Apple (AAPL)</option>
+                  <option value="NVDA">Nvidia (NVDA)</option>
+                  <option value="MSFT">Microsoft (MSFT)</option>
+                  <option value="AMZN">Amazon (AMZN)</option>
+                  <option value="GOOGL">Alphabet (GOOGL)</option>
+                  <option value="META">Meta (META)</option>
+                  <option value="AVGO">Broadcom (AVGO)</option>
+                  <option value="TSLA">Tesla (TSLA)</option>
+                  <option value="BRK.B">Berkshire (BRK.B)</option>
+                  <option value="LLY">Eli Lilly (LLY)</option>
+                </select>
+              </div>
+              <div id="earn-history-chart" style="width:100%;height:240px;"></div>
             </div>
           </div>
 

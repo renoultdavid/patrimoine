@@ -10470,3 +10470,264 @@ function toggleChartReplay(targetDurationMs = 3200, holdEndMs = 1600) {
     setup();
   }
 })();
+
+
+// ==================== EARNINGS CALENDAR (BLOOMBERG-STYLE / FINNHUB) ====================
+(function initEarningsCalendar() {
+  const KEY_STORAGE = "patrimoine_finnhub_key_v1";
+  const TOP10_SET = new Set(["AAPL", "NVDA", "MSFT", "AMZN", "GOOGL", "META", "AVGO", "TSLA", "BRK.B", "BRK-B", "LLY"]);
+
+  let currentRange = "week";
+  let allEvents = [];
+  let densityChart = null;
+  let historyChart = null;
+
+  const getKey = () => (localStorage.getItem(KEY_STORAGE) || "").trim();
+  const fmtIso = (dt) => dt.toISOString().slice(0, 10);
+  const fmtRev = (v) => {
+    if (!Number.isFinite(v)) return "—";
+    if (Math.abs(v) >= 1e9) return `${(v / 1e9).toFixed(2).replace(".", ",")} Md$`;
+    if (Math.abs(v) >= 1e6) return `${(v / 1e6).toFixed(1).replace(".", ",")} M$`;
+    return `${v.toFixed(0)} $`;
+  };
+  const fmtEps = (v) => (Number.isFinite(v) ? `${v.toFixed(2).replace(".", ",")} $` : "—");
+
+  const getDateBounds = (rangeKey) => {
+    const now = new Date();
+    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const end = new Date(start);
+    if (rangeKey === "today") {
+      // same day
+    } else if (rangeKey === "tomorrow") {
+      start.setDate(start.getDate() + 1);
+      end.setDate(start.getDate());
+    } else if (rangeKey === "week") {
+      const dow = start.getDay();
+      const diffToMon = dow === 0 ? 1 : dow === 6 ? 2 : 1 - dow;
+      start.setDate(start.getDate() + diffToMon);
+      end.setTime(start.getTime());
+      end.setDate(start.getDate() + 4);
+    } else if (rangeKey === "month" || rangeKey === "top10") {
+      end.setDate(end.getDate() + 35);
+    }
+    return { from: fmtIso(start), to: fmtIso(end) };
+  };
+
+  const setup = () => {
+    const keyInput = document.getElementById("finnhub-key-input");
+    const saveBtn = document.getElementById("finnhub-key-save-btn");
+    const statusEl = document.getElementById("earn-status-msg");
+    const tbody = document.getElementById("earn-tbody");
+    const searchEl = document.getElementById("earn-search-input");
+    const stockSel = document.getElementById("earn-stock-select");
+    const detailTitle = document.getElementById("earn-detail-title");
+    if (!tbody) return;
+
+    const setStatus = (msg, cls = "") => {
+      if (!statusEl) return;
+      statusEl.textContent = msg;
+      statusEl.className = "earn-status-msg" + (cls ? " " + cls : "");
+    };
+
+    if (keyInput && getKey()) keyInput.value = getKey();
+
+    const renderDensity = (rows) => {
+      const el = document.getElementById("earn-density-chart");
+      if (!el || typeof echarts === "undefined" || !el.offsetWidth) return;
+      const days = ["Lun", "Mar", "Mer", "Jeu", "Ven"];
+      const counts = [0, 0, 0, 0, 0];
+      rows.forEach((ev) => {
+        if (!ev.date) return;
+        const d = new Date(ev.date + "T12:00:00").getDay(); // 1..5
+        if (d >= 1 && d <= 5) counts[d - 1] += 1;
+      });
+      if (!densityChart) densityChart = echarts.init(el);
+      densityChart.setOption({
+        backgroundColor: "transparent",
+        tooltip: { trigger: "axis", backgroundColor: "rgba(11,15,24,0.95)", borderColor: "rgba(148,163,184,0.28)", textStyle: { color: "#F8FAFC", fontSize: 11.5 } },
+        grid: { left: 28, right: 8, top: 24, bottom: 24 },
+        xAxis: { type: "category", data: days, axisLabel: { color: "#94A3B8", fontSize: 11 } },
+        yAxis: { type: "value", minInterval: 1, axisLabel: { color: "#94A3B8", fontSize: 10 }, splitLine: { lineStyle: { color: "rgba(148,163,184,0.1)" } } },
+        series: [{
+          type: "bar",
+          barWidth: "56%",
+          data: counts,
+          label: { show: true, position: "top", color: "#CBD5E1", fontSize: 11, fontWeight: 700 },
+          itemStyle: { color: "#0284C7", borderRadius: [5, 5, 0, 0] },
+        }],
+      }, true);
+      densityChart.resize();
+    };
+
+    const renderTable = () => {
+      const q = (searchEl?.value || "").trim().toUpperCase();
+      let rows = [...allEvents];
+      if (currentRange === "top10") {
+        rows = rows.filter((ev) => TOP10_SET.has(String(ev.symbol || "").toUpperCase()));
+      }
+      if (q) {
+        rows = rows.filter((ev) => String(ev.symbol || "").toUpperCase().includes(q));
+      }
+      rows.sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
+      renderDensity(rows);
+
+      if (!rows.length) {
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;color:#94A3B8;padding:20px;">Aucune publication trouvée pour ce filtre.</td></tr>`;
+        return;
+      }
+
+      const display = rows.slice(0, 120);
+      tbody.innerHTML = display
+        .map((ev) => {
+          const est = Number(ev.epsEstimate);
+          const act = Number(ev.epsActual);
+          let surpHtml = "—";
+          if (Number.isFinite(est) && Number.isFinite(act) && Math.abs(est) > 0.0001) {
+            const sp = ((act - est) / Math.abs(est)) * 100;
+            const cls = sp >= 0 ? "earn-beat" : "earn-miss";
+            surpHtml = `<span class="${cls}">${sp >= 0 ? "+" : ""}${sp.toFixed(1).replace(".", ",")} %</span>`;
+          }
+          const hr = ev.hour === "bmo" ? "☀ Pré" : ev.hour === "amc" ? "🌙 Après" : "—";
+          const dStr = ev.date ? new Date(ev.date + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) : "—";
+          return `
+            <tr class="earn-row" data-earn-sym="${escapeHtml(ev.symbol || "")}">
+              <td><strong>${escapeHtml(ev.symbol || "")}</strong></td>
+              <td>${dStr}</td>
+              <td style="font-size:11px;color:#94A3B8;">${hr}</td>
+              <td class="num">${fmtEps(est)}</td>
+              <td class="num"><strong>${fmtEps(act)}</strong></td>
+              <td class="num">${surpHtml}</td>
+              <td class="num">${fmtRev(Number(ev.revenueEstimate))}</td>
+              <td class="num">${fmtRev(Number(ev.revenueActual))}</td>
+            </tr>`;
+        })
+        .join("");
+
+      tbody.querySelectorAll("[data-earn-sym]").forEach((tr) => {
+        tr.addEventListener("click", () => {
+          const sym = tr.dataset.earnSym;
+          if (sym) loadStockEarningsHistory(sym);
+        });
+      });
+    };
+
+    const loadStockEarningsHistory = async (sym) => {
+      const key = getKey();
+      const el = document.getElementById("earn-history-chart");
+      if (!key || !el || typeof echarts === "undefined") return;
+      if (detailTitle) detailTitle.textContent = `📈 EPS Attendu vs Réalisé — ${sym} (4 derniers trimestres)`;
+      try {
+        const res = await fetch(`https://finnhub.io/api/v1/stock/earnings?symbol=${encodeURIComponent(sym)}&token=${encodeURIComponent(key)}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = await res.json();
+        const items = (Array.isArray(json) ? json : []).slice(0, 4).reverse();
+        if (!items.length) return;
+        const labels = items.map((x) => `${x.period || ""}`);
+        const ests = items.map((x) => Number(x.estimate ?? 0));
+        const acts = items.map((x) => Number(x.actual ?? 0));
+        if (!historyChart) historyChart = echarts.init(el);
+        historyChart.setOption({
+          backgroundColor: "transparent",
+          tooltip: { trigger: "axis", backgroundColor: "rgba(11,15,24,0.95)", borderColor: "rgba(148,163,184,0.28)", textStyle: { color: "#F8FAFC", fontSize: 11.5 } },
+          legend: { top: 0, textStyle: { color: "#CBD5E1", fontSize: 11 } },
+          grid: { left: 46, right: 16, top: 34, bottom: 26 },
+          xAxis: { type: "category", data: labels, axisLabel: { color: "#94A3B8", fontSize: 10.5 } },
+          yAxis: { type: "value", axisLabel: { color: "#94A3B8", fontSize: 10.5, formatter: (v) => `${v} $` }, splitLine: { lineStyle: { color: "rgba(148,163,184,0.1)" } } },
+          series: [
+            {
+              name: "Attendu (Estimate)",
+              type: "bar",
+              barMaxWidth: 34,
+              data: ests,
+              itemStyle: { color: "#64748B", borderRadius: [5, 5, 0, 0] },
+            },
+            {
+              name: "Réalisé (Actual)",
+              type: "bar",
+              barMaxWidth: 34,
+              data: acts.map((a, i) => ({
+                value: a,
+                itemStyle: { color: a >= ests[i] ? "#10B981" : "#EF4444", borderRadius: [5, 5, 0, 0] },
+              })),
+            },
+          ],
+        }, true);
+        historyChart.resize();
+      } catch (_err) {
+        setStatus(`Impossible de charger l'historique EPS pour ${sym}.`, "err");
+      }
+    };
+
+    const loadCalendar = async () => {
+      const key = getKey();
+      if (!key) {
+        setStatus("Aucune clé Finnhub enregistrée. Créez-en une gratuitement sur finnhub.io/register puis collez-la ci-dessus.");
+        return;
+      }
+      const { from, to } = getDateBounds(currentRange);
+      setStatus(`Chargement des résultats (${from} → ${to})…`);
+      try {
+        const res = await fetch(`https://finnhub.io/api/v1/calendar/earnings?from=${from}&to=${to}&token=${encodeURIComponent(key)}`);
+        if (res.status === 401 || res.status === 403) {
+          setStatus("Clé API Finnhub invalide ou expirée. Vérifiez la clé enregistrée.", "err");
+          return;
+        }
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = await res.json();
+        allEvents = Array.isArray(json?.earningsCalendar) ? json.earningsCalendar : [];
+        setStatus(`${allEvents.length} publications récupérées (${from} → ${to}).`, "ok");
+        renderTable();
+      } catch (_err) {
+        setStatus("Erreur réseau lors de l'appel à Finnhub.", "err");
+      }
+    };
+
+    saveBtn?.addEventListener("click", () => {
+      const val = (keyInput?.value || "").trim();
+      if (!val) {
+        localStorage.removeItem(KEY_STORAGE);
+        setStatus("Clé Finnhub supprimée.");
+        return;
+      }
+      localStorage.setItem(KEY_STORAGE, val);
+      setStatus("Clé enregistrée localement ! Chargement…", "ok");
+      loadCalendar();
+      loadStockEarningsHistory(stockSel?.value || "AAPL");
+    });
+
+    document.querySelectorAll("[data-earn-range]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        currentRange = btn.dataset.earnRange;
+        document.querySelectorAll("[data-earn-range]").forEach((b) =>
+          b.classList.toggle("active", b === btn)
+        );
+        loadCalendar();
+      });
+    });
+
+    searchEl?.addEventListener("input", renderTable);
+    stockSel?.addEventListener("change", () => loadStockEarningsHistory(stockSel.value));
+
+    document.getElementById("tab-btn-indices")?.addEventListener("click", () => {
+      setTimeout(() => {
+        if (getKey()) {
+          if (!allEvents.length) loadCalendar();
+          loadStockEarningsHistory(stockSel?.value || "AAPL");
+        }
+        densityChart?.resize();
+        historyChart?.resize();
+      }, 260);
+    });
+
+    window.addEventListener("resize", () => {
+      densityChart?.resize();
+      historyChart?.resize();
+    });
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", setup);
+  } else {
+    setup();
+  }
+})();

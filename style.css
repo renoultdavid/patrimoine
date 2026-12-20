@@ -5945,3 +5945,128 @@ body.privacy-mode .theme-hero-val:hover {
   border: 1px solid rgba(148, 163, 184, 0.16);
   background: rgba(15, 23, 42, 0.55);
 }
+
+
+/* ==================== EARNINGS CALENDAR (BLOOMBERG-STYLE / FINNHUB) ==================== */
+.earn-key-wrap {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.earn-key-input {
+  width: 175px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: rgba(15, 23, 42, 0.88);
+  color: #F8FAFC;
+  font-size: 11px;
+  font-family: 'JetBrains Mono', monospace;
+  outline: none;
+}
+
+.earn-key-input:focus {
+  border-color: rgba(56, 189, 248, 0.65);
+}
+
+.earn-key-btn {
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(16, 185, 129, 0.5);
+  background: rgba(16, 185, 129, 0.18);
+  color: #6EE7B7;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.earn-key-btn:hover {
+  background: rgba(16, 185, 129, 0.3);
+}
+
+.earn-key-link {
+  font-size: 10.5px;
+  color: #7DD3FC;
+  text-decoration: none;
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  background: rgba(56, 189, 248, 0.1);
+  white-space: nowrap;
+}
+
+.earn-key-link:hover {
+  background: rgba(56, 189, 248, 0.22);
+}
+
+.earn-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.earn-status-msg {
+  font-size: 11px;
+  font-family: 'JetBrains Mono', monospace;
+  color: #94A3B8;
+  margin-bottom: 8px;
+}
+
+.earn-status-msg.err { color: #FCA5A5; }
+.earn-status-msg.ok { color: #6EE7B7; }
+
+.earn-layout {
+  display: grid;
+  grid-template-columns: 1fr 270px;
+  gap: 14px;
+  align-items: start;
+}
+
+@media (max-width: 980px) {
+  .earn-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.earn-table tr.earn-row {
+  cursor: pointer;
+  transition: background 0.14s ease;
+}
+
+.earn-table tr.earn-row:hover {
+  background: rgba(56, 189, 248, 0.1);
+}
+
+.earn-beat {
+  color: #10B981;
+  font-weight: 700;
+}
+
+.earn-miss {
+  color: #EF4444;
+  font-weight: 700;
+}
+
+.earn-side-box {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.earn-side-box h4 {
+  margin: 0;
+  font-size: 13px;
+  color: #F8FAFC;
+}
+
+.earn-detail-box {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(148, 163, 184, 0.14);
+}
