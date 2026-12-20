@@ -9598,7 +9598,7 @@ function toggleChartReplay(targetDurationMs = 3200, holdEndMs = 1600) {
       const results = await Promise.all(
         CORR_ASSETS.map(async (asset) => {
           try {
-            const pts = await fetchRelayChart(asset.symbol, yRange, "1d");
+            const pts = await fetchRelayChart(asset.symbol, yRange);
             return { asset, pts: Array.isArray(pts) ? pts : [] };
           } catch (_e) {
             return { asset, pts: [] };
@@ -9612,8 +9612,12 @@ function toggleChartReplay(targetDurationMs = 3200, holdEndMs = 1600) {
         const m = new Map();
         pts.forEach((p) => {
           if (!p || !Number.isFinite(p.value) || p.value <= 0) return;
-          const d = new Date(p.ts || p.time || p.date).toISOString().slice(0, 10);
-          if (d && d !== "Invalid Da") {
+          const dt = p.dateObj instanceof Date
+            ? p.dateObj
+            : new Date(typeof p.ts === "number" ? (p.ts < 1e12 ? p.ts * 1000 : p.ts) : (p.time || p.date));
+          if (!dt || Number.isNaN(dt.getTime())) return;
+          const d = dt.toISOString().slice(0, 10);
+          if (d) {
             m.set(d, p.value);
             dateSet.add(d);
           }
@@ -9643,9 +9647,41 @@ function toggleChartReplay(targetDurationMs = 3200, holdEndMs = 1600) {
             data: vals,
             lineStyle: { width: 2, color: asset.color },
             itemStyle: { color: asset.color },
+            endLabel: {
+              show: true,
+              formatter: (params) => {
+                const v = Number(params.value);
+                if (!Number.isFinite(v)) return "";
+                const delta = v - 100;
+                return `${asset.name} ${delta >= 0 ? "+" : ""}${delta.toFixed(1).replace(".", ",")}%`;
+              },
+              color: asset.color,
+              fontSize: 10.5,
+              fontWeight: 700,
+              fontFamily: "JetBrains Mono, monospace",
+              distance: 6,
+            },
+            labelLayout: { moveOverlap: "shiftY" },
           };
         })
         .filter(Boolean);
+
+      if (series.length) {
+        series[0].markLine = {
+          silent: true,
+          symbol: "none",
+          lineStyle: { color: "rgba(248, 250, 252, 0.42)", type: "dashed", width: 1.2 },
+          label: {
+            show: true,
+            position: "insideStartTop",
+            formatter: "Base 100 (départ)",
+            color: "#CBD5E1",
+            fontSize: 10,
+            fontFamily: "JetBrains Mono, monospace",
+          },
+          data: [{ yAxis: 100 }],
+        };
+      }
 
       if (!corrChart) corrChart = echarts.init(el);
       corrChart.setOption({
@@ -9659,7 +9695,7 @@ function toggleChartReplay(targetDurationMs = 3200, holdEndMs = 1600) {
             v == null ? "—" : `${Number(v).toFixed(1).replace(".", ",")} (${v >= 100 ? "+" : ""}${(v - 100).toFixed(1).replace(".", ",")} %)`,
         },
         legend: { top: 0, textStyle: { color: "#CBD5E1", fontSize: 11 } },
-        grid: { left: 46, right: 16, top: 34, bottom: 28 },
+        grid: { left: 46, right: 138, top: 34, bottom: 28 },
         xAxis: {
           type: "category",
           data: dates.map((d) => d.slice(5).split("-").reverse().join("/")),
