@@ -362,6 +362,7 @@ function buildPortfolios(data) {
       tag: 'Global',
       subtitle: 'Actions/ETF, Obligations, SCPI, Monétaire, Crypto & Or',
       icon: 'user-check',
+      favicon: 'icons/euro-global.svg',
       brut: davidGlobalBrut,
       pru: davidGlobalPru,
       pv: davidGlobalPvBrut,
@@ -638,9 +639,9 @@ function renderEtfSidebarWidgets() {
 
   const etfItems = [
     { id: 'etf_sp5', ticker: 'SP5.PA', label: 'S&P 500 (AV/PER)', sub: 'Amundi SP5.PA', ref: findEtf('SP5 Av'), iconImg: 'icons/SP500.jpg' },
-    { id: 'etf_cw8', ticker: 'CW8.PA', label: 'MSCI World (CW8)', sub: 'Amundi CW8.PA', ref: findEtf('CW8') },
-    { id: 'etf_ewld', ticker: 'EWLD.PA', label: 'MSCI World (EWLD)', sub: 'Amundi EWLD.PA', ref: findEtf('EWLD') },
-    { id: 'etf_dcam', ticker: 'DCAM.PA', label: 'MSCI World (DCAM)', sub: 'Amundi DCAM.PA', ref: findEtf('DCAM') },
+    { id: 'etf_cw8', ticker: 'CW8.PA', label: 'MSCI World (CW8)', sub: 'Amundi CW8.PA', ref: findEtf('CW8'), iconImg: 'icons/msci-world.svg' },
+    { id: 'etf_ewld', ticker: 'EWLD.PA', label: 'MSCI World (EWLD)', sub: 'Amundi EWLD.PA', ref: findEtf('EWLD'), iconImg: 'icons/msci-world.svg' },
+    { id: 'etf_dcam', ticker: 'DCAM.PA', label: 'MSCI World (DCAM)', sub: 'Amundi DCAM.PA', ref: findEtf('DCAM'), iconImg: 'icons/msci-world.svg' },
     { id: 'etf_aeem', ticker: 'AEEM.PA', label: 'Émergents (AEEM)', sub: 'Amundi AEEM.PA', ref: findEtf('AEEM'), iconImg: 'icons/emergingmarkets.jpg' },
     { id: 'etf_gold', ticker: 'GOLD.MI', label: 'Or Physique (GOLD)', sub: 'Amundi GOLD.MI', ref: findEtf('GOLD'), iconImg: 'icons/gold.jpg' },
   ];
@@ -3232,6 +3233,7 @@ const MACRO_META = {
     tag: 'ETF PEA',
     subtitle: 'MSCI World Capitalisant — Cotation Euronext Paris (CW8.PA)',
     icon: 'globe',
+    iconImg: 'icons/msci-world.svg',
     yahooSymbol: 'CW8.PA',
     decimals: 2,
     unit: ' €',
@@ -3241,6 +3243,7 @@ const MACRO_META = {
     tag: 'ETF PEA',
     subtitle: 'MSCI World Distribuant — Cotation Euronext Paris (EWLD.PA)',
     icon: 'globe',
+    iconImg: 'icons/msci-world.svg',
     yahooSymbol: 'EWLD.PA',
     decimals: 2,
     unit: ' €',
@@ -3250,6 +3253,7 @@ const MACRO_META = {
     tag: 'ETF PEA',
     subtitle: 'MSCI World Capitalisant — Cotation Euronext Paris (DCAM.PA)',
     icon: 'globe',
+    iconImg: 'icons/msci-world.svg',
     yahooSymbol: 'DCAM.PA',
     decimals: 2,
     unit: ' €',
@@ -7986,29 +7990,30 @@ const TOP10_STOCK_IDS = [
   "stock_lly",
 ];
 
-function initTop10Sidebar() {
-  const btn = document.getElementById("top10-toggle-btn");
-  const list = document.getElementById("top10-sidebar-list");
+function bindSimpleSidebarCollapse(btnId, listId, storageKey, onExpand) {
+  const btn = document.getElementById(btnId);
+  const list = document.getElementById(listId);
   if (!btn || !list || btn.dataset.bound) return;
   btn.dataset.bound = "1";
-
   let expanded = false;
-  try {
-    expanded = localStorage.getItem("patrimoine_top10_open") === "1";
-  } catch (_) {}
-
+  try { expanded = localStorage.getItem(storageKey) === "1"; } catch (_) {}
   const apply = (open) => {
     btn.setAttribute("aria-expanded", open ? "true" : "false");
     list.classList.toggle("hidden", !open);
-    if (open) renderTop10SidebarWidgets();
+    if (open && onExpand) onExpand();
   };
-
   apply(expanded);
   btn.addEventListener("click", () => {
     expanded = !expanded;
-    try { localStorage.setItem("patrimoine_top10_open", expanded ? "1" : "0"); } catch (_) {}
+    try { localStorage.setItem(storageKey, expanded ? "1" : "0"); } catch (_) {}
     apply(expanded);
   });
+}
+
+function initTop10Sidebar() {
+  bindSimpleSidebarCollapse("macro-toggle-btn", "macro-list", "patrimoine_macro_open");
+  bindSimpleSidebarCollapse("etfs-toggle-btn", "etf-sidebar-list", "patrimoine_etfs_open");
+  bindSimpleSidebarCollapse("top10-toggle-btn", "top10-sidebar-list", "patrimoine_top10_open", renderTop10SidebarWidgets);
 }
 
 function renderTop10SidebarWidgets() {

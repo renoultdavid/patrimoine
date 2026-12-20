@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="eurBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0F172A"/>
+      <stop offset="100%" stop-color="#1E3A8A"/>
+    </linearGradient>
+    <linearGradient id="eurGlyph" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#10B981"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="url(#eurBg)"/>
+  <rect x="6" y="6" width="116" height="116" rx="23" fill="none" stroke="url(#eurGlyph)" stroke-width="3.5" opacity="0.65"/>
+  <text x="62" y="96" text-anchor="middle" fill="url(#eurGlyph)" font-family="Inter, Arial, sans-serif" font-size="88" font-weight="800">€</text>
+</svg>
+

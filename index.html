@@ -24,13 +24,13 @@
     rel="stylesheet" />
 
   <!-- Stylesheet -->
-  <link rel="stylesheet" href="style.css?v=20261220f" />
+  <link rel="stylesheet" href="style.css?v=20261220i" />
 
   <!-- CDN Libraries: Apache ECharts, PapaParse, Lucide Icons -->
   <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js" defer></script>
-  <script src="app.js?v=20261220h" defer></script>
+  <script src="app.js?v=20261220i" defer></script>
 </head>
 
 <body>
@@ -67,13 +67,34 @@
           </div>
         </section>
 
-        <!-- Section: Indices & Macro -->
+        <!-- Section: Indices & Macro (repliable) -->
         <section class="sidebar-section" aria-labelledby="macro-heading">
-          <div class="section-label-row">
-            <h2 id="macro-heading" class="section-label">Indices &amp; Macro</h2>
-            <span class="live-dot" title="Flux en direct"></span>
+          <button type="button" id="macro-toggle-btn" class="collapsible-section-btn" aria-expanded="false" aria-controls="macro-list">
+            <span class="section-label-row" style="width:100%;margin:0;">
+              <span id="macro-heading" class="section-label" style="display:inline-flex;align-items:center;gap:5px;">
+                <i data-lucide="chevron-right" class="collapse-chev" style="width:13px;height:13px;transition:transform 0.2s ease;"></i>
+                Indices &amp; Macro
+              </span>
+              <span class="live-dot" title="Flux en direct"></span>
+            </span>
+          </button>
+          <div id="macro-list" class="macro-list hidden" style="margin-top:8px;">
+            <!-- Populated dynamically by app.js -->
           </div>
-          <div id="macro-list" class="macro-list">
+        </section>
+
+        <!-- Section: Mes ETFs (15 min) (repliable, au-dessus du Top 10 US) -->
+        <section class="sidebar-section" aria-labelledby="etfs-heading">
+          <button type="button" id="etfs-toggle-btn" class="collapsible-section-btn" aria-expanded="false" aria-controls="etf-sidebar-list">
+            <span class="section-label-row" style="width:100%;margin:0;">
+              <span id="etfs-heading" class="section-label" style="display:inline-flex;align-items:center;gap:5px;">
+                <i data-lucide="chevron-right" class="collapse-chev" style="width:13px;height:13px;transition:transform 0.2s ease;"></i>
+                Mes ETFs (15 min)
+              </span>
+              <span class="pill-count">6</span>
+            </span>
+          </button>
+          <div id="etf-sidebar-list" class="macro-list hidden" style="margin-top:8px;">
             <!-- Populated dynamically by app.js -->
           </div>
         </section>
@@ -83,7 +104,7 @@
           <button type="button" id="top10-toggle-btn" class="collapsible-section-btn" aria-expanded="false" aria-controls="top10-sidebar-list">
             <span class="section-label-row" style="width:100%;margin:0;">
               <span id="top10-heading" class="section-label" style="display:inline-flex;align-items:center;gap:5px;">
-                <i data-lucide="chevron-right" id="top10-chevron" style="width:13px;height:13px;transition:transform 0.2s ease;"></i>
+                <i data-lucide="chevron-right" class="collapse-chev" id="top10-chevron" style="width:13px;height:13px;transition:transform 0.2s ease;"></i>
                 Top 10 US (15 min)
               </span>
               <span class="pill-count">10</span>
@@ -91,17 +112,6 @@
           </button>
           <div id="top10-sidebar-list" class="macro-list hidden" style="margin-top:8px;">
             <!-- Populated dynamically when expanded -->
-          </div>
-        </section>
-
-        <!-- Section: Mes ETFs (15 min) -->
-        <section class="sidebar-section" aria-labelledby="etfs-heading">
-          <div class="section-label-row">
-            <h2 id="etfs-heading" class="section-label">Mes ETFs (15 min)</h2>
-            <span class="pill-count">6</span>
-          </div>
-          <div id="etf-sidebar-list" class="macro-list">
-            <!-- Populated dynamically by app.js -->
           </div>
         </section>
       </div>

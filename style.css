@@ -3574,8 +3574,24 @@ html, body {
   opacity: 0.9;
 }
 
-.collapsible-section-btn[aria-expanded="true"] #top10-chevron {
+.collapsible-section-btn[aria-expanded="true"] #top10-chevron,
+.collapsible-section-btn[aria-expanded="true"] .collapse-chev {
   transform: rotate(90deg);
+}
+
+.portfolio-mini-icon img[src*="Bitcoin"],
+.portfolio-mini-icon img[src*="euro-global"] {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  padding: 0 !important;
+  border-radius: 6px;
+}
+
+.portfolio-mini-icon {
+  width: 28px !important;
+  height: 28px !important;
+  overflow: hidden;
 }
 
 /* ==================== LIGHT THEME (CLAIR / SOMBRE) ==================== */
