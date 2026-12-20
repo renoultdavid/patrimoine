@@ -7035,3 +7035,206 @@ body.privacy-mode .theme-hero-val:hover {
   line-height: 1.45;
   flex: 1 1 280px;
 }
+
+
+.ta-asset-id-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.38);
+  color: #F8FAFC;
+  font-size: 11px;
+  font-family: 'Inter', -apple-system, sans-serif;
+  white-space: nowrap;
+}
+
+.ta-asset-id-pill img {
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
+  object-fit: cover;
+}
+
+.ta-asset-id-price {
+  font-family: 'JetBrains Mono', monospace;
+  color: #7DD3FC;
+  font-weight: 700;
+}
+
+
+/* ==================== CONCLUSIONS MATHÉMATIQUES, SCÉNARIOS, MTF & LÉGENDE ==================== */
+.ta-math-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  font-family: 'Inter', -apple-system, sans-serif;
+}
+
+@media (max-width: 1050px) {
+  .ta-math-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .ta-math-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.ta-math-box {
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 10.5px;
+  color: #CBD5E1;
+  line-height: 1.38;
+}
+
+.ta-math-box strong {
+  color: #F8FAFC;
+  font-size: 10.5px;
+}
+
+.ta-math-box.bull { border-color: rgba(16, 185, 129, 0.4); background: rgba(16, 185, 129, 0.08); }
+.ta-math-box.bear { border-color: rgba(239, 68, 68, 0.4); background: rgba(239, 68, 68, 0.08); }
+
+.ta-mtf-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.ta-mtf-pill {
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-size: 9.5px;
+  font-weight: 700;
+  font-family: 'JetBrains Mono', monospace;
+  background: rgba(30, 41, 59, 0.75);
+  color: #94A3B8;
+}
+
+.ta-mtf-pill.bull { background: rgba(16, 185, 129, 0.16); color: #6EE7B7; }
+.ta-mtf-pill.bear { background: rgba(239, 68, 68, 0.16); color: #FCA5A5; }
+
+.ta-scenarios-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  font-family: 'Inter', -apple-system, sans-serif;
+}
+
+@media (max-width: 760px) {
+  .ta-scenarios-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+.ta-scen {
+  padding: 7px 10px;
+  border-radius: 9px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: #E2E8F0;
+}
+
+.ta-scen.bull {
+  background: rgba(16, 185, 129, 0.1);
+  border: 1px solid rgba(16, 185, 129, 0.3);
+}
+
+.ta-scen.bear {
+  background: rgba(239, 68, 68, 0.1);
+  border: 1px solid rgba(239, 68, 68, 0.3);
+}
+
+.ta-legend-bar {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  font-size: 10px;
+  color: #94A3B8;
+  font-family: 'Inter', -apple-system, sans-serif;
+  padding-top: 4px;
+  border-top: 1px solid rgba(148, 163, 184, 0.12);
+}
+
+.ta-legend-bar span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.ta-legend-bar i {
+  display: inline-block;
+  width: 12px;
+  height: 3px;
+  border-radius: 2px;
+}
+
+
+/* ==================== BILAN "EN CLAIR" + DÉTAILS REPLIABLES ==================== */
+.ta-strip-top-row {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ta-conf-pill {
+  font-size: 10.5px;
+  font-family: 'JetBrains Mono', monospace;
+  color: #CBD5E1;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(30, 41, 59, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+}
+
+.ta-plain-summary {
+  width: 100%;
+  padding: 10px 13px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.1), rgba(15, 23, 42, 0.85));
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  border-left: 3px solid #38BDF8;
+  font-family: 'Inter', -apple-system, sans-serif;
+}
+
+.ta-plain-kicker {
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: #7DD3FC;
+  margin-bottom: 4px;
+}
+
+.ta-plain-summary p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: #F1F5F9;
+}
+
+.ta-details-collapse {
+  width: 100%;
+}
+
+.ta-details-collapse.hidden {
+  display: none !important;
+}

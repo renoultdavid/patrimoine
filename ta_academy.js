@@ -519,7 +519,8 @@
 // ==================== OVERLAY LIVE "🎯 ZONES AT" SUR LE GRAPHIQUE SIMPLIFIÉ ====================
 (function initLiveTaOverlay() {
   let active = false;
-  const layers = { sr: true, ma: true, bb: true, trend: true, events: true, candle: false };
+  let showDetails = false;
+  const layers = { sr: true, ma: true, bb: true, fibo: true, trend: true, reg: false, events: true, candle: false };
 
   const ZOOM_TIPS = {
     "1J": "Zoom 1J : beaucoup de bruit à court terme. Utile pour sentir la séance du jour ; passez en 1M ou 3M pour des supports/résistances plus fiables.",
@@ -627,24 +628,153 @@
       activePts.some((p) => Number.isFinite(p?.open) && Number.isFinite(p?.high) && Number.isFinite(p?.low));
     const useCandle = layers.candle && canCandle;
 
+    // ==================== CALCULS MATHÉMATIQUES AVANCÉS (FIBO, MACD, DIVERGENCE RSI, RÉGRESSION) ====================
+    const fiboSpan = res - sup;
+    const minPosF = vals.indexOf(sup);
+    const maxPosF = vals.indexOf(res);
+    const isDownSwing = maxPosF < minPosF; // sommet avant creux -> retracements vers le haut depuis le creux
+    const fib382 = isDownSwing ? sup + fiboSpan * 0.382 : res - fiboSpan * 0.382;
+    const fib500 = isDownSwing ? sup + fiboSpan * 0.500 : res - fiboSpan * 0.500;
+    const fib618 = isDownSwing ? sup + fiboSpan * 0.618 : res - fiboSpan * 0.618;
+
+    // EMA helper & MACD (12 / 26 / 9)
+    const calcEma = (arr, span) => {
+      const k = 2 / (span + 1);
+      const out = [];
+      let prev = arr[0];
+      for (let i = 0; i < arr.length; i++) {
+        const v = Number.isFinite(arr[i]) ? arr[i] : prev;
+        prev = i === 0 ? v : v * k + prev * (1 - k);
+        out.push(prev);
+      }
+      return out;
+    };
+    const ema12 = calcEma(valid, 12);
+    const ema26 = calcEma(valid, 26);
+    const macdLine = ema12.map((v, i) => v - ema26[i]);
+    const sigLine = calcEma(macdLine, 9);
+    const macdLast = macdLine[macdLine.length - 1];
+    const sigLast = sigLine[sigLine.length - 1];
+    const macdHist = macdLast - sigLast;
+    const macdPrevHist = macdLine.length >= 2 ? macdLine[macdLine.length - 2] - sigLine[sigLine.length - 2] : macdHist;
+    const macdCrossTxt =
+      macdPrevHist < 0 && macdHist >= 0 ? "Croisement haussier ↑" :
+      macdPrevHist > 0 && macdHist <= 0 ? "Croisement baissier ↓" :
+      macdHist >= 0 ? "Momentum haussier" : "Momentum baissier";
+
+    // Divergence RSI simple (comparaison 1re moitié vs 2e moitié)
+    const calcRsiSimple = (arr) => {
+      if (arr.length < 6) return 50;
+      let gg = 0, ll = 0;
+      const w = arr.slice(-15);
+      for (let i = 1; i < w.length; i++) {
+        const d = w[i] - w[i - 1];
+        if (d >= 0) gg += d; else ll -= d;
+      }
+      return ll === 0 ? 100 : 100 - 100 / (1 + gg / ll);
+    };
+    const half = Math.floor(valid.length / 2);
+    let rsiDivTxt = "Aucune divergence détectée";
+    let rsiDivCls = "neutral";
+    if (half >= 10) {
+      const p1Min = Math.min(...valid.slice(0, half));
+      const p2Min = Math.min(...valid.slice(half));
+      const p1Max = Math.max(...valid.slice(0, half));
+      const p2Max = Math.max(...valid.slice(half));
+      const r1 = calcRsiSimple(valid.slice(0, half));
+      const r2 = calcRsiSimple(valid.slice(half));
+      if (p2Min < p1Min && r2 > r1 + 4) {
+        rsiDivTxt = "Divergence haussière (prix ↓ mais RSI ↑ → essoufflement des vendeurs)";
+        rsiDivCls = "bull";
+      } else if (p2Max > p1Max && r2 < r1 - 4) {
+        rsiDivTxt = "Divergence baissière (prix ↑ mais RSI ↓ → essoufflement des acheteurs)";
+        rsiDivCls = "bear";
+      }
+    }
+
+    // Régression linéaire sur la 2e moitié (pente & R²)
+    const regSlice = valid.slice(-Math.min(40, valid.length));
+    const nR = regSlice.length;
+    let sumX = 0, sumY = 0, sumXY = 0, sumX2 = 0;
+    for (let i = 0; i < nR; i++) {
+      sumX += i; sumY += regSlice[i]; sumXY += i * regSlice[i]; sumX2 += i * i;
+    }
+    const denom = nR * sumX2 - sumX * sumX;
+    const slope = denom !== 0 ? (nR * sumXY - sumX * sumY) / denom : 0;
+    const intercept = nR > 0 ? (sumY - slope * sumX) / nR : last;
+    const meanY = nR > 0 ? sumY / nR : last;
+    let ssTot = 0, ssRes = 0;
+    for (let i = 0; i < nR; i++) {
+      const yhat = intercept + slope * i;
+      ssTot += Math.pow(regSlice[i] - meanY, 2);
+      ssRes += Math.pow(regSlice[i] - yhat, 2);
+    }
+    const r2 = ssTot > 0 ? Math.max(0, 1 - ssRes / ssTot) : 0;
+    const slopePctTotal = meanY > 0 ? ((slope * nR) / meanY) * 100 : 0;
+    const regData = new Array(vals.length).fill(null);
+    const startIdxReg = Math.max(0, vals.length - nR);
+    for (let i = 0; i < nR; i++) {
+      regData[startIdxReg + i] = Number((intercept + slope * i).toFixed(2));
+    }
+
+    // Confluence Multi-Timeframe (à partir du cache local déjà chargé)
+    const mtfDefs = [
+      { k: "1J", label: "1J" },
+      { k: "1S", label: "1S" },
+      { k: "1M", label: "1M" },
+      { k: "1Y", label: "1AN" },
+    ];
+    const mtfHtml = state?.selectedMacroId
+      ? mtfDefs.map((tf) => {
+          const ptsTf = state?.macroHistoryCache?.[`${state.selectedMacroId}_${tf.k}`] || [];
+          if (ptsTf.length < 5) {
+            return `<span class="ta-mtf-pill muted" title="Ouvrez ${tf.label} une fois pour l'analyser">${tf.label} · —</span>`;
+          }
+          const vTf = ptsTf.map((p) => Number(p.value)).filter(Number.isFinite);
+          const avgTf = vTf.reduce((s, x) => s + x, 0) / vTf.length;
+          const lastTf = vTf[vTf.length - 1];
+          const up = lastTf >= avgTf;
+          return `<span class="ta-mtf-pill ${up ? "bull" : "bear"}" title="Dernier cours ${up ? "au-dessus" : "sous"} la moyenne sur ${tf.label}">${tf.label} ${up ? "🟢" : "🔴"}</span>`;
+        }).join("")
+      : "";
+
     // Clone léger pour ne jamais muter window.__cleanMainChartOption
-    const markLineCfg = layers.sr
-      ? {
-          silent: true,
-          symbol: "none",
-          data: [
-            {
-              yAxis: sup,
-              lineStyle: { color: "#10B981", type: "dashed", width: 1.8 },
-              label: { formatter: `Support ${fmt(sup)}`, color: "#6EE7B7", fontSize: 10.5, fontWeight: 700, position: "insideStartTop" },
-            },
-            {
-              yAxis: res,
-              lineStyle: { color: "#EF4444", type: "dashed", width: 1.8 },
-              label: { formatter: `Résistance ${fmt(res)}`, color: "#FCA5A5", fontSize: 10.5, fontWeight: 700, position: "insideStartTop" },
-            },
-          ],
+    const markLinesArr = [];
+    if (layers.sr) {
+      markLinesArr.push(
+        {
+          yAxis: sup,
+          lineStyle: { color: "#10B981", type: "dashed", width: 1.8 },
+          label: { formatter: `Support ${fmt(sup)}`, color: "#6EE7B7", fontSize: 10.5, fontWeight: 700, position: "insideStartTop" },
+        },
+        {
+          yAxis: res,
+          lineStyle: { color: "#EF4444", type: "dashed", width: 1.8 },
+          label: { formatter: `Résistance ${fmt(res)}`, color: "#FCA5A5", fontSize: 10.5, fontWeight: 700, position: "insideStartTop" },
         }
+      );
+    }
+    if (layers.fibo && fiboSpan > 0) {
+      markLinesArr.push(
+        {
+          yAxis: fib382,
+          lineStyle: { color: "rgba(251,191,36,0.65)", type: "dotted", width: 1.2 },
+          label: { formatter: `Fibo 38,2% ${fmt(fib382)}`, color: "#FDE68A", fontSize: 9.5, position: "insideEndTop" },
+        },
+        {
+          yAxis: fib500,
+          lineStyle: { color: "rgba(249,115,22,0.7)", type: "dotted", width: 1.3 },
+          label: { formatter: `Fibo 50% ${fmt(fib500)}`, color: "#FDBA74", fontSize: 9.5, position: "insideEndTop" },
+        },
+        {
+          yAxis: fib618,
+          lineStyle: { color: "rgba(236,72,153,0.72)", type: "dotted", width: 1.3 },
+          label: { formatter: `Fibo 61,8% ${fmt(fib618)}`, color: "#F9A8D4", fontSize: 9.5, position: "insideEndTop" },
+        }
+      );
+    }
+    const markLineCfg = markLinesArr.length
+      ? { silent: true, symbol: "none", data: markLinesArr }
       : undefined;
 
     const baseSeries = useCandle
@@ -706,6 +836,16 @@
         lineStyle: { color: "#38BDF8", width: 1.8, type: "dotted" },
         itemStyle: { color: "#38BDF8" },
         z: 6,
+      });
+    }
+    if (layers.reg) {
+      nextSeries.push({
+        name: "Régression linéaire",
+        type: "line",
+        showSymbol: false,
+        data: regData,
+        lineStyle: { color: "#F8FAFC", width: 1.8, type: "dashed" },
+        z: 7,
       });
     }
 
@@ -928,34 +1068,108 @@
       else if (score <= -2) { verdict = `Biais baissier${rsiTag}`; verdictCls = "bear"; }
       else if (score === -1) { verdict = `Biais prudent${rsiTag}`; verdictCls = "bear"; }
 
+      const assetName = meta?.name || state?.selectedPortfolioId || "";
+      const assetLogo = meta?.iconImg || "";
+      const assetBadgeHtml = assetName
+        ? `<span class="ta-asset-id-pill">${assetLogo ? `<img src="${assetLogo}" alt="${assetName}" />` : ""}<strong>${assetName}</strong> <span class="ta-asset-id-price">${fmt(last)}</span></span>`
+        : "";
+
+      // ==================== BILAN HUMAIN "EN CLAIR" (5 phrases simples, zéro jargon) ====================
+      const s1 = Number.isFinite(lastMa)
+        ? (last >= lastMa
+          ? `Sur la période <strong>${state?.period || "actuelle"}</strong>, <strong>${assetName}</strong> affiche une dynamique plutôt <strong>positive</strong> : son cours (${fmt(last)}) reste au-dessus de sa tendance moyenne (${fmt(lastMa)}).`
+          : `Sur la période <strong>${state?.period || "actuelle"}</strong>, <strong>${assetName}</strong> traverse une phase <strong>prudente</strong> : son cours (${fmt(last)}) évolue sous sa tendance moyenne (${fmt(lastMa)}).`)
+        : `Sur la période <strong>${state?.period || "actuelle"}</strong>, <strong>${assetName}</strong> cote actuellement <strong>${fmt(last)}</strong>.`;
+
+      const s2 = posPct >= 80
+        ? `Il se situe tout en haut de sa zone récente (${fmt(sup)} à ${fmt(res)}) : il faudra une franche poussée pour dépasser ce plafond.`
+        : posPct <= 20
+          ? `Il se rapproche de son plancher récent (${fmt(sup)}), une zone souvent défendue par les acheteurs mais sensible en cas de cassure.`
+          : `Il évolue au milieu de sa fourchette récente (entre <strong>${fmt(sup)}</strong> et <strong>${fmt(res)}</strong>), sans excès immédiat.`;
+
+      const s3 = isSqueeze
+        ? `Les écarts de prix se sont fortement resserrés récemment : statistiquement, ce calme précède souvent un <strong>mouvement plus marqué</strong> (à la hausse comme à la baisse).`
+        : rsi <= 30
+          ? `La baisse récente a été rapide (RSI à ${Math.round(rsi)}), ce qui ouvre la porte à un <strong>rebond technique</strong> mais ne garantit pas encore la fin du repli.`
+          : rsi >= 70
+            ? `La hausse récente a été rapide (RSI à ${Math.round(rsi)}), ce qui invite à la prudence face à de possibles <strong>prises de bénéfices</strong>.`
+            : `Le rythme d'évolution reste <strong>équilibré</strong> (RSI ${Math.round(rsi)}) et le momentum court terme est ${macdHist >= 0 ? "plutôt porteur" : "plutôt en retrait"}.`;
+
+      const s4 = r2 >= 0.45
+        ? `La direction récente est assez nette (régression à <strong>${slopePctTotal >= 0 ? "+" : ""}${slopePctTotal.toFixed(1).replace(".", ",")} %</strong>, fiabilité statistique <strong>R² = ${r2.toFixed(2).replace(".", ",")}</strong>).`
+        : `La direction récente reste encore hésitante ou en zigzag (fiabilité <strong>R² = ${r2.toFixed(2).replace(".", ",")}</strong>) : évitez de tirer une conclusion hâtive sur ce seul zoom.`;
+
+      const s5 = macdHist >= 0 && last >= (lastMa || 0)
+        ? `<strong>À retenir :</strong> tant que le cours tient au-dessus de <strong>${fmt(lastMa || sup)}</strong>, le scénario reste constructif avec un œil vers <strong>${fmt(res)}</strong> ; une cassure sous <strong>${fmt(sup)}</strong> inviterait à patienter.`
+        : `<strong>À retenir :</strong> attendez un retour durable au-dessus de <strong>${fmt(lastMa || fib382)}</strong> pour confirmer une vraie reprise ; en dessous de <strong>${fmt(sup)}</strong>, la prudence s'impose.`;
+
+      const summaryParagraph = `${s1} ${s2} ${s3} ${s4} ${s5}`;
+
       strip.innerHTML = `
-        <button type="button" class="ta-live-term" data-ta-term="support">
-          <strong style="color:#6EE7B7;">Support</strong> ${fmt(sup)}
-        </button>
-        <button type="button" class="ta-live-term" data-ta-term="resist">
-          <strong style="color:#FCA5A5;">Résistance</strong> ${fmt(res)}
-        </button>
-        <button type="button" class="ta-live-term" data-ta-term="mm">
-          <strong style="color:#FACC15;">MM${winSize}</strong> ${fmt(lastMa)}
-        </button>
-        <button type="button" class="ta-live-term" data-ta-term="rsi">
-          <strong>RSI</strong> <span style="color:${rsiCol};">${Math.round(rsi)} (${rsiLbl})</span>
-        </button>
-        <span><strong>Confluence :</strong> ${confScore}/10</span>
-        <div class="ta-live-toggles">
-          <button type="button" class="ta-live-pill${layers.sr ? " active" : ""}" data-tl="sr" title="Afficher/masquer Support & Résistance">S/R</button>
-          <button type="button" class="ta-live-pill${layers.ma ? " active" : ""}" data-tl="ma" title="Afficher/masquer la Moyenne Mobile">MM</button>
-          <button type="button" class="ta-live-pill${layers.bb ? " active" : ""}" data-tl="bb" title="Afficher/masquer les Bandes de Bollinger (±2 écarts-types)">Bollinger</button>
-          <button type="button" class="ta-live-pill${layers.trend ? " active" : ""}" data-tl="trend" title="Afficher/masquer la droite de tendance">Tendance</button>
-          <button type="button" class="ta-live-pill${layers.events ? " active" : ""}" data-tl="events" title="Entourer automatiquement les croisements et sommets/creux clés">🔍 Points clés</button>
-          ${canCandle ? `<button type="button" class="ta-live-pill${layers.candle ? " active" : ""}" data-tl="candle" title="Basculer entre courbe et bougies japonaises natives">🕯️ Bougies</button>` : ""}
-        </div>
-        <div class="ta-live-verdict">
+        <div class="ta-strip-top-row">
+          ${assetBadgeHtml}
           <span class="ta-verdict-badge ${verdictCls}">${verdict}</span>
-          <span class="ta-verdict-text">${pointsRead.join(" ")}</span>
+          <span class="ta-conf-pill">Confluence : <strong>${confScore}/10</strong></span>
+          <div class="ta-live-toggles">
+            <button type="button" class="ta-live-pill${layers.sr ? " active" : ""}" data-tl="sr" title="Support & Résistance">S/R</button>
+            <button type="button" class="ta-live-pill${layers.ma ? " active" : ""}" data-tl="ma" title="Moyenne Mobile">MM</button>
+            <button type="button" class="ta-live-pill${layers.bb ? " active" : ""}" data-tl="bb" title="Bandes de Bollinger">Bollinger</button>
+            <button type="button" class="ta-live-pill${layers.fibo ? " active" : ""}" data-tl="fibo" title="Fibonacci">Fibo</button>
+            <button type="button" class="ta-live-pill${layers.trend ? " active" : ""}" data-tl="trend" title="Tendance auto">Tendance</button>
+            <button type="button" class="ta-live-pill${layers.reg ? " active" : ""}" data-tl="reg" title="Régression linéaire">Régression</button>
+            <button type="button" class="ta-live-pill${layers.events ? " active" : ""}" data-tl="events" title="Cercles points clés">🔍 Points</button>
+            ${canCandle
+              ? `<button type="button" class="ta-live-pill${layers.candle ? " active" : ""}" data-tl="candle" title="Bougies japonaises natives">🕯️ Bougies</button>`
+              : `<button type="button" class="ta-live-pill" disabled title="Bougies natives dispo sur actions/indices Yahoo — utilisez « Chandeliers TV » pour la crypto" style="opacity:0.45;cursor:help;">🕯️ TV</button>`}
+            <button type="button" class="ta-live-pill${showDetails ? " active" : ""}" id="ta-details-toggle-btn" title="Afficher/masquer les indicateurs techniques détaillés">${showDetails ? "▾ Masquer détails" : "▸ Détails maths"}</button>
+          </div>
         </div>
-        ${layers.events && detectedEvents.length ? `<div class="ta-zoom-tip">🔍 <strong>${detectedEvents.length} zones entourées sur le graphique :</strong> ${detectedEvents.map((ev) => `${ev.name} (${fmt(ev.coord[1])})`).join(" · ")}</div>` : ""}
-        <div class="ta-zoom-tip">💡 ${zTip} <em>(Molette ou barre du bas pour zoomer.)</em></div>
+
+        <div class="ta-plain-summary">
+          <div class="ta-plain-kicker">📝 En clair — Ce qu'il faut retenir</div>
+          <p>${summaryParagraph}</p>
+        </div>
+
+        <div class="ta-details-collapse${showDetails ? "" : " hidden"}">
+          <div class="ta-math-grid">
+            <div class="ta-math-box">
+              <strong>📊 MACD (12/26/9) <button type="button" class="pro-info-btn nsd-q" data-ta-term="macd">?</button></strong>
+              <span>${macdCrossTxt} (hist. ${macdHist >= 0 ? "+" : ""}${macdHist.toFixed(dec > 2 ? 3 : 2).replace(".", ",")})</span>
+            </div>
+            <div class="ta-math-box ${rsiDivCls}">
+              <strong>🧬 Divergence RSI <button type="button" class="pro-info-btn nsd-q" data-ta-term="rsidiv">?</button></strong>
+              <span>${rsiDivTxt}</span>
+            </div>
+            <div class="ta-math-box">
+              <strong>📐 Régression linéaire <button type="button" class="pro-info-btn nsd-q" data-ta-term="reg">?</button></strong>
+              <span>Pente ${slopePctTotal >= 0 ? "+" : ""}${slopePctTotal.toFixed(1).replace(".", ",")} % sur ${nR} pts · R² = ${r2.toFixed(2).replace(".", ",")}</span>
+            </div>
+            ${mtfHtml ? `<div class="ta-math-box"><strong>⏱️ Multi-Timeframe <button type="button" class="pro-info-btn nsd-q" data-ta-term="mtf">?</button></strong><div class="ta-mtf-row">${mtfHtml}</div></div>` : ""}
+          </div>
+          <div class="ta-scenarios-row" style="margin-top:8px;">
+            <div class="ta-scen bull">
+              <strong>🟢 Scénario haussier :</strong>
+              au-dessus de <strong>${fmt(Math.max(lastMa || last, fib382))}</strong> → objectifs <strong>${fmt(fib500)}</strong> puis <strong>${fmt(res)}</strong>.
+            </div>
+            <div class="ta-scen bear">
+              <strong>🔴 Scénario baissier / Invalidation :</strong>
+              cassure sous <strong>${fmt(sup)}</strong> → le rebond est invalidé, prudence.
+            </div>
+          </div>
+          <div class="ta-legend-bar" style="margin-top:8px;">
+            <span><i style="background:#10B981;"></i>Support</span>
+            <span><i style="background:#EF4444;"></i>Résistance</span>
+            <span><i style="background:#FACC15;"></i>MM${winSize}</span>
+            <span><i style="background:#A78BFA;"></i>Bollinger (±2σ)</span>
+            <span><i style="background:#F59E0B;"></i>Fibo</span>
+            <span><i style="background:#38BDF8;"></i>Tendance auto</span>
+            <span><i style="background:#F8FAFC;"></i>Régression</span>
+            <button type="button" class="ta-live-term" data-ta-term="fibo" style="margin-left:auto;">? Fibo</button>
+            <button type="button" class="ta-live-term" data-ta-term="bollinger">? Bollinger</button>
+            <button type="button" class="ta-live-term" data-ta-term="rsi">? RSI</button>
+          </div>
+          <div class="ta-zoom-tip" style="margin-top:6px;">💡 ${zTip} <em>(Molette ou barre du bas pour zoomer.)</em></div>
+        </div>
       `;
       const TERM_DEFS = {
         support: {
@@ -978,7 +1192,41 @@
           body: "Compare la force moyenne des hausses récentes à celle des baisses récentes sur 14 périodes.",
           tip: "Repère : < 30 = survente (baisse exagérée) · 30–70 = zone neutre · > 70 = surachat (hausse rapide).",
         },
+        macd: {
+          title: "📊 MACD (12 / 26 / 9)",
+          body: "Mesure l'accélération ou le freinage de la tendance en comparant une moyenne rapide (12) et une moyenne lente (26). L'histogramme montre l'écart avec la ligne de signal (9).",
+          tip: "Lecture simple : histogramme positif = élan acheteur ; négatif = élan vendeur ; changement de signe = virage de dynamique.",
+        },
+        rsidiv: {
+          title: "🧬 Divergence RSI",
+          body: "Détecte un désaccord entre le prix et le RSI. Par exemple, si le prix fait un nouveau plus bas mais que le RSI remonte, les vendeurs s'essoufflent.",
+          tip: "Signal d'alerte précoce très surveillé pour repérer la fin possible d'une baisse ou d'une hausse.",
+        },
+        reg: {
+          title: "📐 Régression linéaire & R²",
+          body: "Trace la droite statistique qui résume au mieux les derniers points. Le score R² (de 0 à 1) indique si les prix suivent vraiment cette droite ou évoluent en zigzag.",
+          tip: "Repère : R² > 0,60 = tendance propre · R² < 0,30 = marché hésitant.",
+        },
+        mtf: {
+          title: "⏱️ Confluence Multi-Timeframe",
+          body: "Compare en un coup d'œil si l'actif est au-dessus (vert) ou sous (rouge) sa moyenne sur plusieurs échelles : 1J, 1S, 1M et 1AN.",
+          tip: "Règle d'or : les signaux sont plus solides quand toutes les pastilles vont dans le même sens.",
+        },
+        fibo: {
+          title: "📏 Retracements de Fibonacci (38,2 % / 50 % / 61,8 %)",
+          body: "Après une forte hausse ou baisse, les prix retracent très souvent une fraction précise du mouvement précédent avant de repartir.",
+          tip: "Les paliers 38,2 %, 50 % et surtout 61,8 % servent de repères surveillés par les gérants.",
+        },
+        bollinger: {
+          title: "🎯 Bandes de Bollinger (±2σ)",
+          body: "Deux enveloppes autour de la moyenne mobile qui s'écartent quand le marché s'agite et se resserrent quand il se calme.",
+          tip: "Un fort resserrement (« squeeze ») précède souvent un mouvement brusque.",
+        },
       };
+      strip.querySelector("#ta-details-toggle-btn")?.addEventListener("click", () => {
+        showDetails = !showDetails;
+        applyOverlay();
+      });
       strip.querySelectorAll("[data-ta-term]").forEach((tBtn) => {
         tBtn.addEventListener("click", () => {
           const info = TERM_DEFS[tBtn.dataset.taTerm];
