@@ -589,6 +589,25 @@ function renderMacroWidgets(kv) {
         return `<span class="crypto-change ${pct >= 0 ? 'up' : 'down'} tabular-nums">${formatPct(pct, 2)}</span>`;
       })(),
     },
+    {
+      id: 'nikkei',
+      icon: '<img src="icons/nikkei.svg" alt="Nikkei 225" style="width:100%;height:100%;object-fit:cover;border-radius:7px;" />',
+      label: 'Nikkei 225',
+      sub: 'Tokyo (^N225)',
+      val: (() => {
+        const pts = state.relayCache['^N225_1d'] || state.relayCache['^N225_5d'] || state.macroHistoryCache['nikkei_1J'];
+        const last = pts && pts.length ? pts[pts.length - 1].value : NaN;
+        return Number.isFinite(last) ? `${Math.round(last).toLocaleString('fr-FR')} pts` : '—';
+      })(),
+      extra: (() => {
+        const pts = state.relayCache['^N225_1d'] || state.relayCache['^N225_5d'] || state.macroHistoryCache['nikkei_1J'] || [];
+        const prev = state.relayPrevClose?.['^N225'] ?? (pts.length >= 2 ? pts[0].value : NaN);
+        const last = pts.length ? pts[pts.length - 1].value : NaN;
+        const pct = Number.isFinite(prev) && prev > 0 && Number.isFinite(last) ? ((last - prev) / prev) * 100 : NaN;
+        if (!Number.isFinite(pct)) return '';
+        return `<span class="crypto-change ${pct >= 0 ? 'up' : 'down'} tabular-nums">${formatPct(pct, 2)}</span>`;
+      })(),
+    },
   ];
 
   container.innerHTML = items
@@ -3214,6 +3233,17 @@ const MACRO_META = {
     decimals: 2,
     unit: ' $',
   },
+  nikkei: {
+    name: 'Nikkei 225',
+    tag: 'Indice Japon',
+    subtitle: 'Bourse de Tokyo — Japon (^N225)',
+    icon: 'globe',
+    iconImg: 'icons/nikkei.svg',
+    yahooSymbol: '^N225',
+    tvSymbol: 'TVC:NI225',
+    decimals: 0,
+    unit: ' pts',
+  },
   eth: {
     name: 'Ethereum (ETH)',
     tag: 'Crypto',
@@ -3445,6 +3475,7 @@ async function preloadMacroSparklines() {
     'us10y',
     'vix',
     'brent',
+    'nikkei',
     'btc',
     'eth',
     'etf_sp5',
@@ -3919,6 +3950,7 @@ const TV_SYMBOL_MAP = {
   us10y: "TVC:US10Y",
   vix: "TVC:VIX",
   brent: "TVC:UKOIL",
+  nikkei: "TVC:NI225",
   btc: "BINANCE:BTCEUR",
   eth: "BINANCE:ETHEUR",
   etf_sp5: "EURONEXT:SP5",
@@ -3937,6 +3969,7 @@ const RSS_QUERY_MAP = {
   us10y: "taux US 10 ans Fed obligations",
   vix: "indice VIX volatilité bourse",
   brent: "cours pétrole Brent baril",
+  nikkei: "Nikkei 225 bourse Tokyo Japon",
   btc: "Bitcoin BTC crypto",
   eth: "Ethereum ETH crypto",
   etf_sp5: "ETF S&P 500 bourse",
@@ -4103,6 +4136,7 @@ function renderMacroInsightsPanel(macroId, points) {
     us10y: "AMEX:TLT",
     vix: "AMEX:SPY",
     brent: "AMEX:BNO",
+    nikkei: "AMEX:EWJ",
     etf_sp5: "AMEX:SPY",
     etf_cw8: "AMEX:URTH",
     etf_ewld: "AMEX:URTH",
@@ -4169,6 +4203,31 @@ function renderMacroInsightsPanel(macroId, points) {
         countryFilter: "eu,fr,us",
       }
     );
+  }
+
+  const finCard = document.getElementById("tv-financials-card");
+  if (finCard) {
+    const isStock = Boolean(MACRO_META[macroId]?.isTop10Stock);
+    finCard.classList.toggle("hidden", !isStock);
+    if (isStock && state.lastTvFinancialsSym !== tvSym) {
+      state.lastTvFinancialsSym = tvSym;
+      const finBadge = document.getElementById("financials-symbol-badge");
+      if (finBadge) finBadge.textContent = `${tvSym} · Trimestriel`;
+      injectTvWidget(
+        "tv-financials-widget",
+        "https://s3.tradingview.com/external-embedding/embed-widget-financials.js",
+        {
+          isTransparent: true,
+          largeChartUrl: "",
+          displayMode: "regular",
+          width: "100%",
+          height: "100%",
+          colorTheme: "dark",
+          symbol: tvSym,
+          locale: "fr",
+        }
+      );
+    }
   }
 
   const forexCard = document.getElementById("tv-forex-card");
@@ -8797,24 +8856,82 @@ function toggleChartReplay(targetDurationMs = 3200, holdEndMs = 1600) {
         "https://chai5she.cdn.dvmr.fr/bfmbusiness",
       ],
     },
-    franceinfo: {
-      name: "France Info",
-      urls: [
-        "https://icecast.radiofrance.fr/franceinfo-midfi.mp3",
-        "https://direct.franceinfo.fr/live/franceinfo-midfi.mp3",
-      ],
-    },
   };
 
-  const BFM_TV_HLS =
-    "https://ncdn-live-bfm.pfd.sfr.net/shls/LIVE$BFM_BUSINESS/index.m3u8?start=LIVE&end=END";
+  const YT_STORAGE_KEY = "patrimoine_custom_yt_v1";
+  const DEFAULT_YT_ITEMS = [
+    {
+      id: "bloomberg",
+      label: "📈 Bloomberg TV",
+      type: "channel",
+      value: "UCIALMKvObZNtJ6AmdCLP7Lg",
+      fixed: true,
+    },
+  ];
+
+  const loadYtItems = () => {
+    try {
+      const raw = JSON.parse(localStorage.getItem(YT_STORAGE_KEY) || "[]");
+      if (Array.isArray(raw)) {
+        return [...DEFAULT_YT_ITEMS, ...raw.filter((x) => x && x.id && x.value && x.label)];
+      }
+    } catch (_e) {}
+    return [...DEFAULT_YT_ITEMS];
+  };
+
+  const saveCustomYtItems = (items) => {
+    try {
+      localStorage.setItem(
+        YT_STORAGE_KEY,
+        JSON.stringify(items.filter((x) => !x.fixed))
+      );
+    } catch (_e) {}
+  };
+
+  const parseYouTubeUrl = (raw) => {
+    const s = String(raw || "").trim();
+    if (!s) return null;
+    // Direct UC... channel ID
+    if (/^UC[a-zA-Z0-9_-]{20,}$/.test(s)) {
+      return { type: "channel", value: s, label: "Chaîne Live" };
+    }
+    try {
+      const u = new URL(s.startsWith("http") ? s : `https://${s}`);
+      const host = u.hostname.replace(/^www\./, "");
+      if (!host.includes("youtube.com") && host !== "youtu.be") return null;
+      if (host === "youtu.be") {
+        const vid = u.pathname.replace("/", "").split("/")[0];
+        if (vid) return { type: "video", value: vid, label: `Vidéo ${vid.slice(0, 6)}` };
+      }
+      const v = u.searchParams.get("v");
+      if (v) return { type: "video", value: v, label: `Vidéo ${v.slice(0, 6)}` };
+      const liveMatch = u.pathname.match(/\/live\/([a-zA-Z0-9_-]{6,})/);
+      if (liveMatch) return { type: "video", value: liveMatch[1], label: `Live ${liveMatch[1].slice(0, 6)}` };
+      const chMatch = u.pathname.match(/\/channel\/(UC[a-zA-Z0-9_-]{20,})/);
+      if (chMatch) return { type: "channel", value: chMatch[1], label: "Chaîne Live" };
+      const list = u.searchParams.get("list");
+      if (list) return { type: "playlist", value: list, label: "Playlist" };
+    } catch (_e) {}
+    return null;
+  };
+
+  const buildYtEmbedUrl = (item) => {
+    if (item.type === "channel") {
+      return `https://www.youtube-nocookie.com/embed/live_stream?channel=${encodeURIComponent(item.value)}&autoplay=1&rel=0`;
+    }
+    if (item.type === "playlist") {
+      return `https://www.youtube-nocookie.com/embed/videoseries?list=${encodeURIComponent(item.value)}&autoplay=1&rel=0`;
+    }
+    return `https://www.youtube-nocookie.com/embed/${encodeURIComponent(item.value)}?autoplay=1&rel=0`;
+  };
 
   let activeRadioId = "bfm";
   let radioUrlIdx = 0;
   let isRadioPlaying = false;
   let isTvPlaying = false;
-  let activeYtChannel = "UCCCPCZNChQdGa9EkATeye4g";
-  let activeYtName = "France 24 FR";
+  let ytItems = loadYtItems();
+  let activeYtItem = ytItems[0];
+  let activeYtName = activeYtItem?.label || "Bloomberg TV";
 
   const setup = () => {
     const widget = document.getElementById("media-player-widget");
@@ -8941,10 +9058,10 @@ function toggleChartReplay(targetDurationMs = 3200, holdEndMs = 1600) {
       }
     });
 
-    const startTv = (channelId = activeYtChannel, channelName = activeYtName) => {
-      if (!tvIframe) return;
-      activeYtChannel = channelId;
-      activeYtName = channelName;
+    const startTv = (item = activeYtItem) => {
+      if (!tvIframe || !item) return;
+      activeYtItem = item;
+      activeYtName = item.label || "YouTube";
       // Coupe la radio pour éviter le double son
       if (isRadioPlaying) {
         audioEl.pause();
@@ -8953,12 +9070,78 @@ function toggleChartReplay(targetDurationMs = 3200, holdEndMs = 1600) {
       isTvPlaying = true;
       tvOverlay?.classList.add("hidden");
       tvIframe.classList.remove("hidden");
-      tvIframe.src = `https://www.youtube-nocookie.com/embed/live_stream?channel=${encodeURIComponent(
-        channelId
-      )}&autoplay=1&rel=0`;
-      setStatus(tvStatus, `EN DIRECT — ${channelName} (YouTube Live)`, "ok");
+      tvIframe.src = buildYtEmbedUrl(item);
+      setStatus(tvStatus, `EN DIRECT — ${activeYtName}`, "ok");
+      renderYtSwitcher();
       syncPlayingUI();
     };
+
+    const ytSwitcherEl = document.getElementById("media-yt-switcher");
+    const ytInputEl = document.getElementById("media-yt-input");
+    const ytAddBtn = document.getElementById("media-yt-add-btn");
+
+    const renderYtSwitcher = () => {
+      if (!ytSwitcherEl) return;
+      ytSwitcherEl.innerHTML = ytItems
+        .map(
+          (item) => `
+          <span class="media-yt-chip">
+            <button type="button" class="media-yt-btn${activeYtItem?.id === item.id ? " active" : ""}" data-yt-id="${item.id}">${escapeHtml(item.label)}</button>
+            ${item.fixed ? "" : `<button type="button" class="media-yt-del" data-yt-del="${item.id}" title="Supprimer">×</button>`}
+          </span>`
+        )
+        .join("");
+
+      ytSwitcherEl.querySelectorAll("[data-yt-id]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const found = ytItems.find((x) => x.id === btn.dataset.ytId);
+          if (found) startTv(found);
+        });
+      });
+
+      ytSwitcherEl.querySelectorAll("[data-yt-del]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const delId = btn.dataset.ytDel;
+          ytItems = ytItems.filter((x) => x.id !== delId);
+          saveCustomYtItems(ytItems);
+          if (activeYtItem?.id === delId) {
+            activeYtItem = ytItems[0];
+            stopTv();
+          }
+          renderYtSwitcher();
+        });
+      });
+    };
+
+    const addCustomYt = () => {
+      const parsed = parseYouTubeUrl(ytInputEl?.value);
+      if (!parsed) {
+        setStatus(
+          tvStatus,
+          "Lien invalide : collez une URL youtube.com/watch?v=…, youtu.be/… ou /live/…",
+          "err"
+        );
+        return;
+      }
+      const label = parsed.label;
+      const customItem = {
+        id: "yt_" + Date.now(),
+        label: `▶ ${label}`,
+        type: parsed.type,
+        value: parsed.value,
+        fixed: false,
+      };
+      ytItems.push(customItem);
+      saveCustomYtItems(ytItems);
+      if (ytInputEl) ytInputEl.value = "";
+      startTv(customItem);
+    };
+
+    renderYtSwitcher();
+    ytAddBtn?.addEventListener("click", addCustomYt);
+    ytInputEl?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") addCustomYt();
+    });
 
     // Événements
     openBtn?.addEventListener("click", () => {
@@ -9007,13 +9190,523 @@ function toggleChartReplay(targetDurationMs = 3200, holdEndMs = 1600) {
       });
     });
 
-    tvLoadBtn?.addEventListener("click", () => startTv(activeYtChannel, activeYtName));
-    widget.querySelectorAll("[data-yt-channel]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        widget.querySelectorAll("[data-yt-channel]").forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-        startTv(btn.dataset.ytChannel, btn.dataset.ytName || "TV Live");
+    tvLoadBtn?.addEventListener("click", () => startTv(activeYtItem));
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", setup);
+  } else {
+    setup();
+  }
+})();
+
+
+// ==================== MACRO & BANQUES CENTRALES (FED / BCE) ====================
+(function initCentralBanksPanel() {
+  // Historique exact des taux directeurs (borne haute Fed Funds / taux de dépôt BCE)
+  const FED_HISTORY = [
+    { d: "2022-03", v: 0.50 }, { d: "2022-05", v: 1.00 }, { d: "2022-06", v: 1.75 },
+    { d: "2022-07", v: 2.50 }, { d: "2022-09", v: 3.25 }, { d: "2022-11", v: 4.00 },
+    { d: "2022-12", v: 4.50 }, { d: "2023-02", v: 4.75 }, { d: "2023-03", v: 5.00 },
+    { d: "2023-05", v: 5.25 }, { d: "2023-07", v: 5.50 }, { d: "2024-09", v: 5.00 },
+    { d: "2024-11", v: 4.75 }, { d: "2024-12", v: 4.50 }, { d: "2025-09", v: 4.25 },
+    { d: "2025-10", v: 4.00 }, { d: "2025-12", v: 3.75 }, { d: "2026-09", v: 4.00 },
+    { d: "2026-12", v: 4.25 },
+  ];
+
+  const BCE_HISTORY = [
+    { d: "2022-03", v: -0.50 }, { d: "2022-07", v: 0.00 }, { d: "2022-09", v: 0.75 },
+    { d: "2022-11", v: 1.50 }, { d: "2022-12", v: 2.00 }, { d: "2023-02", v: 2.50 },
+    { d: "2023-03", v: 3.00 }, { d: "2023-05", v: 3.25 }, { d: "2023-06", v: 3.50 },
+    { d: "2023-08", v: 3.75 }, { d: "2023-09", v: 4.00 }, { d: "2024-06", v: 3.75 },
+    { d: "2024-09", v: 3.50 }, { d: "2024-10", v: 3.25 }, { d: "2024-12", v: 3.00 },
+    { d: "2025-02", v: 2.75 }, { d: "2025-03", v: 2.50 }, { d: "2025-04", v: 2.25 },
+    { d: "2025-06", v: 2.00 }, { d: "2026-06", v: 2.25 }, { d: "2026-09", v: 2.50 },
+    { d: "2026-12", v: 2.75 },
+  ];
+
+  // Calendrier officiel 2027 (date de l'annonce)
+  const FED_DATES_2027 = [
+    "2027-01-27", "2027-03-17", "2027-04-28", "2027-06-09",
+    "2027-07-28", "2027-09-15", "2027-11-17",
+  ];
+  const BCE_DATES_2027 = [
+    "2027-02-04", "2027-03-18", "2027-04-29", "2027-06-10",
+    "2027-07-22", "2027-09-09", "2027-10-28", "2027-12-16",
+  ];
+
+  const getNextDateInfo = (isoList) => {
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const nextIso = isoList.find((s) => new Date(s + "T00:00:00") >= today) || isoList[isoList.length - 1];
+    const dt = new Date(nextIso + "T00:00:00");
+    const diffDays = Math.round((dt - today) / 86400000);
+    const label = dt.toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" });
+    return {
+      label,
+      countdown: diffDays === 0 ? "Aujourd'hui" : diffDays > 0 ? `Dans ${diffDays} j` : "Passée",
+    };
+  };
+
+  let cbChart = null;
+  let tvCalLoaded = false;
+
+  const renderChart = () => {
+    const el = document.getElementById("cb-rates-chart");
+    if (!el || typeof echarts === "undefined") return;
+    if (!el.offsetWidth) return;
+
+    const allDates = Array.from(
+      new Set([...FED_HISTORY.map((x) => x.d), ...BCE_HISTORY.map((x) => x.d)])
+    ).sort();
+
+    const fillSeries = (hist) => {
+      const map = new Map(hist.map((x) => [x.d, x.v]));
+      let last = hist[0].v;
+      return allDates.map((d) => {
+        if (map.has(d)) last = map.get(d);
+        return last;
       });
+    };
+
+    const fedVals = fillSeries(FED_HISTORY);
+    const bceVals = fillSeries(BCE_HISTORY);
+
+    if (!cbChart) cbChart = echarts.init(el);
+    cbChart.setOption({
+      backgroundColor: "transparent",
+      tooltip: {
+        trigger: "axis",
+        backgroundColor: "rgba(11,15,24,0.95)",
+        borderColor: "rgba(148,163,184,0.28)",
+        textStyle: { color: "#F8FAFC", fontSize: 12 },
+        valueFormatter: (v) => `${Number(v).toFixed(2).replace(".", ",")} %`,
+      },
+      legend: {
+        top: 2,
+        textStyle: { color: "#CBD5E1", fontSize: 11.5 },
+      },
+      grid: { left: 46, right: 20, top: 38, bottom: 32 },
+      xAxis: {
+        type: "category",
+        data: allDates,
+        axisLabel: { color: "#94A3B8", fontSize: 10.5 },
+        axisLine: { lineStyle: { color: "rgba(148,163,184,0.2)" } },
+      },
+      yAxis: {
+        type: "value",
+        axisLabel: {
+          color: "#94A3B8",
+          fontSize: 10.5,
+          formatter: (v) => `${v} %`,
+        },
+        splitLine: { lineStyle: { color: "rgba(148,163,184,0.1)" } },
+      },
+      series: [
+        {
+          name: "Fed (US — borne haute)",
+          type: "line",
+          step: "end",
+          data: fedVals,
+          symbolSize: 5,
+          lineStyle: { color: "#38BDF8", width: 2.5 },
+          itemStyle: { color: "#38BDF8" },
+          areaStyle: { color: "rgba(56,189,248,0.08)" },
+        },
+        {
+          name: "BCE (Zone Euro — dépôt)",
+          type: "line",
+          step: "end",
+          data: bceVals,
+          symbolSize: 5,
+          lineStyle: { color: "#A78BFA", width: 2.5 },
+          itemStyle: { color: "#A78BFA" },
+          areaStyle: { color: "rgba(167,139,250,0.08)" },
+        },
+      ],
+    });
+    cbChart.resize();
+  };
+
+  const renderTvEconCalendar = () => {
+    const container = document.getElementById("tv-econ-calendar-widget");
+    if (!container || tvCalLoaded) return;
+    tvCalLoaded = true;
+    container.innerHTML = "";
+    const wrap = document.createElement("div");
+    wrap.className = "tradingview-widget-container";
+    wrap.style.cssText = "width:100%;height:100%;";
+    const inner = document.createElement("div");
+    inner.className = "tradingview-widget-container__widget";
+    inner.style.cssText = "width:100%;height:100%;";
+    wrap.appendChild(inner);
+    const script = document.createElement("script");
+    script.src = "https://s3.tradingview.com/external-embedding/embed-widget-events.js";
+    script.async = true;
+    script.textContent = JSON.stringify({
+      colorTheme: "dark",
+      isTransparent: true,
+      width: "100%",
+      height: "100%",
+      locale: "fr",
+      importanceFilter: "0,1",
+      countryFilter: "us,eu,fr,jp",
+    });
+    wrap.appendChild(script);
+    container.appendChild(wrap);
+  };
+
+  const setup = () => {
+    const grid = document.getElementById("cb-cards-grid");
+    const decodeGrid = document.getElementById("cb-decode-grid");
+    const calBtn = document.getElementById("toggle-tv-calendar-btn");
+    const calWrap = document.getElementById("tv-econ-calendar-wrap");
+    if (!grid) return;
+
+    const fedNext = getNextDateInfo(FED_DATES_2027);
+    const bceNext = getNextDateInfo(BCE_DATES_2027);
+
+    grid.innerHTML = `
+      <div class="cb-card fed">
+        <div class="cb-card-top">
+          <span class="cb-card-title">🇺🇸 Réserve fédérale (Fed)</span>
+          <span class="cb-rate-pill">4,00 – 4,25 %</span>
+        </div>
+        <div class="cb-card-meta">
+          <span class="cb-move-badge">▲ +0,25 pt (9 déc. 2026)</span>
+          <span>2e hausse de l'année · vote 12–0</span>
+        </div>
+        <div class="cb-next-row">
+          <span>Prochaine annonce FOMC : <strong>${fedNext.label}</strong> (20h FR)</span>
+          <span class="cb-countdown">${fedNext.countdown}</span>
+        </div>
+      </div>
+
+      <div class="cb-card bce">
+        <div class="cb-card-top">
+          <span class="cb-card-title">🇪🇺 Banque centrale européenne (BCE)</span>
+          <span class="cb-rate-pill">2,75 %</span>
+        </div>
+        <div class="cb-card-meta">
+          <span class="cb-move-badge">▲ +0,25 pt (17 déc. 2026)</span>
+          <span>Taux de dépôt · 3e hausse 2026</span>
+        </div>
+        <div class="cb-next-row">
+          <span>Prochaine décision BCE : <strong>${bceNext.label}</strong> (14h15 FR)</span>
+          <span class="cb-countdown">${bceNext.countdown}</span>
+        </div>
+      </div>
+    `;
+
+    if (decodeGrid) {
+      decodeGrid.innerHTML = `
+        <div class="cb-decode-card">
+          <strong>🏦 Taux directeurs (Fed/BCE)</strong>
+          <p>Hausse = crédit plus cher → pression sur les actions de croissance (Tech, Crypto). Baisse = soutien aux ETF actions et à l'or.</p>
+        </div>
+        <div class="cb-decode-card">
+          <strong>🔥 Inflation (CPI / PCE)</strong>
+          <p>Plus élevée qu'attendu = crainte de nouvelles hausses de taux (baisse bourse). En repli = soulagement et hausse du S&amp;P 500.</p>
+        </div>
+        <div class="cb-decode-card">
+          <strong>📈 Taux US 10 ans</strong>
+          <p>La boussole mondiale. S'il monte brutalement, les obligations deviennent plus attractives et concurrencent vos ETF actions.</p>
+        </div>
+        <div class="cb-decode-card">
+          <strong>🛢️ Brent &amp; Indice VIX</strong>
+          <p>Pétrole en hausse = risque d'inflation (et taux plus hauts). VIX &gt; 25 = nervosité forte, souvent des points d'entrée long terme.</p>
+        </div>
+      `;
+    }
+
+    calBtn?.addEventListener("click", () => {
+      const hidden = calWrap?.classList.toggle("hidden");
+      calBtn.classList.toggle("active", !hidden);
+      if (!hidden) renderTvEconCalendar();
+    });
+
+    // Redimensionne / dessine quand on ouvre l'onglet Marchés & Indices
+    document.getElementById("tab-btn-indices")?.addEventListener("click", () => {
+      setTimeout(renderChart, 120);
+    });
+    window.addEventListener("resize", () => {
+      if (cbChart) cbChart.resize();
+    });
+    setTimeout(renderChart, 300);
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", setup);
+  } else {
+    setup();
+  }
+})();
+
+
+// ==================== MACRO PRO TOOLS : RÉGIME, FRISE, CORRÉLATIONS & LEXIQUE ====================
+(function initMacroProTools() {
+  const KEY_EVENTS = [
+    { date: "2027-01-08", type: "data", title: "Emploi US (NFP)", sub: "Créations d'emplois & chômage" },
+    { date: "2027-01-13", type: "data", title: "Inflation US (CPI)", sub: "Indice prix à la consommation" },
+    { date: "2027-01-27", type: "fed",  title: "🇺🇸 Décision Fed", sub: "FOMC — 20h00 FR" },
+    { date: "2027-01-28", type: "earn", title: "Résultats Big Tech", sub: "MSFT / META / TSLA (est.)" },
+    { date: "2027-01-29", type: "earn", title: "Résultats Apple", sub: "AAPL T4 (est. après clôture)" },
+    { date: "2027-02-04", type: "bce",  title: "🇪🇺 Décision BCE", sub: "Taux de dépôt — 14h15 FR" },
+    { date: "2027-02-24", type: "earn", title: "Résultats Nvidia", sub: "NVDA (est. après clôture)" },
+    { date: "2027-03-17", type: "fed",  title: "🇺🇸 Fed + Dot Plot", sub: "Projections de taux 2027" },
+    { date: "2027-03-18", type: "bce",  title: "🇪🇺 Décision BCE", sub: "Projections staff zone euro" },
+  ];
+
+  const GLOSSARY_TERMS = [
+    { term: "Hawkish (Faucon)", def: "Banque centrale restrictive : priorité contre l'inflation, taux élevés plus longtemps.", impact: "Souvent baissier pour la tech & la crypto." },
+    { term: "Dovish (Colombe)", def: "Banque centrale accommodante : prête à baisser les taux pour soutenir l'économie.", impact: "Généralement haussier pour les ETF actions." },
+    { term: "Beat / Miss", def: "Résultats trimestriels supérieurs (Beat) ou inférieurs (Miss) aux attentes des analystes.", impact: "Déclenche souvent de forts mouvements à l'ouverture." },
+    { term: "Guidance", def: "Prévisions annoncées par la direction pour les prochains trimestres (CA, marges).", impact: "Parfois plus importante que les chiffres passés." },
+    { term: "Soft Landing", def: "Atterrissage en douceur : l'inflation baisse sans provoquer de récession.", impact: "Scénario idéal pour le S&P 500 et le MSCI World." },
+    { term: "CPI / PCE", def: "Indices d'inflation US (PCE est l'indicateur favori de la Fed).", impact: "S'il surprend à la hausse, les taux US montent." },
+    { term: "NFP (Emploi US)", def: "Rapport mensuel sur les créations d'emplois non agricoles aux États-Unis.", impact: "Mesure la santé du marché du travail US." },
+    { term: "PER (P/E Ratio)", def: "Prix de l'action divisé par son bénéfice annuel. Mesure si une valeur est chère.", impact: "Élevé (>25) sur les valeurs de croissance US." },
+    { term: "QT / QE", def: "Quantitative Tightening (retrait de liquidités) vs Easing (injection de liquidités).", impact: "La liquidité mondiale tire souvent les marchés." },
+    { term: "Courbe inversée", def: "Quand le taux court (2 ans) dépasse le taux long (10 ans).", impact: "Signal historique de ralentissement économique." },
+  ];
+
+  const CORR_ASSETS = [
+    { key: "sp500", symbol: "^GSPC", name: "S&P 500", color: "#38BDF8" },
+    { key: "us10y", symbol: "^TNX",  name: "Taux US 10 ans", color: "#F59E0B" },
+    { key: "brent", symbol: "BZ=F",  name: "Brent", color: "#A78BFA" },
+    { key: "gold",  symbol: "GC=F",  name: "Or", color: "#FACC15" },
+    { key: "btc",   symbol: "BTC-EUR", name: "Bitcoin", color: "#10B981" },
+  ];
+
+  let corrPeriod = "6M";
+  let corrChart = null;
+  let corrLoading = false;
+
+  const updateMarketRegime = () => {
+    const badge = document.getElementById("market-regime-badge");
+    if (!badge) return;
+
+    const vixPts = state.relayCache?.["^VIX_1d"] || state.relayCache?.["^VIX_5d"] || state.macroHistoryCache?.["vix_1J"] || [];
+    const vixVal = vixPts.length ? vixPts[vixPts.length - 1].value : NaN;
+
+    const spPts = state.relayCache?.["^GSPC_1d"] || state.relayCache?.["^GSPC_5d"] || state.macroHistoryCache?.["sp500_1J"] || [];
+    const spPrev = state.relayPrevClose?.["^GSPC"] ?? (spPts.length >= 2 ? spPts[0].value : NaN);
+    const spLast = spPts.length ? spPts[spPts.length - 1].value : NaN;
+    const spPct = Number.isFinite(spPrev) && spPrev > 0 && Number.isFinite(spLast) ? ((spLast - spPrev) / spPrev) * 100 : NaN;
+
+    const tnxPts = state.relayCache?.["^TNX_1d"] || state.relayCache?.["^TNX_5d"] || state.macroHistoryCache?.["us10y_1J"] || [];
+    const tnxVal = tnxPts.length ? tnxPts[tnxPts.length - 1].value : NaN;
+
+    if (!Number.isFinite(vixVal)) {
+      badge.textContent = "Régime : en attente";
+      badge.className = "regime-badge";
+      return;
+    }
+
+    let score = 0;
+    if (vixVal < 16) score += 2;
+    else if (vixVal < 20) score += 1;
+    else if (vixVal > 28) score -= 2;
+    else if (vixVal > 22) score -= 1;
+
+    if (Number.isFinite(spPct)) {
+      if (spPct > 0.5) score += 1;
+      else if (spPct < -1) score -= 1;
+    }
+    if (Number.isFinite(tnxVal)) {
+      if (tnxVal < 4.2) score += 1;
+      else if (tnxVal > 4.9) score -= 1;
+    }
+
+    let label = "Équilibré";
+    let cls = "neutral";
+    let icon = "●";
+    if (score >= 3) { label = "Risk-On"; cls = "risk-on"; icon = "🟢"; }
+    else if (score >= 1) { label = "Favorable"; cls = "risk-on"; icon = "🟢"; }
+    else if (score <= -2) { label = "Stress"; cls = "stress"; icon = "🔴"; }
+    else if (score < 0) { label = "Prudence"; cls = "caution"; icon = "🟠"; }
+
+    badge.textContent = `${icon} Régime : ${label} (VIX ${vixVal.toFixed(1).replace(".", ",")})`;
+    badge.className = `regime-badge ${cls}`;
+    const spTxt = Number.isFinite(spPct) ? `${spPct >= 0 ? "+" : ""}${spPct.toFixed(2)}%` : "—";
+    const tnxTxt = Number.isFinite(tnxVal) ? `${tnxVal.toFixed(2)}%` : "—";
+    badge.title = `Synthèse temps réel — VIX : ${vixVal.toFixed(2)} | S&P 500 : ${spTxt} | Taux US 10 ans : ${tnxTxt}`;
+  };
+
+  const renderTimeline = () => {
+    const strip = document.getElementById("macro-timeline-strip");
+    if (!strip) return;
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const upcoming = KEY_EVENTS
+      .map((ev) => {
+        const dt = new Date(ev.date + "T00:00:00");
+        const days = Math.round((dt - today) / 86400000);
+        return { ...ev, dt, days };
+      })
+      .filter((ev) => ev.days >= 0)
+      .sort((a, b) => a.dt - b.dt);
+
+    strip.innerHTML = upcoming
+      .map((ev) => {
+        const dStr = ev.dt.toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+        const cd = ev.days === 0 ? "Aujourd'hui" : `J-${ev.days}`;
+        return `
+          <div class="macro-tl-item ${ev.type}">
+            <div class="macro-tl-date"><span>${dStr}</span><strong>${cd}</strong></div>
+            <div class="macro-tl-title">${escapeHtml(ev.title)}</div>
+            <div class="macro-tl-sub">${escapeHtml(ev.sub)}</div>
+          </div>`;
+      })
+      .join("");
+  };
+
+  const renderGlossary = (filter = "") => {
+    const grid = document.getElementById("macro-glossary-grid");
+    if (!grid) return;
+    const q = filter.trim().toLowerCase();
+    const rows = q
+      ? GLOSSARY_TERMS.filter(
+          (g) =>
+            g.term.toLowerCase().includes(q) ||
+            g.def.toLowerCase().includes(q) ||
+            g.impact.toLowerCase().includes(q)
+        )
+      : GLOSSARY_TERMS;
+    grid.innerHTML = rows
+      .map(
+        (g) => `
+        <div class="macro-gloss-card">
+          <strong>${escapeHtml(g.term)}</strong>
+          <p>${escapeHtml(g.def)}</p>
+          <small>↳ ${escapeHtml(g.impact)}</small>
+        </div>`
+      )
+      .join("");
+  };
+
+  const periodToYahoo = { "1M": "1mo", "6M": "6mo", "1AN": "1y" };
+
+  const renderCorrelations = async () => {
+    const el = document.getElementById("corr-chart");
+    if (!el || typeof echarts === "undefined" || !el.offsetWidth || corrLoading) return;
+    if (typeof fetchRelayChart !== "function") return;
+
+    corrLoading = true;
+    const yRange = periodToYahoo[corrPeriod] || "6mo";
+    try {
+      const results = await Promise.all(
+        CORR_ASSETS.map(async (asset) => {
+          try {
+            const pts = await fetchRelayChart(asset.symbol, yRange, "1d");
+            return { asset, pts: Array.isArray(pts) ? pts : [] };
+          } catch (_e) {
+            return { asset, pts: [] };
+          }
+        })
+      );
+
+      // Union de dates (YYYY-MM-DD)
+      const dateSet = new Set();
+      const seriesMaps = results.map(({ asset, pts }) => {
+        const m = new Map();
+        pts.forEach((p) => {
+          if (!p || !Number.isFinite(p.value) || p.value <= 0) return;
+          const d = new Date(p.ts || p.time || p.date).toISOString().slice(0, 10);
+          if (d && d !== "Invalid Da") {
+            m.set(d, p.value);
+            dateSet.add(d);
+          }
+        });
+        return { asset, map: m };
+      });
+
+      const dates = Array.from(dateSet).sort();
+      if (!dates.length) return;
+
+      const series = seriesMaps
+        .map(({ asset, map }) => {
+          let last = null;
+          let base = null;
+          const vals = dates.map((d) => {
+            if (map.has(d)) last = map.get(d);
+            if (last !== null && base === null) base = last;
+            if (last === null || base === null || base === 0) return null;
+            return Number(((last / base) * 100).toFixed(2));
+          });
+          if (base === null) return null;
+          return {
+            name: asset.name,
+            type: "line",
+            showSymbol: false,
+            smooth: true,
+            data: vals,
+            lineStyle: { width: 2, color: asset.color },
+            itemStyle: { color: asset.color },
+          };
+        })
+        .filter(Boolean);
+
+      if (!corrChart) corrChart = echarts.init(el);
+      corrChart.setOption({
+        backgroundColor: "transparent",
+        tooltip: {
+          trigger: "axis",
+          backgroundColor: "rgba(11,15,24,0.95)",
+          borderColor: "rgba(148,163,184,0.28)",
+          textStyle: { color: "#F8FAFC", fontSize: 11.5 },
+          valueFormatter: (v) =>
+            v == null ? "—" : `${Number(v).toFixed(1).replace(".", ",")} (${v >= 100 ? "+" : ""}${(v - 100).toFixed(1).replace(".", ",")} %)`,
+        },
+        legend: { top: 0, textStyle: { color: "#CBD5E1", fontSize: 11 } },
+        grid: { left: 46, right: 16, top: 34, bottom: 28 },
+        xAxis: {
+          type: "category",
+          data: dates.map((d) => d.slice(5).split("-").reverse().join("/")),
+          axisLabel: { color: "#94A3B8", fontSize: 10 },
+          axisLine: { lineStyle: { color: "rgba(148,163,184,0.2)" } },
+        },
+        yAxis: {
+          type: "value",
+          scale: true,
+          axisLabel: { color: "#94A3B8", fontSize: 10 },
+          splitLine: { lineStyle: { color: "rgba(148,163,184,0.1)" } },
+        },
+        series,
+      }, true);
+      corrChart.resize();
+    } finally {
+      corrLoading = false;
+    }
+  };
+
+  const setup = () => {
+    renderTimeline();
+    renderGlossary("");
+    updateMarketRegime();
+    setInterval(updateMarketRegime, 10000);
+
+    document.getElementById("macro-glossary-search")?.addEventListener("input", (e) => {
+      renderGlossary(e.target.value);
+    });
+
+    document.querySelectorAll("[data-corr-period]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        corrPeriod = btn.dataset.corrPeriod;
+        document.querySelectorAll("[data-corr-period]").forEach((b) =>
+          b.classList.toggle("active", b === btn)
+        );
+        renderCorrelations();
+      });
+    });
+
+    document.getElementById("tab-btn-indices")?.addEventListener("click", () => {
+      updateMarketRegime();
+      setTimeout(renderCorrelations, 180);
+    });
+
+    window.addEventListener("resize", () => {
+      if (corrChart) corrChart.resize();
     });
   };
 
