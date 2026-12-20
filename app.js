@@ -10483,7 +10483,12 @@ function toggleChartReplay(targetDurationMs = 3200, holdEndMs = 1600) {
   let historyChart = null;
 
   const getKey = () => (localStorage.getItem(KEY_STORAGE) || "").trim();
-  const fmtIso = (dt) => dt.toISOString().slice(0, 10);
+  const fmtIso = (dt) => {
+    const y = dt.getFullYear();
+    const m = String(dt.getMonth() + 1).padStart(2, "0");
+    const d = String(dt.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  };
   const fmtRev = (v) => {
     if (!Number.isFinite(v)) return "—";
     if (Math.abs(v) >= 1e9) return `${(v / 1e9).toFixed(2).replace(".", ",")} Md$`;
@@ -10507,8 +10512,14 @@ function toggleChartReplay(targetDurationMs = 3200, holdEndMs = 1600) {
       start.setDate(start.getDate() + diffToMon);
       end.setTime(start.getTime());
       end.setDate(start.getDate() + 4);
-    } else if (rangeKey === "month" || rangeKey === "top10") {
-      end.setDate(end.getDate() + 35);
+    } else if (rangeKey === "month") {
+      // Fenêtre glissante 15j passés + 15j futurs (évite les périodes creuses type fêtes de fin d'année)
+      start.setDate(start.getDate() - 15);
+      end.setDate(end.getDate() + 15);
+    } else if (rangeKey === "top10") {
+      // 90j passés pour capter le dernier trimestre publié de chaque géant US
+      start.setDate(start.getDate() - 90);
+      end.setDate(end.getDate() + 30);
     }
     return { from: fmtIso(start), to: fmtIso(end) };
   };
@@ -10645,6 +10656,7 @@ function toggleChartReplay(targetDurationMs = 3200, holdEndMs = 1600) {
               name: "Réalisé (Actual)",
               type: "bar",
               barMaxWidth: 34,
+              itemStyle: { color: "#10B981", borderRadius: [5, 5, 0, 0] },
               data: acts.map((a, i) => ({
                 value: a,
                 itemStyle: { color: a >= ests[i] ? "#10B981" : "#EF4444", borderRadius: [5, 5, 0, 0] },
@@ -10675,7 +10687,33 @@ function toggleChartReplay(targetDurationMs = 3200, holdEndMs = 1600) {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const json = await res.json();
         allEvents = Array.isArray(json?.earningsCalendar) ? json.earningsCalendar : [];
-        setStatus(`${allEvents.length} publications récupérées (${from} → ${to}).`, "ok");
+        if (!allEvents.length && currentRange === "top10") {
+          setStatus("Chargement direct du dernier trimestre publié pour vos 10 US…");
+          const topList = ["AAPL", "NVDA", "MSFT", "AMZN", "GOOGL", "META", "AVGO", "TSLA", "BRK.B", "LLY"];
+          const perStock = await Promise.all(
+            topList.map(async (sym) => {
+              try {
+                const r = await fetch(`https://finnhub.io/api/v1/stock/earnings?symbol=${encodeURIComponent(sym)}&token=${encodeURIComponent(key)}`);
+                const d = await r.json();
+                const latest = Array.isArray(d) ? d[0] : null;
+                if (!latest) return null;
+                return {
+                  symbol: sym,
+                  date: latest.period || "",
+                  hour: "",
+                  epsEstimate: latest.estimate,
+                  epsActual: latest.actual,
+                  revenueEstimate: NaN,
+                  revenueActual: NaN,
+                };
+              } catch (_e) {
+                return null;
+              }
+            })
+          );
+          allEvents = perStock.filter(Boolean);
+        }
+        setStatus(`${allEvents.length} publications récupérées (${from} → ${to}).`, allEvents.length ? "ok" : "");
         renderTable();
       } catch (_err) {
         setStatus("Erreur réseau lors de l'appel à Finnhub.", "err");

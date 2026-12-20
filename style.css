@@ -5967,6 +5967,10 @@ body.privacy-mode .theme-hero-val:hover {
   outline: none;
 }
 
+.earn-key-masked {
+  -webkit-text-security: disc;
+}
+
 .earn-key-input:focus {
   border-color: rgba(56, 189, 248, 0.65);
 }
