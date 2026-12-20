@@ -582,6 +582,22 @@ function renderMacroWidgets(kv) {
           : '',
     },
     {
+      id: 'brent',
+      icon: '<img src="icons/brent-oil.svg" alt="Brent" style="width:100%;height:100%;object-fit:cover;border-radius:7px;" />',
+      label: 'Baril de Brent',
+      sub: 'Pétrole (BZ=F)',
+      val: (() => {
+        const pts = state.relayCache['BZ=F_1d'] || state.macroHistoryCache['brent_1J'];
+        const last = pts && pts.length ? pts[pts.length - 1].value : NaN;
+        return Number.isFinite(last) ? `${last.toFixed(2).replace('.', ',')} $` : '—';
+      })(),
+      extra: (() => {
+        const pct = getSeriesDayPct('brent', 'BZ=F');
+        if (!Number.isFinite(pct)) return '';
+        return `<span class="crypto-change ${pct >= 0 ? 'up' : 'down'} tabular-nums">${formatPct(pct, 2)}</span>`;
+      })(),
+    },
+    {
       id: 'eth',
       icon: '<img src="icons/eth-diamond.svg" alt="ETH" style="width:100%;height:100%;object-fit:cover;border-radius:7px;" />',
       label: 'Ethereum (ETH)',
@@ -3199,6 +3215,17 @@ const MACRO_META = {
     decimals: 0,
     unit: ' €',
   },
+  brent: {
+    name: 'Baril de Brent',
+    tag: 'Énergie / Pétrole',
+    subtitle: 'Brent Crude Oil Futures — USD / baril (BZ=F)',
+    icon: 'droplet',
+    iconImg: 'icons/brent-oil.svg',
+    yahooSymbol: 'BZ=F',
+    tvSymbol: 'TVC:UKOIL',
+    decimals: 2,
+    unit: ' $',
+  },
   eth: {
     name: 'Ethereum (ETH)',
     tag: 'Crypto',
@@ -3419,6 +3446,7 @@ async function preloadMacroSparklines() {
     'eurusd',
     'us10y',
     'vix',
+    'brent',
     'btc',
     'eth',
     'etf_sp5',
@@ -3892,6 +3920,7 @@ const TV_SYMBOL_MAP = {
   msci: "EURONEXT:CW8",
   us10y: "TVC:US10Y",
   vix: "TVC:VIX",
+  brent: "TVC:UKOIL",
   btc: "BINANCE:BTCEUR",
   eth: "BINANCE:ETHEUR",
   etf_sp5: "EURONEXT:SP5",
@@ -3909,6 +3938,7 @@ const RSS_QUERY_MAP = {
   msci: "MSCI World ETF bourse",
   us10y: "taux US 10 ans Fed obligations",
   vix: "indice VIX volatilité bourse",
+  brent: "cours pétrole Brent baril",
   btc: "Bitcoin BTC crypto",
   eth: "Ethereum ETH crypto",
   etf_sp5: "ETF S&P 500 bourse",
@@ -4074,6 +4104,7 @@ function renderMacroInsightsPanel(macroId, points) {
     msci: "AMEX:URTH",
     us10y: "AMEX:TLT",
     vix: "AMEX:SPY",
+    brent: "AMEX:BNO",
     etf_sp5: "AMEX:SPY",
     etf_cw8: "AMEX:URTH",
     etf_ewld: "AMEX:URTH",
