@@ -8658,6 +8658,7 @@ function initAppFullscreen() {
 
 let __replayTimer = null;
 let __replayOriginalOption = null;
+let __replayOptionKey = null;
 
 function stopChartReplay(restore = true) {
   if (__replayTimer) {
@@ -8674,10 +8675,12 @@ function stopChartReplay(restore = true) {
   if (hud) hud.classList.add("hidden");
   if (window.lucide) window.lucide.createIcons();
 
-  if (restore && __replayOriginalOption && state.charts.main) {
+  const curKey = `${state.selectedMacroId || state.selectedPortfolioId}_${state.period}_${state.assetFilter}_${state.taxModeNet}`;
+  if (restore && __replayOriginalOption && __replayOptionKey === curKey && state.charts.main) {
     state.charts.main.setOption(__replayOriginalOption, true);
   }
   __replayOriginalOption = null;
+  __replayOptionKey = null;
 }
 
 function setDefaultPeriod(period) {
@@ -8698,9 +8701,11 @@ function scheduleAutoReplay() {
   const rawLen = opt?.series?.[0]?.data?.length || 0;
   if (rawLen < 3) return;
   window.__lastReplayAutoKey = key;
-  if (__replayTimer) stopChartReplay(true);
+  __replayOptionKey = key;
+  if (__replayTimer) stopChartReplay(false);
   setTimeout(() => {
-    if (state.chartMode !== "candle" && !__replayTimer) {
+    const curKey = `${state.selectedMacroId || state.selectedPortfolioId}_${state.period}_${state.assetFilter}_${state.taxModeNet}`;
+    if (curKey === key && state.chartMode !== "candle" && !__replayTimer) {
       toggleChartReplay(1900, 600);
     }
   }, 120);
@@ -10475,14 +10480,30 @@ function toggleChartReplay(targetDurationMs = 3200, holdEndMs = 1600) {
 // ==================== EARNINGS CALENDAR (BLOOMBERG-STYLE / FINNHUB) ====================
 (function initEarningsCalendar() {
   const KEY_STORAGE = "patrimoine_finnhub_key_v1";
+  const AV_KEY_STORAGE = "patrimoine_av_key_v1";
   const TOP10_SET = new Set(["AAPL", "NVDA", "MSFT", "AMZN", "GOOGL", "META", "AVGO", "TSLA", "BRK.B", "BRK-B", "LLY"]);
 
   let currentRange = "week";
   let allEvents = [];
+  let avCachedRows = null;
   let densityChart = null;
   let historyChart = null;
 
   const getKey = () => (localStorage.getItem(KEY_STORAGE) || "").trim();
+  const getAvKey = () => (localStorage.getItem(AV_KEY_STORAGE) || "").trim();
+
+  const parseCsvLine = (line) => {
+    const out = [];
+    let cur = "", inQ = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"') inQ = !inQ;
+      else if (ch === "," && !inQ) { out.push(cur); cur = ""; }
+      else cur += ch;
+    }
+    out.push(cur);
+    return out;
+  };
   const fmtIso = (dt) => {
     const y = dt.getFullYear();
     const m = String(dt.getMonth() + 1).padStart(2, "0");
@@ -10527,6 +10548,8 @@ function toggleChartReplay(targetDurationMs = 3200, holdEndMs = 1600) {
   const setup = () => {
     const keyInput = document.getElementById("finnhub-key-input");
     const saveBtn = document.getElementById("finnhub-key-save-btn");
+    const avKeyInput = document.getElementById("av-key-input");
+    const avSaveBtn = document.getElementById("av-key-save-btn");
     const statusEl = document.getElementById("earn-status-msg");
     const tbody = document.getElementById("earn-tbody");
     const searchEl = document.getElementById("earn-search-input");
@@ -10541,6 +10564,7 @@ function toggleChartReplay(targetDurationMs = 3200, holdEndMs = 1600) {
     };
 
     if (keyInput && getKey()) keyInput.value = getKey();
+    if (avKeyInput && getAvKey()) avKeyInput.value = getAvKey();
 
     const renderDensity = (rows) => {
       const el = document.getElementById("earn-density-chart");
@@ -10670,55 +10694,122 @@ function toggleChartReplay(targetDurationMs = 3200, holdEndMs = 1600) {
       }
     };
 
-    const loadCalendar = async () => {
-      const key = getKey();
-      if (!key) {
-        setStatus("Aucune clé Finnhub enregistrée. Créez-en une gratuitement sur finnhub.io/register puis collez-la ci-dessus.");
-        return;
+    const loadAlphaVantageCalendar = async () => {
+      const avKey = getAvKey();
+      if (!avKey) return null;
+      if (avCachedRows) return avCachedRows;
+      const res = await fetch(
+        `https://www.alphavantage.co/query?function=EARNINGS_CALENDAR&horizon=3month&apikey=${encodeURIComponent(avKey)}`
+      );
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const text = await res.text();
+      if (!text || text.trim().startsWith("{")) {
+        throw new Error("Limite API Alpha Vantage atteinte ou clé invalide.");
       }
+      const lines = text.trim().split(/\r?\n/);
+      const rows = [];
+      for (let i = 1; i < lines.length; i++) {
+        const cols = parseCsvLine(lines[i]);
+        if (cols.length < 5) continue;
+        rows.push({
+          symbol: cols[0],
+          name: cols[1],
+          date: cols[2],
+          fiscalEnd: cols[3],
+          epsEstimate: cols[4] !== "" ? Number(cols[4]) : NaN,
+          epsActual: NaN,
+          revenueEstimate: NaN,
+          revenueActual: NaN,
+          hour: "",
+        });
+      }
+      avCachedRows = rows;
+      return rows;
+    };
+
+    const loadCalendar = async () => {
       const { from, to } = getDateBounds(currentRange);
-      setStatus(`Chargement des résultats (${from} → ${to})…`);
-      try {
-        const res = await fetch(`https://finnhub.io/api/v1/calendar/earnings?from=${from}&to=${to}&token=${encodeURIComponent(key)}`);
-        if (res.status === 401 || res.status === 403) {
-          setStatus("Clé API Finnhub invalide ou expirée. Vérifiez la clé enregistrée.", "err");
+      const key = getKey();
+      const avKey = getAvKey();
+
+      // Mes 10 US -> toujours Finnhub (données Attendu vs Réalisé réelles !)
+      if (currentRange === "top10") {
+        if (!key) {
+          setStatus("Ajoutez votre clé Finnhub pour afficher vos 10 géants US.");
           return;
         }
+        setStatus("Chargement du dernier trimestre publié pour vos 10 US…");
+        const topList = ["AAPL", "NVDA", "MSFT", "AMZN", "GOOGL", "META", "AVGO", "TSLA", "BRK.B", "LLY"];
+        const perStock = await Promise.all(
+          topList.map(async (sym) => {
+            try {
+              const r = await fetch(`https://finnhub.io/api/v1/stock/earnings?symbol=${encodeURIComponent(sym)}&token=${encodeURIComponent(key)}`);
+              const d = await r.json();
+              const latest = Array.isArray(d) ? d[0] : null;
+              if (!latest) return null;
+              return {
+                symbol: sym,
+                date: latest.period || "",
+                hour: "",
+                epsEstimate: latest.estimate,
+                epsActual: latest.actual,
+                revenueEstimate: NaN,
+                revenueActual: NaN,
+              };
+            } catch (_e) {
+              return null;
+            }
+          })
+        );
+        allEvents = perStock.filter(Boolean);
+        setStatus(`${allEvents.length} géants US chargés (Finnhub — dernier trimestre).`, allEvents.length ? "ok" : "");
+        renderTable();
+        return;
+      }
+
+      // Calendrier global -> Alpha Vantage en priorité (3 mois complets, centaines de sociétés !)
+      if (avKey) {
+        setStatus(`Chargement du calendrier Alpha Vantage (${from} → ${to})…`);
+        try {
+          const avRows = await loadAlphaVantageCalendar();
+          allEvents = (avRows || []).filter((ev) => ev.date && ev.date >= from && ev.date <= to);
+          setStatus(`${allEvents.length} sociétés trouvées via Alpha Vantage (${from} → ${to}).`, allEvents.length ? "ok" : "");
+          renderTable();
+          return;
+        } catch (err) {
+          setStatus(err?.message || "Erreur Alpha Vantage.", "err");
+        }
+      }
+
+      if (!key) {
+        setStatus("Ajoutez votre clé Alpha Vantage (calendrier complet 3 mois) ou Finnhub (Mes 10 US) ci-dessus.");
+        return;
+      }
+      setStatus(`Chargement via Finnhub (${from} → ${to})…`);
+      try {
+        const res = await fetch(`https://finnhub.io/api/v1/calendar/earnings?from=${from}&to=${to}&token=${encodeURIComponent(key)}`);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const json = await res.json();
         allEvents = Array.isArray(json?.earningsCalendar) ? json.earningsCalendar : [];
-        if (!allEvents.length && currentRange === "top10") {
-          setStatus("Chargement direct du dernier trimestre publié pour vos 10 US…");
-          const topList = ["AAPL", "NVDA", "MSFT", "AMZN", "GOOGL", "META", "AVGO", "TSLA", "BRK.B", "LLY"];
-          const perStock = await Promise.all(
-            topList.map(async (sym) => {
-              try {
-                const r = await fetch(`https://finnhub.io/api/v1/stock/earnings?symbol=${encodeURIComponent(sym)}&token=${encodeURIComponent(key)}`);
-                const d = await r.json();
-                const latest = Array.isArray(d) ? d[0] : null;
-                if (!latest) return null;
-                return {
-                  symbol: sym,
-                  date: latest.period || "",
-                  hour: "",
-                  epsEstimate: latest.estimate,
-                  epsActual: latest.actual,
-                  revenueEstimate: NaN,
-                  revenueActual: NaN,
-                };
-              } catch (_e) {
-                return null;
-              }
-            })
-          );
-          allEvents = perStock.filter(Boolean);
-        }
         setStatus(`${allEvents.length} publications récupérées (${from} → ${to}).`, allEvents.length ? "ok" : "");
         renderTable();
       } catch (_err) {
         setStatus("Erreur réseau lors de l'appel à Finnhub.", "err");
       }
     };
+
+    avSaveBtn?.addEventListener("click", () => {
+      const val = (avKeyInput?.value || "").trim();
+      avCachedRows = null;
+      if (!val) {
+        localStorage.removeItem(AV_KEY_STORAGE);
+        setStatus("Clé Alpha Vantage supprimée.");
+        return;
+      }
+      localStorage.setItem(AV_KEY_STORAGE, val);
+      setStatus("Clé Alpha Vantage enregistrée ! Chargement sur 3 mois…", "ok");
+      loadCalendar();
+    });
 
     saveBtn?.addEventListener("click", () => {
       const val = (keyInput?.value || "").trim();
@@ -10748,13 +10839,23 @@ function toggleChartReplay(targetDurationMs = 3200, holdEndMs = 1600) {
 
     document.getElementById("tab-btn-indices")?.addEventListener("click", () => {
       setTimeout(() => {
-        if (getKey()) {
+        if (getKey() || getAvKey()) {
           if (!allEvents.length) loadCalendar();
-          loadStockEarningsHistory(stockSel?.value || "AAPL");
+          if (getKey()) loadStockEarningsHistory(stockSel?.value || "AAPL");
         }
         densityChart?.resize();
         historyChart?.resize();
+        if (state.charts?.main) state.charts.main.resize();
       }, 260);
+    });
+
+    // Garantit que la courbe principale ne disparaisse jamais en changeant d'onglet
+    document.querySelectorAll(".tab-btn").forEach((tb) => {
+      tb.addEventListener("click", () => {
+        setTimeout(() => {
+          if (state.charts?.main) state.charts.main.resize();
+        }, 80);
+      });
     });
 
     window.addEventListener("resize", () => {

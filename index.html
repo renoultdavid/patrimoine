@@ -24,13 +24,13 @@
     rel="stylesheet" />
 
   <!-- Stylesheet -->
-  <link rel="stylesheet" href="style.css?v=20261221i" />
+  <link rel="stylesheet" href="style.css?v=20261221j" />
 
   <!-- CDN Libraries: Apache ECharts, PapaParse, Lucide Icons -->
   <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js" defer></script>
-  <script src="app.js?v=20261221i" defer></script>
+  <script src="app.js?v=20261221j" defer></script>
 </head>
 
 <body>
@@ -1064,9 +1064,12 @@
                 <p class="sub-card-desc">Données officielles via l'API gratuite Finnhub (votre clé reste stockée localement dans votre navigateur)</p>
               </div>
               <div class="earn-key-wrap">
-                <input type="text" id="finnhub-key-input" class="earn-key-input earn-key-masked" placeholder="Clé API Finnhub…" aria-label="Clé API Finnhub" autocomplete="off" data-lpignore="true" spellcheck="false" />
-                <button type="button" id="finnhub-key-save-btn" class="earn-key-btn">Enregistrer</button>
-                <a href="https://finnhub.io/register" target="_blank" rel="noopener noreferrer" class="earn-key-link">Obtenir clé gratuite ↗</a>
+                <input type="text" id="finnhub-key-input" class="earn-key-input earn-key-masked" placeholder="Clé Finnhub (4 trim.)…" aria-label="Clé API Finnhub" autocomplete="off" data-lpignore="true" spellcheck="false" />
+                <button type="button" id="finnhub-key-save-btn" class="earn-key-btn">OK</button>
+                <a href="https://finnhub.io/register" target="_blank" rel="noopener noreferrer" class="earn-key-link">Finnhub ↗</a>
+                <input type="text" id="av-key-input" class="earn-key-input earn-key-masked" placeholder="Clé Alpha Vantage (calendrier 3m)…" aria-label="Clé API Alpha Vantage" autocomplete="off" data-lpignore="true" spellcheck="false" />
+                <button type="button" id="av-key-save-btn" class="earn-key-btn">OK</button>
+                <a href="https://www.alphavantage.co/support/#api-key" target="_blank" rel="noopener noreferrer" class="earn-key-link">Alpha Vantage ↗</a>
               </div>
             </div>
 
