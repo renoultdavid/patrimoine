@@ -10182,26 +10182,30 @@ function toggleChartReplay(targetDurationMs = 3200, holdEndMs = 1600) {
         axisLabel: { color: "#94A3B8", fontSize: 10, formatter: (v) => `${v}` },
         splitLine: { lineStyle: { color: "rgba(148,163,184,0.1)" } },
       },
-      visualMap: {
-        show: false,
-        pieces: [
-          { lt: 0, color: "#EF4444" },
-          { gte: 0, color: "#10B981" },
-        ],
-      },
-      series: [{
-        type: "line",
-        showSymbol: false,
-        data: vals,
-        lineStyle: { width: 2 },
-        areaStyle: { opacity: 0.14 },
-        markLine: {
-          silent: true,
-          symbol: "none",
-          lineStyle: { color: "rgba(248,250,252,0.45)", type: "dashed", width: 1.2 },
-          data: [{ yAxis: 0 }],
+      series: [
+        {
+          name: "Courbe normale (> 0)",
+          type: "line",
+          showSymbol: false,
+          data: vals.map((v) => (v >= 0 ? v : null)),
+          lineStyle: { color: "#10B981", width: 2 },
+          areaStyle: { color: "rgba(16,185,129,0.2)" },
+          markLine: {
+            silent: true,
+            symbol: "none",
+            lineStyle: { color: "rgba(248,250,252,0.45)", type: "dashed", width: 1.2 },
+            data: [{ yAxis: 0 }],
+          },
         },
-      }],
+        {
+          name: "Courbe inversée (< 0)",
+          type: "line",
+          showSymbol: false,
+          data: vals.map((v) => (v < 0 ? v : null)),
+          lineStyle: { color: "#EF4444", width: 2 },
+          areaStyle: { color: "rgba(239,68,68,0.22)" },
+        },
+      ],
     }, true);
     ch.resize();
   };
