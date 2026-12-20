@@ -1129,33 +1129,47 @@
           <div class="ta-plain-kicker">📝 En clair — Ce qu'il faut retenir</div>
           <p>${summaryParagraph}</p>
           ${(() => {
-            const isCryptoDca =
-              state?.selectedMacroId === "btc" ||
-              state?.selectedMacroId === "eth" ||
-              meta?.yahooSymbol === "BTC-EUR" ||
-              meta?.yahooSymbol === "ETH-EUR";
+            const mid = String(state?.selectedMacroId || "");
+            const ySym = String(meta?.yahooSymbol || "").toUpperCase();
+            let dcaBase = 0;
+            let dcaUnit = "";
+            let dcaExtra = "";
+            let dcaLow = "";
+            let dcaHigh = "";
+            if (mid === "btc" || mid === "eth" || ySym === "BTC-EUR" || ySym === "ETH-EUR") {
+              dcaBase = 25; dcaUnit = "€/sem"; dcaLow = "12–25"; dcaHigh = "30–40"; dcaExtra = "5 à 15 €";
+            } else if (
+              mid === "sp500" || mid === "etf_sp5" || mid === "etf_500" || ySym === "^GSPC" || ySym === "SP5.PA" ||
+              mid === "msci" || mid === "etf_cw8" || mid === "etf_ewld" || mid === "etf_dcam" ||
+              ySym === "CW8.PA" || ySym === "EWLD.PA" || ySym === "DCAM.PA" ||
+              mid === "etf_aeem" || ySym === "AEEM.PA"
+            ) {
+              dcaBase = 1000; dcaUnit = "€/mois"; dcaLow = "500–1 000"; dcaHigh = "1 250–1 500"; dcaExtra = "250 à 500 €";
+            }
+            const hasCustom = dcaBase > 0;
+            const fmtB = hasCustom ? `${dcaBase.toLocaleString("fr-FR")} ${dcaUnit}` : "";
             let dcaCls = "std";
-            let dcaBadge = isCryptoDca ? "🟢 DCA normal : 25 €/sem (×1)" : "🟢 DCA normal (×1)";
-            let dcaMsg = isCryptoDca
-              ? "Conditions équilibrées : versez vos 25 € habituels cette semaine, ni plus ni moins."
+            let dcaBadge = hasCustom ? `🟢 DCA normal : ${fmtB} (×1)` : "🟢 DCA normal (×1)";
+            let dcaMsg = hasCustom
+              ? `Conditions équilibrées : maintenez votre arbitrage habituel de ${fmtB}, ni plus ni moins.`
               : "Conditions équilibrées : gardez votre versement habituel (×1).";
             if (isSqueeze) {
               dcaCls = "sqz";
-              dcaBadge = isCryptoDca ? "⚪ Squeeze : 25 €/sem strict (×1)" : "⚪ Squeeze : ×1 strict";
-              dcaMsg = isCryptoDca
-                ? "Volatilité comprimée avant un gros mouvement (sens inconnu) : restez sur 25 € sans parier."
+              dcaBadge = hasCustom ? `⚪ Squeeze : ${fmtB} strict (×1)` : "⚪ Squeeze : ×1 strict";
+              dcaMsg = hasCustom
+                ? `Volatilité comprimée avant un gros mouvement (sens inconnu) : restez strictement sur ${fmtB} sans parier.`
                 : "Volatilité comprimée avant cassure : restez strictement sur votre mise habituelle sans parier.";
             } else if (rsi <= 32 || (posPct <= 20 && Number.isFinite(lastMa) && last < lastMa)) {
               dcaCls = "buy";
-              dcaBadge = isCryptoDca ? "🔵 Repli : 30–40 €/sem (×1,25–1,5)" : "🔵 Repli : ×1,25 à ×1,5";
-              dcaMsg = isCryptoDca
-                ? "Forte baisse (survente ou bas de canal) : moment statistiquement pertinent pour ajouter un petit extra (5 à 15 € si en réserve) afin d'abaisser votre PRU."
+              dcaBadge = hasCustom ? `🔵 Repli : ${dcaHigh} ${dcaUnit} (×1,25–1,5)` : "🔵 Repli : ×1,25 à ×1,5";
+              dcaMsg = hasCustom
+                ? `Forte baisse (survente ou bas de canal) : moment statistiquement pertinent pour ajouter un extra de ${dcaExtra} (si réserve dispo) afin d'abaisser votre PRU.`
                 : "Repli marqué près du support : moment statistiquement pertinent pour lisser progressivement votre PRU avec un petit renfort.";
             } else if (rsi >= 72 || (posPct >= 90 && Number.isFinite(lastMa) && last > lastMa)) {
               dcaCls = "warn";
-              dcaBadge = isCryptoDca ? "🟡 Surchauffe : 12–25 €/sem max (×0,5–1)" : "🟡 Surchauffe : ×0,5 à ×1 max";
-              dcaMsg = isCryptoDca
-                ? "Hausse très rapide : aucun bonus ! Vous pouvez même n'investir que 12–15 € et garder l'écart en réserve pour le prochain repli."
+              dcaBadge = hasCustom ? `🟡 Surchauffe : ${dcaLow} ${dcaUnit} max (×0,5–1)` : "🟡 Surchauffe : ×0,5 à ×1 max";
+              dcaMsg = hasCustom
+                ? `Hausse très rapide : aucun bonus ! Vous pouvez arbitrer seulement ${dcaLow.split("–")[0]} ${dcaUnit} et garder le reste en réserve pour le prochain repli.`
                 : "Hausse très rapide : aucun bonus, vous pouvez garder une fraction en réserve pour le prochain repli.";
             }
             return `
