@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="fr">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -18,17 +19,20 @@
   <!-- Google Fonts: Inter & JetBrains Mono for tabular financial figures -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+    rel="stylesheet" />
 
   <!-- Stylesheet -->
-  <link rel="stylesheet" href="style.css?v=20261220e" />
+  <link rel="stylesheet" href="style.css?v=20261220f" />
 
   <!-- CDN Libraries: Apache ECharts, PapaParse, Lucide Icons -->
   <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js" defer></script>
-  <script src="app.js?v=20261220e" defer></script>
+  <script src="app.js?v=20261220f" defer></script>
 </head>
+
 <body>
   <!-- Mobile Sidebar Backdrop -->
   <div id="sidebar-backdrop" class="sidebar-backdrop" aria-hidden="true"></div>
@@ -74,6 +78,22 @@
           </div>
         </section>
 
+        <!-- Section: Top 10 Actions US (repliable) -->
+        <section class="sidebar-section" aria-labelledby="top10-heading">
+          <button type="button" id="top10-toggle-btn" class="collapsible-section-btn" aria-expanded="false" aria-controls="top10-sidebar-list">
+            <span class="section-label-row" style="width:100%;margin:0;">
+              <span id="top10-heading" class="section-label" style="display:inline-flex;align-items:center;gap:5px;">
+                <i data-lucide="chevron-right" id="top10-chevron" style="width:13px;height:13px;transition:transform 0.2s ease;"></i>
+                Top 10 US (15 min)
+              </span>
+              <span class="pill-count">10</span>
+            </span>
+          </button>
+          <div id="top10-sidebar-list" class="macro-list hidden" style="margin-top:8px;">
+            <!-- Populated dynamically when expanded -->
+          </div>
+        </section>
+
         <!-- Section: Mes ETFs (15 min) -->
         <section class="sidebar-section" aria-labelledby="etfs-heading">
           <div class="section-label-row">
@@ -111,7 +131,9 @@
         <button id="sidebar-open-btn" class="icon-btn mobile-only" aria-label="Ouvrir le menu des portefeuilles">
           <i data-lucide="menu"></i>
         </button>
-        <button id="sidebar-collapse-btn" class="icon-btn desktop-only-btn" type="button" title="Réduire / Afficher la colonne gauche" aria-label="Réduire ou afficher la colonne gauche" aria-pressed="false">
+        <button id="sidebar-collapse-btn" class="icon-btn desktop-only-btn" type="button"
+          title="Réduire / Afficher la colonne gauche" aria-label="Réduire ou afficher la colonne gauche"
+          aria-pressed="false">
           <i data-lucide="panel-left-close" id="sidebar-collapse-icon"></i>
         </button>
         <div class="topbar-breadcrumb">
@@ -120,28 +142,34 @@
           <span id="breadcrumb-active" class="active-crumb">David — Patrimoine Global</span>
         </div>
         <div class="topbar-actions">
-          <button id="theme-toggle-btn" class="privacy-toggle-btn" type="button" title="Basculer entre le thème sombre et le thème clair" aria-pressed="false">
+          <button id="theme-toggle-btn" class="privacy-toggle-btn" type="button"
+            title="Basculer entre le thème sombre et le thème clair" aria-pressed="false">
             <i data-lucide="sun" id="theme-toggle-icon"></i>
             <span id="theme-toggle-label">Clair</span>
           </button>
-          <button id="guide-open-btn" class="privacy-toggle-btn" type="button" title="Guide pédagogique : comprendre les enveloppes, ETF, SCPI et l'économie">
+          <button id="guide-open-btn" class="privacy-toggle-btn" type="button"
+            title="Guide pédagogique : comprendre les enveloppes, ETF, SCPI et l'économie">
             <i data-lucide="book-open"></i>
             <span id="guide-btn-label">Guide</span>
           </button>
-          <button id="cmdk-open-btn" class="privacy-toggle-btn cmdk-trigger" type="button" title="Recherche rapide (Cmd + K)">
+          <button id="cmdk-open-btn" class="privacy-toggle-btn cmdk-trigger" type="button"
+            title="Recherche rapide (Cmd + K)">
             <i data-lucide="search"></i>
             <span class="cmdk-btn-label">Rechercher</span>
             <kbd class="cmdk-kbd">⌘K</kbd>
           </button>
-          <button id="app-fullscreen-btn" class="privacy-toggle-btn" type="button" title="Passer l'application en plein écran" aria-pressed="false">
+          <button id="app-fullscreen-btn" class="privacy-toggle-btn" type="button"
+            title="Passer l'application en plein écran" aria-pressed="false">
             <i data-lucide="maximize" id="app-fs-icon"></i>
             <span id="app-fs-label">Plein écran</span>
           </button>
-          <button id="privacy-toggle-btn" class="privacy-toggle-btn" type="button" title="Masquer ou afficher les montants en euros" aria-pressed="false">
+          <button id="privacy-toggle-btn" class="privacy-toggle-btn" type="button"
+            title="Masquer ou afficher les montants en euros" aria-pressed="false">
             <i data-lucide="eye" id="privacy-icon"></i>
             <span id="privacy-label">Confidentialité</span>
           </button>
-          <span id="next-refresh-label" class="next-refresh-label" title="Actualisation automatique toutes les 15 minutes">Auto 15 min</span>
+          <span id="next-refresh-label" class="next-refresh-label"
+            title="Actualisation automatique toutes les 15 minutes">Auto 15 min</span>
         </div>
       </header>
 
@@ -172,13 +200,15 @@
             <div id="crypto-hero-chips" class="crypto-hero-chips hidden"></div>
 
             <!-- ATH Distance Badge -->
-            <div id="ath-badge" class="ath-badge" title="Distance par rapport au plus haut historique (ATH Bourse David)">
+            <div id="ath-badge" class="ath-badge"
+              title="Distance par rapport au plus haut historique (ATH Bourse David)">
               <i data-lucide="trophy"></i>
               <span id="ath-text">ATH : --</span>
             </div>
 
             <!-- Brut / Net d'impôts Switch -->
-            <label class="tax-toggle" for="tax-mode-switch" title="Applique le PFU (31,4 %) sur les plus-values Bourse/Crypto ou 17,2 % de prélèvements sociaux sur l'Assurance-Vie">
+            <label class="tax-toggle" for="tax-mode-switch"
+              title="Applique le PFU (31,4 %) sur les plus-values Bourse/Crypto ou 17,2 % de prélèvements sociaux sur l'Assurance-Vie">
               <input type="checkbox" id="tax-mode-switch" />
               <span class="tax-toggle-track">
                 <span class="tax-toggle-label-off">Brut</span>
@@ -229,7 +259,8 @@
           </div>
 
           <div class="chart-overlay-controls">
-            <button type="button" id="chart-mode-btn" class="filter-chip hidden" aria-pressed="false" title="Basculer entre la courbe et les chandeliers japonais TradingView">
+            <button type="button" id="chart-mode-btn" class="filter-chip hidden" aria-pressed="false"
+              title="Basculer entre la courbe et les chandeliers japonais TradingView">
               <i data-lucide="candlestick-chart"></i>
               <span id="chart-mode-label">Chandeliers TV</span>
             </button>
@@ -252,30 +283,35 @@
               </select>
             </div>
 
-            <button type="button" id="chart-replay-btn" class="filter-chip replay-chip" title="Rejouer l'évolution de la courbe point par point">
+            <button type="button" id="chart-replay-btn" class="filter-chip replay-chip"
+              title="Rejouer l'évolution de la courbe point par point">
               <i data-lucide="play" id="chart-replay-icon"></i>
               <span id="chart-replay-label">Replay</span>
             </button>
 
-            <button type="button" id="chart-fs-btn" class="fs-toggle-btn" title="Plein écran" aria-label="Plein écran graphique">
+            <button type="button" id="chart-fs-btn" class="fs-toggle-btn" title="Plein écran"
+              aria-label="Plein écran graphique">
               <i data-lucide="maximize-2"></i>
             </button>
           </div>
         </div>
 
         <div id="replay-hud" class="replay-hud hidden" aria-live="polite"></div>
-        <div id="main-chart" class="main-chart-container" role="img" aria-label="Graphique d'évolution du patrimoine"></div>
+        <div id="main-chart" class="main-chart-container" role="img" aria-label="Graphique d'évolution du patrimoine">
+        </div>
         <div id="tv-advanced-chart" class="tv-advanced-chart-container hidden"></div>
       </section>
 
       <!-- Dedicated Pro Market Panel (visible on Indices & Macro / ETFs pages) -->
-      <section id="macro-insights-panel" class="macro-insights-panel hidden" aria-label="Analyse technique et informations marché">
+      <section id="macro-insights-panel" class="macro-insights-panel hidden"
+        aria-label="Analyse technique et informations marché">
         <div class="insights-charts-grid">
           <div class="card sub-card">
             <div class="sub-card-header">
               <div>
                 <h3>Analyse technique TradingView</h3>
-                <p class="sub-card-desc">Moyennes mobiles, oscillateurs &amp; signal en direct (1m, 5m, 15m, 1h, 1j, 1s, 1M)</p>
+                <p class="sub-card-desc">Moyennes mobiles, oscillateurs &amp; signal en direct (1m, 5m, 15m, 1h, 1j, 1s,
+                  1M)</p>
               </div>
               <span id="tech-signal-badge" class="sub-card-badge">Temps réel</span>
             </div>
@@ -346,27 +382,33 @@
       <!-- 3 Sub-Tabs Navigation -->
       <section id="portfolio-tabs-section" class="tabs-section" aria-label="Analyses détaillées">
         <div class="tabs-nav" role="tablist">
-          <button type="button" class="tab-btn active" role="tab" id="tab-btn-avoirs" aria-selected="true" aria-controls="tab-avoirs" data-tab="avoirs">
+          <button type="button" class="tab-btn active" role="tab" id="tab-btn-avoirs" aria-selected="true"
+            aria-controls="tab-avoirs" data-tab="avoirs">
             <i data-lucide="wallet"></i>
             <span>Avoirs &amp; Enveloppes</span>
           </button>
-          <button type="button" class="tab-btn" role="tab" id="tab-btn-insights" aria-selected="false" aria-controls="tab-insights" data-tab="insights">
+          <button type="button" class="tab-btn" role="tab" id="tab-btn-insights" aria-selected="false"
+            aria-controls="tab-insights" data-tab="insights">
             <i data-lucide="pie-chart"></i>
             <span>Insights &amp; Rayons X</span>
           </button>
-          <button type="button" class="tab-btn" role="tab" id="tab-btn-history" aria-selected="false" aria-controls="tab-history" data-tab="history">
+          <button type="button" class="tab-btn" role="tab" id="tab-btn-history" aria-selected="false"
+            aria-controls="tab-history" data-tab="history">
             <i data-lucide="calendar-range"></i>
             <span>Historique mensuel</span>
           </button>
-          <button type="button" class="tab-btn" role="tab" id="tab-btn-transactions" aria-selected="false" aria-controls="tab-transactions" data-tab="transactions">
+          <button type="button" class="tab-btn" role="tab" id="tab-btn-transactions" aria-selected="false"
+            aria-controls="tab-transactions" data-tab="transactions">
             <i data-lucide="receipt"></i>
             <span>Achats par actif</span>
           </button>
-          <button type="button" class="tab-btn" role="tab" id="tab-btn-indices" aria-selected="false" aria-controls="tab-indices" data-tab="indices">
+          <button type="button" class="tab-btn" role="tab" id="tab-btn-indices" aria-selected="false"
+            aria-controls="tab-indices" data-tab="indices">
             <i data-lucide="globe"></i>
             <span>Marchés &amp; Indices</span>
           </button>
-          <button type="button" class="tab-btn hidden" role="tab" id="tab-btn-crypto-onchain" aria-selected="false" aria-controls="tab-crypto-onchain" data-tab="crypto-onchain">
+          <button type="button" class="tab-btn hidden" role="tab" id="tab-btn-crypto-onchain" aria-selected="false"
+            aria-controls="tab-crypto-onchain" data-tab="crypto-onchain">
             <i data-lucide="cpu"></i>
             <span>Fondamentaux &amp; On-Chain</span>
           </button>
@@ -382,7 +424,8 @@
                   <i data-lucide="arrow-left"></i>
                   <span>Vue globale</span>
                 </button>
-                <button type="button" id="explorer-fs-btn" class="fs-toggle-btn" title="Plein écran" aria-label="Plein écran diagramme">
+                <button type="button" id="explorer-fs-btn" class="fs-toggle-btn" title="Plein écran"
+                  aria-label="Plein écran diagramme">
                   <i data-lucide="maximize-2"></i>
                 </button>
               </div>
@@ -401,7 +444,8 @@
             <div class="sub-card-header">
               <div>
                 <h3>Détail par ETF &amp; Support (Bourse David)</h3>
-                <p class="sub-card-desc">Valorisation, PRU, PRM, nombre de parts, cours actuel, gain du jour et distance à l'ATH</p>
+                <p class="sub-card-desc">Valorisation, PRU, PRM, nombre de parts, cours actuel, gain du jour et distance
+                  à l'ATH</p>
               </div>
               <span class="sub-card-badge">SP500 • MSCI World • Émergents • Or</span>
             </div>
@@ -434,11 +478,13 @@
             <div class="sub-card-header">
               <div>
                 <h3 id="pp-section-title">Performance &amp; Indicateurs de risque — David Global</h3>
-                <p class="sub-card-desc">Indicateurs sur l'historique mensuel des soldes (inclut les versements — hors calcul TWR/TRI)</p>
+                <p class="sub-card-desc">Indicateurs sur l'historique mensuel des soldes (inclut les versements — hors
+                  calcul TWR/TRI)</p>
               </div>
               <div class="select-wrapper">
                 <i data-lucide="layers" class="select-icon"></i>
-                <select id="pp-scope-select" class="asset-select" aria-label="Choisir l'enveloppe ou la classe d'actifs">
+                <select id="pp-scope-select" class="asset-select"
+                  aria-label="Choisir l'enveloppe ou la classe d'actifs">
                   <option value="david">David — Patrimoine Global</option>
                   <option value="cat:actions">Classe — Actions / ETF</option>
                   <option value="cat:obligations">Classe — Obligations / Fonds Euros</option>
@@ -469,7 +515,8 @@
                 <h3 id="wrapped-title">Bilan annuel — Mon année</h3>
                 <p class="sub-card-desc">Synthèse automatique de votre patrimoine pour chaque année</p>
               </div>
-              <div id="wrapped-year-pills" class="bench-btn-group" role="group" aria-label="Choisir l'année du bilan"></div>
+              <div id="wrapped-year-pills" class="bench-btn-group" role="group" aria-label="Choisir l'année du bilan">
+              </div>
             </div>
             <div id="wrapped-kpis-grid" class="pro-kpi-grid"></div>
           </div>
@@ -478,7 +525,8 @@
             <div class="sub-card-header">
               <div>
                 <h3>Carte de chaleur des rendements mensuels (%)</h3>
-                <p class="sub-card-desc">Variation mois par mois de votre patrimoine global (vert = hausse, rouge = baisse)</p>
+                <p class="sub-card-desc">Variation mois par mois de votre patrimoine global (vert = hausse, rouge =
+                  baisse)</p>
               </div>
               <span class="sub-card-badge">2023 – 2026</span>
             </div>
@@ -491,7 +539,8 @@
             <div class="sub-card-header">
               <div>
                 <h3>Vrai rendement TRI (XIRR) &amp; Suivi DCA</h3>
-                <p class="sub-card-desc">Calculé à partir de chaque date d'achat réelle (neutralise vos versements mensuels)</p>
+                <p class="sub-card-desc">Calculé à partir de chaque date d'achat réelle (neutralise vos versements
+                  mensuels)</p>
               </div>
               <span class="pro-tag">XIRR exact</span>
             </div>
@@ -499,12 +548,31 @@
             <div id="pro-dca-breakdown" class="table-responsive" style="margin-top: 12px;"></div>
           </div>
 
+          <!-- Évolution mensuelle des Plus-Values (Brut & Net, global ou par ETF) -->
+          <div id="pro-pv-evolution-card" class="card sub-card" style="margin-bottom: 16px;">
+            <div class="sub-card-header">
+              <div>
+                <h3>Évolution des Plus-Values (Brut &amp; Net d'impôts)</h3>
+                <p class="sub-card-desc">Historique mensuel exact des plus-values et des impôts à déduire (depuis votre Google Sheets)</p>
+              </div>
+              <div class="select-wrapper">
+                <i data-lucide="layers" class="select-icon"></i>
+                <select id="pv-scope-select" class="asset-select" aria-label="Choisir l'enveloppe ou l'ETF">
+                  <option value="ALL_BOURSE">Total Bourse &amp; ETF</option>
+                </select>
+              </div>
+            </div>
+            <div id="pv-evo-kpis" class="pro-kpi-grid" style="margin-bottom: 12px;"></div>
+            <div id="pv-evo-chart" class="sub-chart-container" style="height: 290px;"></div>
+          </div>
+
           <!-- 2. Comparaison vs Benchmark (Base 100) -->
           <div id="pro-benchmark-card" class="card sub-card" style="margin-bottom: 16px;">
             <div class="sub-card-header">
               <div>
                 <h3>Comparaison vs Benchmark (Base 100)</h3>
-                <p class="sub-card-desc">Évolution comparée de votre poche Actions/ETF face aux grands indices mondiaux</p>
+                <p class="sub-card-desc">Évolution comparée de votre poche Actions/ETF face aux grands indices mondiaux
+                </p>
               </div>
               <div class="bench-btn-group" role="group" aria-label="Période du benchmark">
                 <button type="button" class="bench-btn" data-bench-range="6mo">6M</button>
@@ -530,7 +598,8 @@
                 <label for="rebal-dca-input">Prochain versement DCA (€) :
                   <input id="rebal-dca-input" class="pro-input" type="number" min="0" step="100" value="1000" />
                 </label>
-                <button id="rebal-reset-btn" class="bench-btn" type="button" style="border:1px solid var(--border-subtle);">Réinitialiser</button>
+                <button id="rebal-reset-btn" class="bench-btn" type="button"
+                  style="border:1px solid var(--border-subtle);">Réinitialiser</button>
               </div>
               <div id="pro-rebalance-table" class="table-responsive"></div>
             </div>
@@ -553,7 +622,8 @@
             <div class="sub-card-header">
               <div>
                 <h3>Simulateur de projection &amp; Indépendance financière</h3>
-                <p class="sub-card-desc">3 scénarios (Conservateur, Médian, Optimiste) à partir de votre patrimoine actuel</p>
+                <p class="sub-card-desc">3 scénarios (Conservateur, Médian, Optimiste) à partir de votre patrimoine
+                  actuel</p>
               </div>
               <span class="pro-tag">Projection</span>
             </div>
@@ -602,7 +672,8 @@
             <div class="sub-card-header">
               <div>
                 <h3>X-Ray Top 10 Entreprises — Exposition réelle estimée (€)</h3>
-                <p class="sub-card-desc">Part estimée de vos ETF investie dans les géants du S&amp;P 500 (Apple, Nvidia, Microsoft…)</p>
+                <p class="sub-card-desc">Part estimée de vos ETF investie dans les géants du S&amp;P 500 (Apple, Nvidia,
+                  Microsoft…)</p>
               </div>
               <span class="pro-tag">X-Ray</span>
             </div>
@@ -633,9 +704,11 @@
             <div class="sub-card-header">
               <div>
                 <h3>Simulateur de loyers SCPI &amp; Effet boule de neige</h3>
-                <p class="sub-card-desc">Estimez vos revenus passifs mensuels et l'impact du réinvestissement des loyers</p>
+                <p class="sub-card-desc">Estimez vos revenus passifs mensuels et l'impact du réinvestissement des loyers
+                </p>
               </div>
-              <button type="button" class="bench-btn" id="scpi-guide-shortcut" style="border:1px solid var(--border-subtle);color:#38BDF8;">📖 Comprendre les SCPI</button>
+              <button type="button" class="bench-btn" id="scpi-guide-shortcut"
+                style="border:1px solid var(--border-subtle);color:#38BDF8;">📖 Comprendre les SCPI</button>
             </div>
             <div class="proj-controls-grid">
               <div class="proj-field">
@@ -647,7 +720,8 @@
                 <input id="scpi-sim-rate" type="range" min="3" max="9" step="0.2" value="7" />
               </div>
               <div class="proj-field">
-                <label for="scpi-sim-years">Horizon réinvestissement <strong id="scpi-sim-years-val">10 ans</strong></label>
+                <label for="scpi-sim-years">Horizon réinvestissement <strong id="scpi-sim-years-val">10
+                    ans</strong></label>
                 <input id="scpi-sim-years" type="range" min="5" max="20" step="1" value="10" />
               </div>
             </div>
@@ -658,7 +732,8 @@
             <div class="sub-card-header">
               <div>
                 <h3>Comparateur : SCPI en direct vs en Assurance-Vie</h3>
-                <p class="sub-card-desc">Comprendre l'impact de l'enveloppe sur la fiscalité, les frais et la liquidité</p>
+                <p class="sub-card-desc">Comprendre l'impact de l'enveloppe sur la fiscalité, les frais et la liquidité
+                </p>
               </div>
               <span class="pro-tag">Pédagogie</span>
             </div>
@@ -672,11 +747,32 @@
                   </tr>
                 </thead>
                 <tbody>
-                  <tr><td><strong>Fiscalité des loyers</strong></td><td>Impôt sur le revenu (TMI) + PS 17,2 %</td><td><strong>Capitalisés sans IR</strong> tant qu'on ne retire pas (abattement 4 600 € après 8 ans)</td></tr>
-                  <tr><td><strong>Frais de gestion annuels</strong></td><td>0 % en plus des frais internes</td><td>Frais UC du contrat (~0,50 % / an)</td></tr>
-                  <tr><td><strong>Liquidité</strong></td><td>Dépend du marché des parts (plus lente)</td><td><strong>Assureur garantit le rachat</strong> plus rapidement</td></tr>
-                  <tr><td><strong>Délai de jouissance</strong></td><td>Souvent 3 à 6 mois</td><td>Généralement réduit (1er du mois suivant)</td></tr>
-                  <tr><td><strong>Achat à crédit</strong></td><td>Oui (intérêts déductibles)</td><td>Non (cash uniquement)</td></tr>
+                  <tr>
+                    <td><strong>Fiscalité des loyers</strong></td>
+                    <td>Impôt sur le revenu (TMI) + PS 17,2 %</td>
+                    <td><strong>Capitalisés sans IR</strong> tant qu'on ne retire pas (abattement 4 600 € après 8 ans)
+                    </td>
+                  </tr>
+                  <tr>
+                    <td><strong>Frais de gestion annuels</strong></td>
+                    <td>0 % en plus des frais internes</td>
+                    <td>Frais UC du contrat (~0,50 % / an)</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Liquidité</strong></td>
+                    <td>Dépend du marché des parts (plus lente)</td>
+                    <td><strong>Assureur garantit le rachat</strong> plus rapidement</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Délai de jouissance</strong></td>
+                    <td>Souvent 3 à 6 mois</td>
+                    <td>Généralement réduit (1er du mois suivant)</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Achat à crédit</strong></td>
+                    <td>Oui (intérêts déductibles)</td>
+                    <td>Non (cash uniquement)</td>
+                  </tr>
                 </tbody>
               </table>
             </div>
@@ -686,11 +782,13 @@
             <div class="sub-card-header">
               <div>
                 <h3>Analyse détaillée Immobilier SCPI / SCI</h3>
-                <p class="sub-card-desc">Comparatif Capital investi, Frais/Baisses de parts, Loyers perçus et Net avoir</p>
+                <p class="sub-card-desc">Comparatif Capital investi, Frais/Baisses de parts, Loyers perçus et Net avoir
+                </p>
               </div>
               <div class="brand-pill-group">
                 <span class="brand-pill">
-                  <img src="https://www.google.com/s2/favicons?domain=louveinvest.com&sz=64" alt="SCPI" class="favicon-sm" loading="lazy" />
+                  <img src="https://www.google.com/s2/favicons?domain=louveinvest.com&sz=64" alt="SCPI"
+                    class="favicon-sm" loading="lazy" />
                   SCPI / SCI
                 </span>
               </div>
@@ -888,7 +986,8 @@
             <div class="sub-card-header">
               <div>
                 <h3 id="indices-table-title">Principales valeurs — S&amp;P 500</h3>
-                <p class="sub-card-desc">Cours, variation du jour, capitalisation, poids dans l'indice et distance à l'ATH</p>
+                <p class="sub-card-desc">Cours, variation du jour, capitalisation, poids dans l'indice et distance à
+                  l'ATH</p>
               </div>
               <div class="period-selector" id="indices-selector" role="group" aria-label="Choisir l'indice">
                 <button type="button" class="period-btn active" data-index="sp500">🇺🇸 S&amp;P 500</button>
@@ -923,7 +1022,8 @@
             <div class="sub-card-header">
               <div>
                 <h3>Sentiment &amp; Macro du marché Crypto</h3>
-                <p class="sub-card-desc">Indice Fear &amp; Greed (Alternative.me), Dominance BTC &amp; Capitalisation totale (CoinGecko)</p>
+                <p class="sub-card-desc">Indice Fear &amp; Greed (Alternative.me), Dominance BTC &amp; Capitalisation
+                  totale (CoinGecko)</p>
               </div>
               <span class="pro-tag">On-Chain Live</span>
             </div>
@@ -938,13 +1038,16 @@
 
   <!-- Company Profile & Financials Modal (TradingView Widget 5) -->
   <div id="company-modal-backdrop" class="card-fullscreen-backdrop hidden"></div>
-  <div id="company-modal" class="card card-fullscreen hidden" role="dialog" aria-modal="true" aria-labelledby="company-modal-title">
+  <div id="company-modal" class="card card-fullscreen hidden" role="dialog" aria-modal="true"
+    aria-labelledby="company-modal-title">
     <div class="sub-card-header" style="margin-bottom: 12px;">
       <div>
         <h3 id="company-modal-title">Fiche entreprise</h3>
-        <p class="sub-card-desc">Profil, résultats trimestriels, chiffre d'affaires, bénéfices &amp; bilan (TradingView)</p>
+        <p class="sub-card-desc">Profil, résultats trimestriels, chiffre d'affaires, bénéfices &amp; bilan (TradingView)
+        </p>
       </div>
-      <button type="button" id="company-modal-close" class="fs-toggle-btn" title="Fermer" aria-label="Fermer la fiche entreprise">
+      <button type="button" id="company-modal-close" class="fs-toggle-btn" title="Fermer"
+        aria-label="Fermer la fiche entreprise">
         <i data-lucide="x"></i>
       </button>
     </div>
@@ -965,22 +1068,26 @@
     <div class="cmdk-dialog">
       <div class="cmdk-input-row">
         <i data-lucide="search"></i>
-        <input id="cmdk-input" type="text" placeholder="Aller à… (PEA, BTC, VIX, Retraite, Replay, Plein écran)" autocomplete="off" />
+        <input id="cmdk-input" type="text" placeholder="Aller à… (PEA, BTC, VIX, Retraite, Replay, Plein écran)"
+          autocomplete="off" />
         <button type="button" id="cmdk-close-btn" class="cmdk-esc-btn">Échap</button>
       </div>
       <div id="cmdk-results" class="cmdk-results"></div>
     </div>
   </div>
   <!-- Académie / Guide Pédagogique Modal -->
-  <div id="guide-modal" class="guide-modal hidden" role="dialog" aria-modal="true" aria-label="Guide Patrimoine et Économie">
+  <div id="guide-modal" class="guide-modal hidden" role="dialog" aria-modal="true"
+    aria-label="Guide Patrimoine et Économie">
     <div class="cmdk-backdrop" id="guide-backdrop"></div>
     <div class="guide-dialog">
       <div class="guide-header">
         <div>
           <h2 style="margin:0;font-size:18px;color:#F8FAFC;">📖 Guide Patrimoine &amp; Économie</h2>
-          <p style="margin:3px 0 0;font-size:12px;color:#94A3B8;">Comprendre simplement les enveloppes fiscales, les ETF, les SCPI, la macroéconomie et les cryptos</p>
+          <p style="margin:3px 0 0;font-size:12px;color:#94A3B8;">Comprendre simplement les enveloppes fiscales, les
+            ETF, les SCPI, la macroéconomie et les cryptos</p>
         </div>
-        <button type="button" id="guide-close-btn" class="fs-toggle-btn" title="Fermer le guide" aria-label="Fermer le guide">
+        <button type="button" id="guide-close-btn" class="fs-toggle-btn" title="Fermer le guide"
+          aria-label="Fermer le guide">
           <i data-lucide="x"></i>
         </button>
       </div>
@@ -996,5 +1103,5 @@
     </div>
   </div>
 </body>
-</html>
 
+</html>

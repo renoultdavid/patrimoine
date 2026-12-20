@@ -3130,6 +3130,16 @@ function renderTransactionsTab() {
 /* ==================== MACRO & INDICES CHARTS (GOOGLE FINANCE STYLE) ==================== */
 
 const MACRO_META = {
+  stock_aapl: { name: 'Apple', tag: 'Action US', subtitle: 'Apple Inc. — Nasdaq (AAPL)', icon: 'smartphone', yahooSymbol: 'AAPL', tvSymbol: 'NASDAQ:AAPL', decimals: 2, unit: ' $', isTop10Stock: true },
+  stock_nvda: { name: 'Nvidia', tag: 'Action US', subtitle: 'NVIDIA Corp. — Nasdaq (NVDA)', icon: 'cpu', yahooSymbol: 'NVDA', tvSymbol: 'NASDAQ:NVDA', decimals: 2, unit: ' $', isTop10Stock: true },
+  stock_msft: { name: 'Microsoft', tag: 'Action US', subtitle: 'Microsoft Corp. — Nasdaq (MSFT)', icon: 'layout-grid', yahooSymbol: 'MSFT', tvSymbol: 'NASDAQ:MSFT', decimals: 2, unit: ' $', isTop10Stock: true },
+  stock_amzn: { name: 'Amazon', tag: 'Action US', subtitle: 'Amazon.com Inc. — Nasdaq (AMZN)', icon: 'shopping-bag', yahooSymbol: 'AMZN', tvSymbol: 'NASDAQ:AMZN', decimals: 2, unit: ' $', isTop10Stock: true },
+  stock_googl: { name: 'Alphabet (Google)', tag: 'Action US', subtitle: 'Alphabet Inc. — Nasdaq (GOOGL)', icon: 'search', yahooSymbol: 'GOOGL', tvSymbol: 'NASDAQ:GOOGL', decimals: 2, unit: ' $', isTop10Stock: true },
+  stock_meta: { name: 'Meta', tag: 'Action US', subtitle: 'Meta Platforms Inc. — Nasdaq (META)', icon: 'share-2', yahooSymbol: 'META', tvSymbol: 'NASDAQ:META', decimals: 2, unit: ' $', isTop10Stock: true },
+  stock_avgo: { name: 'Broadcom', tag: 'Action US', subtitle: 'Broadcom Inc. — Nasdaq (AVGO)', icon: 'zap', yahooSymbol: 'AVGO', tvSymbol: 'NASDAQ:AVGO', decimals: 2, unit: ' $', isTop10Stock: true },
+  stock_tsla: { name: 'Tesla', tag: 'Action US', subtitle: 'Tesla Inc. — Nasdaq (TSLA)', icon: 'car', yahooSymbol: 'TSLA', tvSymbol: 'NASDAQ:TSLA', decimals: 2, unit: ' $', isTop10Stock: true },
+  stock_brkb: { name: 'Berkshire Hathaway', tag: 'Action US', subtitle: 'Berkshire Hathaway B — NYSE (BRK-B)', icon: 'shield', yahooSymbol: 'BRK-B', tvSymbol: 'NYSE:BRK.B', decimals: 2, unit: ' $', isTop10Stock: true },
+  stock_lly: { name: 'Eli Lilly', tag: 'Action US', subtitle: 'Eli Lilly & Co. — NYSE (LLY)', icon: 'heart-pulse', yahooSymbol: 'LLY', tvSymbol: 'NYSE:LLY', decimals: 2, unit: ' $', isTop10Stock: true },
   sp500: {
     name: 'S&P 500',
     tag: 'Indice US',
@@ -4351,6 +4361,7 @@ function syncInsightsCardsForPortfolio(portfolioId) {
     { id: 'allocation-bar-chart', scopes: ['david_global'] },
 
     { id: 'pro-xirr-dca-card', scopes: ['david_bourse'] },
+    { id: 'pro-pv-evolution-card', scopes: ['david_bourse'] },
     { id: 'pro-benchmark-card', scopes: ['david_bourse'] },
     { id: 'pro-xray-stocks-card', scopes: ['david_bourse'] },
     { id: 'geo-donut-chart', scopes: ['david_bourse'] },
@@ -4397,6 +4408,7 @@ function syncInsightsCardsForPortfolio(portfolioId) {
     state.charts.ppPositions?.resize();
     state.charts.proBenchmark?.resize();
     state.charts.proProjection?.resize();
+    state.charts.pvEvo?.resize();
   }, 50);
 }
 
@@ -4896,8 +4908,15 @@ function parseBilanPersoRows(rows) {
     }
     if (current.net !== null && (current.net > 0 || current.brut > 0)) {
       const target = section === 'alexis' ? alexis : david;
+      const toSortedHist = (map) =>
+        monthCols
+          .map((mc) => (map[mc.label] !== undefined ? { label: mc.label, dateObj: mc.dateObj, value: map[mc.label] } : null))
+          .filter(Boolean)
+          .sort((a, b) => a.dateObj - b.dateObj);
       target.push({
         ...current,
+        benHistory: toSortedHist(current.benHistoryMap || {}),
+        taxHistory: toSortedHist(current.taxHistoryMap || {}),
         history: current.netHistory.length ? current.netHistory : current.brutHistory,
         detail: current.details.slice(0, 2).join(' • '),
       });
@@ -4943,6 +4962,8 @@ function parseBilanPersoRows(rows) {
         brutHistory: rowHist,
         ben: 0,
         tax: 0,
+        benHistoryMap: {},
+        taxHistoryMap: {},
         ...vis,
       };
       if (col9 === 'brut' && Number.isFinite(val11) && val11 > 0) {
@@ -4985,8 +5006,20 @@ function parseBilanPersoRows(rows) {
         current.net = val11;
       } else if (col9.startsWith('ben')) {
         current.ben += val11;
+        monthCols.forEach((mc) => {
+          const mv = parseFrenchNumber(row[mc.idx]);
+          if (Number.isFinite(mv)) {
+            current.benHistoryMap[mc.label] = (current.benHistoryMap[mc.label] || 0) + mv;
+          }
+        });
       } else if (col9.includes('%')) {
         current.tax += Math.abs(val11);
+        monthCols.forEach((mc) => {
+          const mv = parseFrenchNumber(row[mc.idx]);
+          if (Number.isFinite(mv)) {
+            current.taxHistoryMap[mc.label] = (current.taxHistoryMap[mc.label] || 0) + Math.abs(mv);
+          }
+        });
       }
     }
   }
@@ -5293,6 +5326,10 @@ function bindEvents() {
   initGuideAcademy();
   initScpiSimulator();
   initThemeToggle();
+  initTop10Sidebar();
+  document.getElementById("pv-scope-select")?.addEventListener("change", () => {
+    renderPvEvolutionChart();
+  });
 
   // Chart Replay button
   document.getElementById("chart-replay-btn")?.addEventListener("click", () => {
@@ -5413,6 +5450,7 @@ function bindEvents() {
     state.charts.ppPositions?.resize();
     state.charts.proBenchmark?.resize();
     state.charts.proProjection?.resize();
+    state.charts.pvEvo?.resize();
   });
 }
 
@@ -6472,6 +6510,7 @@ const WIDGET_HELP_TEXTS = [
   { match: "pp-section-title", title: "Performance & Indicateurs de risque", text: "Mesure l'évolution du solde mensuel de l'enveloppe choisie : rendement annualisé (CAGR), pire baisse depuis un sommet (Drawdown), volatilité et ratio de Sharpe. Inclut vos versements (différent d'un TRI/TWR)." },
   { match: "pp-heatmap-grid", title: "Carte de chaleur mensuelle", text: "Variation en % d'un mois sur l'autre (vert = hausse, rouge = baisse) et total cumulé de chaque année." },
   { match: "pro-xirr-dca-card", title: "Vrai rendement TRI (XIRR) & Suivi DCA", text: "Calcule votre vrai rendement annualisé net de vos dépôts à partir de chaque date d'achat réelle. C'est le chiffre le plus fiable pour comparer votre performance à un indice." },
+  { match: "pro-pv-evolution-card", title: "Évolution des Plus-Values (Brut & Net)", text: "Courbe mensuelle exacte des plus-values et impôts à déduire extraits de votre Google Sheets, soit consolidée sur toutes vos enveloppes Bourse, soit isolée par enveloppe/ETF." },
   { match: "pro-benchmark-card", title: "Comparaison vs Benchmark (Base 100)", text: "Les 3 courbes démarrent exactement à 100 le même mois. Ta poche Actions/ETF est calculée en TWR (Modified Dietz) SANS tes apports mensuels. Comparaison 100 % en EUR dividendes réinvestis face à SP5.PA et CW8.PA." },
   { match: "pro-rebalance-card", title: "Allocation cible & Rééquilibrage", text: "Compare vos poids réels à vos objectifs (%) et répartit automatiquement votre prochain versement DCA vers les classes d'actifs en retard sur leur cible (sans vendre)." },
   { match: "pro-fees-card", title: "Bilan des frais annuels (Fee Drag)", text: "Estime vos frais récurrents annuels (TER des ETF, gestion AV/PER/SCPI) et ce que leur perte d'intérêts composés représente sur 10 ans." },
@@ -6552,6 +6591,7 @@ function attachWidgetHelpTooltips() {
 
 function renderProAnalyticsSuite(data) {
   try { renderAnnualWrapped(data); } catch (e) { console.warn("Wrapped:", e); }
+  try { renderPvEvolutionChart(); } catch (e) { console.warn("PV Evo:", e); }
   try { renderProXirrAndDca(data); } catch (e) { console.warn("Pro XIRR/DCA:", e); }
   try { renderProBenchmark(data); } catch (e) { console.warn("Pro Benchmark:", e); }
   try { renderProRebalancer(data); } catch (e) { console.warn("Pro Rebalancer:", e); }
@@ -7773,6 +7813,247 @@ function initThemeToggle() {
     isLight = !isLight;
     try { localStorage.setItem("patrimoine_theme", isLight ? "light" : "dark"); } catch (_) {}
     apply(isLight);
+  });
+}
+
+/* ==================== PV EVOLUTION (BRUT & NET) & TOP 10 US SIDEBAR ==================== */
+
+function renderPvEvolutionChart() {
+  const selectEl = document.getElementById("pv-scope-select");
+  const chartEl = document.getElementById("pv-evo-chart");
+  const kpiEl = document.getElementById("pv-evo-kpis");
+  if (!selectEl || !chartEl || !kpiEl) return;
+
+  const rawSupports = state.bilanPerso?.david || [];
+  const withBen = rawSupports.filter((s) => (s.benHistory && s.benHistory.length >= 2));
+
+  // Remplir le sélecteur une fois ou à chaque changement de nombre d'enveloppes
+  const prevVal = selectEl.value || "ALL_BOURSE";
+  const optsHtml = [
+    `<option value="ALL_BOURSE">Total Bourse &amp; ETF (toutes enveloppes)</option>`,
+    ...withBen.map((s) => `<option value="${escapeHtml(s.name)}">${escapeHtml(cleanShortLabel(s.name))}</option>`),
+  ].join("");
+  if (selectEl.dataset.sig !== String(withBen.length)) {
+    selectEl.innerHTML = optsHtml;
+    selectEl.dataset.sig = String(withBen.length);
+    if ([...selectEl.options].some((o) => o.value === prevVal)) selectEl.value = prevVal;
+  }
+
+  if (!withBen.length) {
+    kpiEl.innerHTML = `<div class="pro-kpi-card"><span class="k-label">Historique mensuel des plus-values non détecté dans gid=0.</span></div>`;
+    return;
+  }
+
+  const scope = selectEl.value || "ALL_BOURSE";
+  const dateMap = new Map();
+
+  const targetSupports =
+    scope === "ALL_BOURSE"
+      ? withBen.filter((s) => {
+          const cat = normalizeCategoryKey(s.category, s.name);
+          return cat === "actions" || s.name.toLowerCase().includes("pea") || s.name.toLowerCase().includes("av ") || s.name.toLowerCase().includes("per");
+        })
+      : withBen.filter((s) => s.name === scope);
+
+  targetSupports.forEach((s) => {
+    (s.benHistory || []).forEach((pt) => {
+      const k = `${pt.dateObj.getFullYear()}-${String(pt.dateObj.getMonth() + 1).padStart(2, "0")}`;
+      if (!dateMap.has(k)) dateMap.set(k, { dateObj: pt.dateObj, brut: 0, tax: 0 });
+      dateMap.get(k).brut += pt.value;
+    });
+    (s.taxHistory || []).forEach((pt) => {
+      const k = `${pt.dateObj.getFullYear()}-${String(pt.dateObj.getMonth() + 1).padStart(2, "0")}`;
+      if (!dateMap.has(k)) dateMap.set(k, { dateObj: pt.dateObj, brut: 0, tax: 0 });
+      dateMap.get(k).tax += pt.value;
+    });
+  });
+
+  const series = [...dateMap.values()].sort((a, b) => a.dateObj - b.dateObj);
+  if (series.length < 2) return;
+
+  const labels = series.map((p) => formatShortDate(p.dateObj));
+  const brutVals = series.map((p) => Math.round(p.brut));
+  const taxVals = series.map((p) => Math.round(p.tax));
+  const netVals = series.map((p) => Math.round(p.brut - p.tax));
+
+  const lastBrut = brutVals[brutVals.length - 1];
+  const lastTax = taxVals[taxVals.length - 1];
+  const lastNet = netVals[netVals.length - 1];
+
+  kpiEl.innerHTML = `
+    <div class="pro-kpi-card">
+      <span class="k-label">Plus-value brute actuelle</span>
+      <span class="k-val ${lastBrut >= 0 ? "up" : "down"} money-mask tabular-nums">${formatSignedEur(lastBrut, 0)}</span>
+      <span class="k-sub">${scope === "ALL_BOURSE" ? `${targetSupports.length} enveloppes consolidées` : escapeHtml(cleanShortLabel(scope))}</span>
+    </div>
+    <div class="pro-kpi-card">
+      <span class="k-label">Impôts latents à déduire</span>
+      <span class="k-val down money-mask tabular-nums">-${formatEur(Math.abs(lastTax), 0)}</span>
+      <span class="k-sub">Données exactes de votre Sheets</span>
+    </div>
+    <div class="pro-kpi-card">
+      <span class="k-label">Plus-value nette estimée</span>
+      <span class="k-val ${lastNet >= 0 ? "up" : "down"} money-mask tabular-nums">${formatSignedEur(lastNet, 0)}</span>
+      <span class="k-sub">Ce qui vous reste réellement en poche</span>
+    </div>
+  `;
+
+  if (!state.charts.pvEvo) state.charts.pvEvo = echarts.init(chartEl);
+  state.charts.pvEvo.setOption(
+    {
+      backgroundColor: "transparent",
+      tooltip: {
+        trigger: "axis",
+        backgroundColor: "#121823",
+        borderColor: "#475569",
+        textStyle: { color: "#F8FAFC", fontSize: 12 },
+        valueFormatter: (v) => formatSignedEur(v, 0),
+      },
+      legend: {
+        top: 0,
+        textStyle: { color: "#CBD5E1", fontSize: 11.5 },
+      },
+      grid: { left: 10, right: 16, top: 34, bottom: 20, containLabel: true },
+      xAxis: {
+        type: "category",
+        boundaryGap: false,
+        data: labels,
+        axisLine: { lineStyle: { color: "rgba(148,163,184,0.28)" } },
+        axisLabel: { color: "#94A3B8", fontSize: 10.5 },
+      },
+      yAxis: {
+        type: "value",
+        splitLine: { lineStyle: { color: "rgba(148,163,184,0.14)", type: "dashed" } },
+        axisLabel: { color: "#94A3B8", fontSize: 10.5, formatter: (v) => `${Math.round(v / 1000)} k€` },
+      },
+      series: [
+        {
+          name: "Plus-value Brute",
+          type: "line",
+          smooth: true,
+          symbol: "none",
+          data: brutVals,
+          lineStyle: { width: 2.2, color: "#38BDF8", type: "dashed" },
+          itemStyle: { color: "#38BDF8" },
+        },
+        {
+          name: "Plus-value Nette (après impôts)",
+          type: "line",
+          smooth: true,
+          symbol: "circle",
+          symbolSize: 4,
+          data: netVals,
+          lineStyle: { width: 2.6, color: "#10B981" },
+          itemStyle: { color: "#10B981" },
+          areaStyle: {
+            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+              { offset: 0, color: "rgba(16,185,129,0.28)" },
+              { offset: 1, color: "rgba(16,185,129,0.02)" },
+            ]),
+          },
+        },
+      ],
+    },
+    true
+  );
+  requestAnimationFrame(() => state.charts.pvEvo?.resize());
+}
+
+const TOP10_STOCK_IDS = [
+  "stock_aapl",
+  "stock_nvda",
+  "stock_msft",
+  "stock_amzn",
+  "stock_googl",
+  "stock_meta",
+  "stock_avgo",
+  "stock_tsla",
+  "stock_brkb",
+  "stock_lly",
+];
+
+function initTop10Sidebar() {
+  const btn = document.getElementById("top10-toggle-btn");
+  const list = document.getElementById("top10-sidebar-list");
+  if (!btn || !list || btn.dataset.bound) return;
+  btn.dataset.bound = "1";
+
+  let expanded = false;
+  try {
+    expanded = localStorage.getItem("patrimoine_top10_open") === "1";
+  } catch (_) {}
+
+  const apply = (open) => {
+    btn.setAttribute("aria-expanded", open ? "true" : "false");
+    list.classList.toggle("hidden", !open);
+    if (open) renderTop10SidebarWidgets();
+  };
+
+  apply(expanded);
+  btn.addEventListener("click", () => {
+    expanded = !expanded;
+    try { localStorage.setItem("patrimoine_top10_open", expanded ? "1" : "0"); } catch (_) {}
+    apply(expanded);
+  });
+}
+
+function renderTop10SidebarWidgets() {
+  const list = document.getElementById("top10-sidebar-list");
+  if (!list || list.classList.contains("hidden")) return;
+
+  list.innerHTML = TOP10_STOCK_IDS.map((id) => {
+    const meta = MACRO_META[id];
+    const cached = state.relayCache[`${meta.yahooSymbol}_1d`] || state.macroHistoryCache[`${id}_1J`];
+    const lastPrice = cached && cached.length ? cached[cached.length - 1].value : NaN;
+    const chgPct = cached && cached.length >= 2 ? ((lastPrice - cached[0].value) / cached[0].value) * 100 : NaN;
+    const isUp = !Number.isFinite(chgPct) || chgPct >= 0;
+    const spark = cached && cached.length >= 2 ? buildMiniSparklineSvg(cached, isUp) : "";
+    const chgHtml = Number.isFinite(chgPct)
+      ? `<span class="macro-chg ${isUp ? "up" : "down"} tabular-nums">${isUp ? "+" : ""}${chgPct.toFixed(2).replace(".", ",")} %</span>`
+      : "";
+    return `
+      <button type="button" class="macro-card${state.selectedMacroId === id ? " active" : ""}" data-macro-id="${id}">
+        <div class="macro-left">
+          <div class="macro-icon"><i data-lucide="${meta.icon}"></i></div>
+          <div class="macro-info">
+            <span class="macro-name">${meta.name}</span>
+            <span class="macro-sub">${meta.yahooSymbol}</span>
+          </div>
+        </div>
+        ${spark}
+        <div class="macro-right">
+          <span class="macro-val tabular-nums">${Number.isFinite(lastPrice) ? `${lastPrice.toFixed(2).replace(".", ",")} $` : "—"}</span>
+          ${chgHtml}
+        </div>
+      </button>
+    `;
+  }).join("");
+
+  if (window.lucide) window.lucide.createIcons();
+
+  list.querySelectorAll(".macro-card").forEach((b) => {
+    b.addEventListener("click", () => {
+      state.selectedMacroId = b.dataset.macroId;
+      setDefaultPeriod("1J");
+      closeMobileSidebar();
+      renderAll();
+      loadMacroChart(state.selectedMacroId);
+    });
+  });
+
+  // Charger les cours live à 15 min en arrière-plan pour les actions non encore en cache
+  TOP10_STOCK_IDS.forEach((id) => {
+    const meta = MACRO_META[id];
+    if (!state.relayCache[`${meta.yahooSymbol}_1d`]) {
+      fetchRelayChart(meta.yahooSymbol, "1d")
+        .then((pts) => {
+          if (pts && pts.length) {
+            state.macroHistoryCache[`${id}_1J`] = pts;
+            if (!list.classList.contains("hidden")) renderTop10SidebarWidgets();
+          }
+        })
+        .catch(() => {});
+    }
   });
 }
 
