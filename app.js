@@ -640,6 +640,7 @@ function renderEtfSidebarWidgets() {
     { id: 'etf_sp5', ticker: 'SP5.PA', label: 'S&P 500 (AV/PER)', sub: 'Amundi SP5.PA', ref: findEtf('SP5 Av'), iconImg: 'icons/SP500.jpg' },
     { id: 'etf_cw8', ticker: 'CW8.PA', label: 'MSCI World (CW8)', sub: 'Amundi CW8.PA', ref: findEtf('CW8') },
     { id: 'etf_ewld', ticker: 'EWLD.PA', label: 'MSCI World (EWLD)', sub: 'Amundi EWLD.PA', ref: findEtf('EWLD') },
+    { id: 'etf_dcam', ticker: 'DCAM.PA', label: 'MSCI World (DCAM)', sub: 'Amundi DCAM.PA', ref: findEtf('DCAM') },
     { id: 'etf_aeem', ticker: 'AEEM.PA', label: 'Émergents (AEEM)', sub: 'Amundi AEEM.PA', ref: findEtf('AEEM'), iconImg: 'icons/emergingmarkets.jpg' },
     { id: 'etf_gold', ticker: 'GOLD.MI', label: 'Or Physique (GOLD)', sub: 'Amundi GOLD.MI', ref: findEtf('GOLD'), iconImg: 'icons/gold.jpg' },
   ];
@@ -3130,16 +3131,16 @@ function renderTransactionsTab() {
 /* ==================== MACRO & INDICES CHARTS (GOOGLE FINANCE STYLE) ==================== */
 
 const MACRO_META = {
-  stock_aapl: { name: 'Apple', tag: 'Action US', subtitle: 'Apple Inc. — Nasdaq (AAPL)', icon: 'smartphone', yahooSymbol: 'AAPL', tvSymbol: 'NASDAQ:AAPL', decimals: 2, unit: ' $', isTop10Stock: true },
-  stock_nvda: { name: 'Nvidia', tag: 'Action US', subtitle: 'NVIDIA Corp. — Nasdaq (NVDA)', icon: 'cpu', yahooSymbol: 'NVDA', tvSymbol: 'NASDAQ:NVDA', decimals: 2, unit: ' $', isTop10Stock: true },
-  stock_msft: { name: 'Microsoft', tag: 'Action US', subtitle: 'Microsoft Corp. — Nasdaq (MSFT)', icon: 'layout-grid', yahooSymbol: 'MSFT', tvSymbol: 'NASDAQ:MSFT', decimals: 2, unit: ' $', isTop10Stock: true },
-  stock_amzn: { name: 'Amazon', tag: 'Action US', subtitle: 'Amazon.com Inc. — Nasdaq (AMZN)', icon: 'shopping-bag', yahooSymbol: 'AMZN', tvSymbol: 'NASDAQ:AMZN', decimals: 2, unit: ' $', isTop10Stock: true },
-  stock_googl: { name: 'Alphabet (Google)', tag: 'Action US', subtitle: 'Alphabet Inc. — Nasdaq (GOOGL)', icon: 'search', yahooSymbol: 'GOOGL', tvSymbol: 'NASDAQ:GOOGL', decimals: 2, unit: ' $', isTop10Stock: true },
-  stock_meta: { name: 'Meta', tag: 'Action US', subtitle: 'Meta Platforms Inc. — Nasdaq (META)', icon: 'share-2', yahooSymbol: 'META', tvSymbol: 'NASDAQ:META', decimals: 2, unit: ' $', isTop10Stock: true },
-  stock_avgo: { name: 'Broadcom', tag: 'Action US', subtitle: 'Broadcom Inc. — Nasdaq (AVGO)', icon: 'zap', yahooSymbol: 'AVGO', tvSymbol: 'NASDAQ:AVGO', decimals: 2, unit: ' $', isTop10Stock: true },
-  stock_tsla: { name: 'Tesla', tag: 'Action US', subtitle: 'Tesla Inc. — Nasdaq (TSLA)', icon: 'car', yahooSymbol: 'TSLA', tvSymbol: 'NASDAQ:TSLA', decimals: 2, unit: ' $', isTop10Stock: true },
-  stock_brkb: { name: 'Berkshire Hathaway', tag: 'Action US', subtitle: 'Berkshire Hathaway B — NYSE (BRK-B)', icon: 'shield', yahooSymbol: 'BRK-B', tvSymbol: 'NYSE:BRK.B', decimals: 2, unit: ' $', isTop10Stock: true },
-  stock_lly: { name: 'Eli Lilly', tag: 'Action US', subtitle: 'Eli Lilly & Co. — NYSE (LLY)', icon: 'heart-pulse', yahooSymbol: 'LLY', tvSymbol: 'NYSE:LLY', decimals: 2, unit: ' $', isTop10Stock: true },
+  stock_aapl: { name: 'Apple', tag: 'Action US', subtitle: 'Apple Inc. — Nasdaq (AAPL)', icon: 'smartphone', iconImg: 'https://www.google.com/s2/favicons?domain=apple.com&sz=128', yahooSymbol: 'AAPL', tvSymbol: 'NASDAQ:AAPL', decimals: 2, unit: ' $', isTop10Stock: true },
+  stock_nvda: { name: 'Nvidia', tag: 'Action US', subtitle: 'NVIDIA Corp. — Nasdaq (NVDA)', icon: 'cpu', iconImg: 'https://www.google.com/s2/favicons?domain=nvidia.com&sz=128', yahooSymbol: 'NVDA', tvSymbol: 'NASDAQ:NVDA', decimals: 2, unit: ' $', isTop10Stock: true },
+  stock_msft: { name: 'Microsoft', tag: 'Action US', subtitle: 'Microsoft Corp. — Nasdaq (MSFT)', icon: 'layout-grid', iconImg: 'https://www.google.com/s2/favicons?domain=microsoft.com&sz=128', yahooSymbol: 'MSFT', tvSymbol: 'NASDAQ:MSFT', decimals: 2, unit: ' $', isTop10Stock: true },
+  stock_amzn: { name: 'Amazon', tag: 'Action US', subtitle: 'Amazon.com Inc. — Nasdaq (AMZN)', icon: 'shopping-bag', iconImg: 'https://www.google.com/s2/favicons?domain=amazon.com&sz=128', yahooSymbol: 'AMZN', tvSymbol: 'NASDAQ:AMZN', decimals: 2, unit: ' $', isTop10Stock: true },
+  stock_googl: { name: 'Alphabet', tag: 'Action US', subtitle: 'Alphabet Inc. — Nasdaq (GOOGL)', icon: 'search', iconImg: 'https://www.google.com/s2/favicons?domain=google.com&sz=128', yahooSymbol: 'GOOGL', tvSymbol: 'NASDAQ:GOOGL', decimals: 2, unit: ' $', isTop10Stock: true },
+  stock_meta: { name: 'Meta', tag: 'Action US', subtitle: 'Meta Platforms Inc. — Nasdaq (META)', icon: 'share-2', iconImg: 'https://www.google.com/s2/favicons?domain=meta.com&sz=128', yahooSymbol: 'META', tvSymbol: 'NASDAQ:META', decimals: 2, unit: ' $', isTop10Stock: true },
+  stock_avgo: { name: 'Broadcom', tag: 'Action US', subtitle: 'Broadcom Inc. — Nasdaq (AVGO)', icon: 'zap', iconImg: 'https://www.google.com/s2/favicons?domain=broadcom.com&sz=128', yahooSymbol: 'AVGO', tvSymbol: 'NASDAQ:AVGO', decimals: 2, unit: ' $', isTop10Stock: true },
+  stock_tsla: { name: 'Tesla', tag: 'Action US', subtitle: 'Tesla Inc. — Nasdaq (TSLA)', icon: 'car', iconImg: 'https://www.google.com/s2/favicons?domain=tesla.com&sz=128', yahooSymbol: 'TSLA', tvSymbol: 'NASDAQ:TSLA', decimals: 2, unit: ' $', isTop10Stock: true },
+  stock_brkb: { name: 'Berkshire', tag: 'Action US', subtitle: 'Berkshire Hathaway B — NYSE (BRK-B)', icon: 'shield', iconImg: 'https://www.google.com/s2/favicons?domain=berkshirehathaway.com&sz=128', yahooSymbol: 'BRK-B', tvSymbol: 'NYSE:BRK.B', decimals: 2, unit: ' $', isTop10Stock: true },
+  stock_lly: { name: 'Eli Lilly', tag: 'Action US', subtitle: 'Eli Lilly & Co. — NYSE (LLY)', icon: 'heart-pulse', iconImg: 'https://www.google.com/s2/favicons?domain=lilly.com&sz=128', yahooSymbol: 'LLY', tvSymbol: 'NYSE:LLY', decimals: 2, unit: ' $', isTop10Stock: true },
   sp500: {
     name: 'S&P 500',
     tag: 'Indice US',
@@ -3241,6 +3242,15 @@ const MACRO_META = {
     subtitle: 'MSCI World Distribuant — Cotation Euronext Paris (EWLD.PA)',
     icon: 'globe',
     yahooSymbol: 'EWLD.PA',
+    decimals: 2,
+    unit: ' €',
+  },
+  etf_dcam: {
+    name: 'Amundi PEA Monde (DCAM.PA)',
+    tag: 'ETF PEA',
+    subtitle: 'MSCI World Capitalisant — Cotation Euronext Paris (DCAM.PA)',
+    icon: 'globe',
+    yahooSymbol: 'DCAM.PA',
     decimals: 2,
     unit: ' €',
   },
@@ -3405,6 +3415,7 @@ async function preloadMacroSparklines() {
     'etf_500',
     'etf_cw8',
     'etf_ewld',
+    'etf_dcam',
     'etf_aeem',
     'etf_gold',
   ];
@@ -3846,6 +3857,7 @@ const TV_SYMBOL_MAP = {
   etf_500: "EURONEXT:500",
   etf_cw8: "EURONEXT:CW8",
   etf_ewld: "EURONEXT:EWLD",
+  etf_dcam: "EURONEXT:DCAM",
   etf_aeem: "EURONEXT:AEEM",
   etf_gold: "MIL:GOLD",
 };
@@ -3862,6 +3874,7 @@ const RSS_QUERY_MAP = {
   etf_500: "ETF S&P 500 bourse",
   etf_cw8: "ETF MSCI World CW8",
   etf_ewld: "ETF MSCI World Amundi",
+  etf_dcam: "ETF MSCI World Amundi DCAM",
   etf_aeem: "marchés émergents bourse ETF",
   etf_gold: "cours or lingot once",
 };
@@ -3938,7 +3951,7 @@ async function loadFrenchNewsFeed(macroId) {
 }
 
 function renderTvAdvancedChart(macroId) {
-  const tvSym = TV_SYMBOL_MAP[macroId] || "SP:SPX";
+  const tvSym = TV_SYMBOL_MAP[macroId] || MACRO_META[macroId]?.tvSymbol || "FOREXCOM:SPXUSD";
   const intervalMap = {
     "1J": "15",
     "1S": "60",
@@ -4014,7 +4027,7 @@ function renderMacroInsightsPanel(macroId, points) {
   panel.classList.remove("hidden");
   tabsSection.classList.add("hidden");
 
-  const tvSym = TV_SYMBOL_MAP[macroId] || "FOREXCOM:SPXUSD";
+  const tvSym = TV_SYMBOL_MAP[macroId] || MACRO_META[macroId]?.tvSymbol || "FOREXCOM:SPXUSD";
   const taSymMap = {
     sp500: "AMEX:SPY",
     msci: "AMEX:URTH",
@@ -4023,6 +4036,7 @@ function renderMacroInsightsPanel(macroId, points) {
     etf_sp5: "AMEX:SPY",
     etf_cw8: "AMEX:URTH",
     etf_ewld: "AMEX:URTH",
+    etf_dcam: "AMEX:URTH",
     etf_aeem: "AMEX:EEM",
     etf_gold: "AMEX:GLD",
   };
@@ -8009,14 +8023,17 @@ function renderTop10SidebarWidgets() {
     const isUp = !Number.isFinite(chgPct) || chgPct >= 0;
     const spark = cached && cached.length >= 2 ? buildMiniSparklineSvg(cached, isUp) : "";
     const chgHtml = Number.isFinite(chgPct)
-      ? `<span class="macro-chg ${isUp ? "up" : "down"} tabular-nums">${isUp ? "+" : ""}${chgPct.toFixed(2).replace(".", ",")} %</span>`
+      ? `<span class="macro-badge ${isUp ? "up" : "down"} tabular-nums" style="color:${isUp ? "#10B981" : "#EF4444"};font-size:11px;font-weight:600;white-space:nowrap;">${isUp ? "+" : ""}${chgPct.toFixed(2).replace(".", ",")} %</span>`
       : "";
+    const iconHtml = meta.iconImg
+      ? `<img src="${meta.iconImg}" alt="${meta.name}" style="width:24px;height:24px;object-fit:contain;border-radius:6px;background:rgba(255,255,255,0.92);padding:2px;" loading="lazy" />`
+      : `<i data-lucide="${meta.icon}"></i>`;
     return `
       <button type="button" class="macro-card${state.selectedMacroId === id ? " active" : ""}" data-macro-id="${id}">
         <div class="macro-left">
-          <div class="macro-icon"><i data-lucide="${meta.icon}"></i></div>
-          <div class="macro-info">
-            <span class="macro-name">${meta.name}</span>
+          <div class="macro-icon">${iconHtml}</div>
+          <div>
+            <span class="macro-label">${meta.name}</span>
             <span class="macro-sub">${meta.yahooSymbol}</span>
           </div>
         </div>
