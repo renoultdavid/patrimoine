@@ -1153,7 +1153,14 @@
             let dcaMsg = hasCustom
               ? `Conditions équilibrées : maintenez votre arbitrage habituel de ${fmtB}, ni plus ni moins.`
               : "Conditions équilibrées : gardez votre versement habituel (×1).";
-            if (isSqueeze) {
+            const isTooShortForDca = state?.period === "1J" || valid.length < 18;
+            if (isTooShortForDca) {
+              dcaCls = "sqz";
+              dcaBadge = "ℹ️ Zoom trop court pour le DCA";
+              dcaMsg = hasCustom && dcaBase === 25
+                ? "Pour votre DCA crypto hebdomadaire (25 €/sem), utilisez plutôt le zoom 1M (ou 1S en complément)."
+                : "Pour votre DCA ETF mensuel (le 10 du mois), utilisez plutôt le zoom 3M ou 6M (et 1AN pour la tendance de fond).";
+            } else if (isSqueeze) {
               dcaCls = "sqz";
               dcaBadge = hasCustom ? `⚪ Squeeze : ${fmtB} strict (×1)` : "⚪ Squeeze : ×1 strict";
               dcaMsg = hasCustom
