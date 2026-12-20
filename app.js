@@ -5372,11 +5372,12 @@ function bindEvents() {
   // Collapsible left sidebar (desktop & iPad)
   initSidebarCollapse();
 
-  // Guide Académie modal + SCPI simulator + Light/Dark theme
+  // Guide Académie modal + SCPI simulator + Light/Dark theme + LIVE Wall
   initGuideAcademy();
   initScpiSimulator();
   initThemeToggle();
   initTop10Sidebar();
+  initLiveWall();
   document.getElementById("pv-scope-select")?.addEventListener("change", () => {
     renderPvEvolutionChart();
   });
@@ -6787,6 +6788,7 @@ function initCommandPalette() {
       { group: "Navigation", label: "Achats BTC & ETH", sub: "Crypto", run: () => { state.selectedPortfolioId = "david_crypto"; state.selectedMacroId = null; renderAll(); document.getElementById("tab-btn-transactions")?.click(); } },
       { group: "Navigation", label: "Fondamentaux & On-Chain (BTC/ETH, Halving, Fear & Greed)", sub: "Crypto", run: () => { state.selectedPortfolioId = "david_crypto"; state.selectedMacroId = null; renderAll(); document.getElementById("tab-btn-crypto-onchain")?.click(); } },
       { group: "Navigation", label: "Marchés & Indices (Top 20 & Heatmaps)", sub: "Bourse & ETF", run: () => { state.selectedPortfolioId = "david_bourse"; state.selectedMacroId = null; renderAll(); document.getElementById("tab-btn-indices")?.click(); } },
+      { group: "Actions rapides", label: "Ouvrir le LIVE Wall (plein écran temps réel)", sub: "ETF & Crypto", run: () => openLiveWall() },
       { group: "Actions rapides", label: "Basculer Thème Clair / Sombre", sub: "Affichage", run: () => document.getElementById("theme-toggle-btn")?.click() },
       { group: "Actions rapides", label: "Guide Patrimoine & Économie (PEA, ETF, SCPI…)", sub: "Académie", run: () => openGuideModal("enveloppes") },
       { group: "Actions rapides", label: "Rejouer la courbe (Replay)", sub: "Animation", run: () => toggleChartReplay() },
@@ -8108,6 +8110,364 @@ function renderTop10SidebarWidgets() {
         })
         .catch(() => {});
     }
+  });
+}
+
+/* ==================== FULL-SCREEN LIVE PULSE WALL ==================== */
+
+let __liveWallClockTimer = null;
+let __liveWallRefreshTimer = null;
+
+function getHeatmapColor(pct) {
+  if (!Number.isFinite(pct) || Math.abs(pct) < 0.02) return "#334155";
+  if (pct >= 3) return "#047857";
+  if (pct >= 1.5) return "#059669";
+  if (pct >= 0.5) return "#10B981";
+  if (pct > 0) return "#34D399";
+  if (pct <= -3) return "#991B1B";
+  if (pct <= -1.5) return "#DC2626";
+  if (pct <= -0.5) return "#EF4444";
+  return "#F87171";
+}
+
+function getTzParts(date, timeZone) {
+  const fmt = new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    weekday: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  });
+  const map = {};
+  fmt.formatToParts(date).forEach((p) => { map[p.type] = p.value; });
+  return {
+    day: map.weekday,
+    h: Number(map.hour),
+    m: Number(map.minute),
+    s: Number(map.second),
+    mins: Number(map.hour) * 60 + Number(map.minute),
+    timeStr: `${map.hour}:${map.minute}:${map.second}`,
+  };
+}
+
+function formatCountdownMs(ms) {
+  if (!Number.isFinite(ms) || ms <= 0) return "0m";
+  const totS = Math.floor(ms / 1000);
+  const d = Math.floor(totS / 86400);
+  const h = Math.floor((totS % 86400) / 3600);
+  const m = Math.floor((totS % 3600) / 60);
+  const s = totS % 60;
+  if (d > 0) return `${d}j ${h}h ${m}m`;
+  if (h > 0) return `${h}h ${String(m).padStart(2, "0")}m ${String(s).padStart(2, "0")}s`;
+  return `${m}m ${String(s).padStart(2, "0")}s`;
+}
+
+function getMarketClockState(tz, openMin, preMin, closeMin) {
+  const now = new Date();
+  const p = getTzParts(now, tz);
+  const isWeekend = p.day === "Sat" || p.day === "Sun";
+  const secInDay = p.mins * 60 + p.s;
+
+  if (!isWeekend && p.mins >= openMin && p.mins < closeMin) {
+    const left = (closeMin * 60 - secInDay) * 1000;
+    return { status: "open", timeStr: p.timeStr, label: "OUVERT", detail: `Ferme dans ${formatCountdownMs(left)}` };
+  }
+  if (!isWeekend && preMin !== null && p.mins >= preMin && p.mins < openMin) {
+    const left = (openMin * 60 - secInDay) * 1000;
+    return { status: "pre", timeStr: p.timeStr, label: "PRÉ-MARCHÉ", detail: `Ouvre dans ${formatCountdownMs(left)}` };
+  }
+
+  // Prochaine ouverture (jour ouvré)
+  const dayOrder = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 0 };
+  const dow = dayOrder[p.day] ?? 1;
+  let daysAhead = 0;
+  const targetMin = preMin !== null ? preMin : openMin;
+  if (isWeekend) {
+    daysAhead = dow === 6 ? 2 : 1;
+  } else if (p.mins >= closeMin) {
+    daysAhead = dow === 5 ? 3 : 1;
+  }
+  const secToTarget = daysAhead * 86400 + (targetMin * 60 - secInDay);
+  const targetLbl = preMin !== null ? "Pré-marché" : "Ouverture";
+  return {
+    status: "closed",
+    timeStr: p.timeStr,
+    label: isWeekend ? "WEEK-END" : "FERMÉ",
+    detail: `${targetLbl} dans ${formatCountdownMs(Math.max(0, secToTarget * 1000))}`,
+  };
+}
+
+function updateLiveWallClocks() {
+  const el = document.getElementById("live-market-clocks");
+  if (!el) return;
+  const paris = getMarketClockState("Europe/Paris", 9 * 60, null, 17 * 60 + 30);
+  const ny = getMarketClockState("America/New_York", 9 * 60 + 30, 4 * 60, 16 * 60);
+
+  const cls = (st) => (st === "open" ? "st-open" : st === "pre" ? "st-pre" : "st-closed");
+  el.innerHTML = `
+    <div class="live-clock-pill">
+      <span>🇫🇷 Paris</span>
+      <strong>${paris.timeStr}</strong>
+      <span class="${cls(paris.status)}">${paris.label}</span>
+      <span class="live-clock-detail">09h–17h30 · ${paris.detail}</span>
+    </div>
+    <div class="live-clock-pill">
+      <span>🇺🇸 New York</span>
+      <strong>${ny.timeStr}</strong>
+      <span class="${cls(ny.status)}">${ny.label}</span>
+      <span class="live-clock-detail">15h30–22h FR · ${ny.detail}</span>
+    </div>
+    <div class="live-clock-pill">
+      <span>₿ Crypto</span>
+      <span class="st-open">24h/24 · 7j/7 LIVE</span>
+    </div>
+  `;
+  return { parisOpen: paris.status === "open", isWeekend: paris.label === "WEEK-END" };
+}
+
+function getLiveBarStats(ticker, parts) {
+  const pts = state.relayCache[`${ticker}_1d`] || [];
+  let pct = NaN;
+  let last = NaN;
+  let prev = NaN;
+  if (pts && pts.length >= 2) {
+    prev = pts[0].value;
+    last = pts[pts.length - 1].value;
+    if (Number.isFinite(prev) && prev > 0 && Number.isFinite(last)) {
+      pct = ((last - prev) / prev) * 100;
+    }
+  }
+  const eur = Number.isFinite(pct) && Number.isFinite(prev) && parts > 0 ? (last - prev) * parts : 0;
+  return { pct, eur, last, prev, parts };
+}
+
+function renderLiveWall() {
+  const totalsEl = document.getElementById("live-wall-totals");
+  const groupsEl = document.getElementById("live-wall-groups");
+  const updEl = document.getElementById("live-wall-updated");
+  if (!totalsEl || !groupsEl) return;
+
+  const clockState = updateLiveWallClocks();
+  const isParisOpen = Boolean(clockState?.parisOpen);
+  const isWeekend = Boolean(clockState?.isWeekend);
+  if (updEl) updEl.textContent = `MàJ ${new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`;
+
+  // Lecture fiable dans state.etfSummary (propriétés exactes : e.name, e.parts, e.gainJ, e.cours)
+  const findEtfRow = (sub) =>
+    (state.etfSummary || []).find((e) => String(e.name || e.label || "").toLowerCase().includes(sub.toLowerCase())) || null;
+
+  // Fallback précis sur les transactions si etfSummary absent
+  const sumTxParts = (sym) =>
+    (state.transactionsByOwner?.david || [])
+      .filter((t) => t.inPortfolio && String(t.ticker || "").toUpperCase().includes(sym) && Number.isFinite(t.nbParts))
+      .reduce((s, t) => s + t.nbParts, 0);
+
+  const rowCw8 = findEtfRow("cw8");
+  const rowEwld = findEtfRow("ewld");
+  const rowDcam = findEtfRow("dcam");
+  const rowSp5Av = findEtfRow("sp5 av");
+  const rowSp5Per = findEtfRow("sp5 per");
+  const rowAeem = findEtfRow("aeem");
+  const rowGold = findEtfRow("gold");
+
+  const pCw8 = (rowCw8 && Number.isFinite(rowCw8.parts) ? rowCw8.parts : 0) || sumTxParts("CW8");
+  const pEwld = (rowEwld && Number.isFinite(rowEwld.parts) ? rowEwld.parts : 0) || sumTxParts("EWLD");
+  const pDcam = (rowDcam && Number.isFinite(rowDcam.parts) ? rowDcam.parts : 0) || sumTxParts("DCAM");
+  const pSp5Av = rowSp5Av && Number.isFinite(rowSp5Av.parts) ? rowSp5Av.parts : 0;
+  const pSp5Per = rowSp5Per && Number.isFinite(rowSp5Per.parts) ? rowSp5Per.parts : 0;
+  const pAeem = (rowAeem && Number.isFinite(rowAeem.parts) ? rowAeem.parts : 0) || sumTxParts("AEEM");
+  const pGold = (rowGold && Number.isFinite(rowGold.parts) ? rowGold.parts : 0) || sumTxParts("GOLD");
+
+  // Combine cours live + fallback gainJ du tableur si relay non dispo
+  const buildEtfBar = (label, sub, ticker, parts, refRow) => {
+    const st = getLiveBarStats(ticker, parts);
+    const pts = state.relayCache[`${ticker}_1d`] || [];
+    const sparkSvg = pts.length >= 2 ? buildMiniSparklineSvg(pts, !Number.isFinite(st.pct) || st.pct >= 0) : "";
+    let eur = st.eur;
+    if ((!Number.isFinite(eur) || Math.abs(eur) < 0.01) && refRow && Number.isFinite(refRow.gainJ)) {
+      eur = refRow.gainJ;
+    }
+    const last = Number.isFinite(st.last) ? st.last : (refRow && Number.isFinite(refRow.cours) ? refRow.cours : NaN);
+    return { label, sub, pct: st.pct, eur, last, sparkSvg };
+  };
+
+  // Crypto live (même source & variation 24h que les widgets latéraux BTC / ETH)
+  const btcInfo = getCryptoCoinStats("btc");
+  const ethInfo = getCryptoCoinStats("eth");
+  const btcPct = Number.isFinite(btcInfo.change24h) ? btcInfo.change24h : NaN;
+  const ethPct = Number.isFinite(ethInfo.change24h) ? ethInfo.change24h : NaN;
+  const btcEur = Number.isFinite(btcPct) && btcInfo.val > 0 ? btcInfo.val - btcInfo.val / (1 + btcPct / 100) : 0;
+  const ethEur = Number.isFinite(ethPct) && ethInfo.val > 0 ? ethInfo.val - ethInfo.val / (1 + ethPct / 100) : 0;
+  const btcPts = state.macroHistoryCache["btc_1J"] || [];
+  const ethPts = state.macroHistoryCache["eth_1J"] || [];
+
+  const groups = [
+    {
+      key: "world",
+      title: "🌍 MSCI World (PEA)",
+      color: "#38BDF8",
+      closed: !isParisOpen,
+      bars: [
+        buildEtfBar("CW8", "Capitalisant", "CW8.PA", pCw8, rowCw8),
+        buildEtfBar("EWLD", "Distribuant", "EWLD.PA", pEwld, rowEwld),
+        buildEtfBar("DCAM", "Capitalisant", "DCAM.PA", pDcam, rowDcam),
+      ],
+    },
+    {
+      key: "sp500",
+      title: "🇺🇸 S&P 500 (AV + PER)",
+      color: "#10B981",
+      closed: !isParisOpen,
+      bars: [
+        buildEtfBar("SP5 AV", "Assurance-Vie", "SP5.PA", pSp5Av, rowSp5Av),
+        buildEtfBar("SP5 PER", "PER Individuel", "SP5.PA", pSp5Per, rowSp5Per),
+      ],
+    },
+    {
+      key: "div",
+      title: "🌐 Émergents & Or",
+      color: "#A78BFA",
+      closed: !isParisOpen,
+      bars: [
+        buildEtfBar("AEEM", "Émergents", "AEEM.PA", pAeem, rowAeem),
+        buildEtfBar("GOLD", "Or Physique", "GOLD.MI", pGold, rowGold),
+      ],
+    },
+    {
+      key: "crypto",
+      title: "₿ Crypto (24h/24)",
+      color: "#F59E0B",
+      closed: false,
+      bars: [
+        { label: "BTC", sub: "Bitcoin", pct: btcPct, eur: btcEur, last: btcInfo.price, sparkSvg: btcPts.length >= 2 ? buildMiniSparklineSvg(btcPts, !Number.isFinite(btcPct) || btcPct >= 0) : "", isCrypto: true },
+        { label: "ETH", sub: "Ethereum", pct: ethPct, eur: ethEur, last: ethInfo.price, sparkSvg: ethPts.length >= 2 ? buildMiniSparklineSvg(ethPts, !Number.isFinite(ethPct) || ethPct >= 0) : "", isCrypto: true },
+      ],
+    },
+  ];
+
+  // Calcul des totaux : le week-end, TOTAL ABSOLU DU JOUR = uniquement la Crypto !
+  const totalEtfEur = groups
+    .filter((g) => g.key !== "crypto")
+    .reduce((s, g) => s + g.bars.reduce((sb, b) => sb + (Number.isFinite(b.eur) ? b.eur : 0), 0), 0);
+  const totalCryptoEur = btcEur + ethEur;
+  const grandTotalEur = isWeekend ? totalCryptoEur : totalEtfEur + totalCryptoEur;
+
+  const totalCard = (lbl, val, sub = "", extraCls = "") => `
+    <div class="live-total-card ${extraCls}">
+      <span class="live-total-label">${lbl}</span>
+      <span class="live-total-val ${val > 0 ? "up" : val < 0 ? "down" : ""} money-mask tabular-nums">${formatSignedEur(val, 2)}</span>
+      ${sub ? `<span style="font-size:10.5px;color:#94A3B8;">${sub}</span>` : ""}
+    </div>
+  `;
+
+  totalsEl.innerHTML =
+    totalCard(
+      isParisOpen ? "TOTAL Actions & ETF (live)" : "TOTAL Actions & ETF (dernière séance)",
+      totalEtfEur,
+      isParisOpen ? "Séance Paris en cours" : "Bourse fermée — clôture de vendredi"
+    ) +
+    totalCard("TOTAL Crypto (24h/24)", totalCryptoEur, "BTC + ETH en direct") +
+    totalCard(
+      isWeekend ? "TOTAL ABSOLU DU JOUR (Week-end)" : "TOTAL ABSOLU DU JOUR",
+      grandTotalEur,
+      isWeekend ? "Marchés actions fermés — Crypto seule" : "Actions/ETF + Crypto",
+      `grand${grandTotalEur < 0 ? " neg" : ""}`
+    );
+
+  groupsEl.innerHTML = groups
+    .map((g) => {
+      const grpEur = g.bars.reduce((s, b) => s + (Number.isFinite(b.eur) ? b.eur : 0), 0);
+      const grpCls = grpEur > 0 ? "up" : grpEur < 0 ? "down" : "";
+      const barsHtml = g.bars
+        .map((b) => {
+          const hasPct = Number.isFinite(b.pct);
+          const absP = hasPct ? Math.abs(b.pct) : 0;
+          // Échelle verticale individuelle par barre (min ±0,5%, s'adapte automatiquement!)
+          const scaleMax = Math.max(0.5, Math.ceil(absP * 1.35 * 2) / 2);
+          const heightPct = hasPct ? Math.min(48, (absP / scaleMax) * 48) : 0;
+          const dir = !hasPct || b.pct >= 0 ? "up" : "down";
+          const fillCol = getHeatmapColor(b.pct);
+          const glow = hasPct && !g.closed ? `box-shadow:0 0 18px ${fillCol}66;` : "";
+          const priceStr = Number.isFinite(b.last) ? formatEur(b.last, b.last >= 1000 ? 0 : 2) : "";
+          return `
+            <div class="live-bar-col">
+              <div class="live-bar-ticker">${b.label}</div>
+              <div style="font-size:10px;color:#64748B;">${b.sub}</div>
+              <div class="live-bar-stage" title="${b.label} : ${hasPct ? formatPct(b.pct, 2) : "—"} (échelle ±${scaleMax.toFixed(1).replace(".", ",")} %)">
+                <span class="live-bar-scale top">+${scaleMax.toFixed(1).replace(".", ",")}%</span>
+                <div class="live-bar-zero"></div>
+                ${g.closed ? `<span class="live-closed-pill">FERMÉ</span>` : ""}
+                <div class="live-bar-fill ${dir}" style="height:${heightPct.toFixed(1)}%;background:${fillCol};${glow}"></div>
+                <span class="live-bar-scale bot">-${scaleMax.toFixed(1).replace(".", ",")}%</span>
+              </div>
+              <div class="live-bar-pct" style="color:${hasPct ? (b.pct >= 0 ? "#10B981" : "#EF4444") : "#64748B"};">${hasPct ? formatPct(b.pct, 2) : "—"}</div>
+              <div class="live-bar-eur money-mask">${hasPct ? formatSignedEur(b.eur, 2) : "—"}</div>
+              ${priceStr ? `<div class="live-bar-price">${priceStr}</div>` : ""}
+              ${b.sparkSvg ? `<div style="width:100%;max-width:74px;opacity:0.85;">${b.sparkSvg}</div>` : ""}
+            </div>
+          `;
+        })
+        .join("");
+
+      return `
+        <div class="live-group-card${g.closed ? " is-closed" : ""}" style="--grp-color:${g.color};">
+          <div class="live-group-head">
+            <span class="live-group-title">${g.title}</span>
+            <span class="live-group-sum ${grpCls} money-mask" style="color:${grpEur > 0 ? "#10B981" : grpEur < 0 ? "#EF4444" : "#94A3B8"};">Cumul : ${formatSignedEur(grpEur, 2)}</span>
+          </div>
+          <div class="live-bars-row">${barsHtml}</div>
+        </div>
+      `;
+    })
+    .join("");
+}
+
+async function refreshLiveWallData() {
+  const tickers = ["CW8.PA", "EWLD.PA", "DCAM.PA", "SP5.PA", "AEEM.PA", "GOLD.MI"];
+  await Promise.allSettled(
+    tickers.map((tk) => {
+      delete state.relayCache[`${tk}_1d`];
+      return fetchRelayChart(tk, "1d");
+    })
+  );
+  if (typeof fetchCryptoPrices === "function") {
+    try { await fetchCryptoPrices(); } catch (_) {}
+  }
+  renderLiveWall();
+}
+
+function openLiveWall() {
+  const modal = document.getElementById("live-wall-modal");
+  if (!modal) return;
+  modal.classList.remove("hidden");
+  document.body.style.overflow = "hidden";
+  renderLiveWall();
+  refreshLiveWallData();
+  if (__liveWallClockTimer) clearInterval(__liveWallClockTimer);
+  if (__liveWallRefreshTimer) clearInterval(__liveWallRefreshTimer);
+  __liveWallClockTimer = setInterval(updateLiveWallClocks, 1000);
+  __liveWallRefreshTimer = setInterval(refreshLiveWallData, 60000);
+  if (window.lucide) window.lucide.createIcons();
+}
+
+function closeLiveWall() {
+  const modal = document.getElementById("live-wall-modal");
+  if (modal) modal.classList.add("hidden");
+  document.body.style.overflow = "";
+  if (__liveWallClockTimer) { clearInterval(__liveWallClockTimer); __liveWallClockTimer = null; }
+  if (__liveWallRefreshTimer) { clearInterval(__liveWallRefreshTimer); __liveWallRefreshTimer = null; }
+}
+
+function initLiveWall() {
+  const modal = document.getElementById("live-wall-modal");
+  if (!modal || modal.dataset.bound) return;
+  modal.dataset.bound = "1";
+  document.getElementById("live-wall-open-btn")?.addEventListener("click", openLiveWall);
+  document.getElementById("live-wall-close-btn")?.addEventListener("click", closeLiveWall);
+  document.getElementById("live-wall-refresh-btn")?.addEventListener("click", refreshLiveWallData);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !modal.classList.contains("hidden")) closeLiveWall();
   });
 }
 

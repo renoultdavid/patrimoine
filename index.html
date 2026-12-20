@@ -24,13 +24,13 @@
     rel="stylesheet" />
 
   <!-- Stylesheet -->
-  <link rel="stylesheet" href="style.css?v=20261220j" />
+  <link rel="stylesheet" href="style.css?v=20261220m" />
 
   <!-- CDN Libraries: Apache ECharts, PapaParse, Lucide Icons -->
   <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js" defer></script>
-  <script src="app.js?v=20261220j" defer></script>
+  <script src="app.js?v=20261220m" defer></script>
 </head>
 
 <body>
@@ -133,8 +133,14 @@
       <!-- TradingView Ticker Tape (1) -->
       <div id="tv-ticker-tape" class="tv-ticker-tape-wrap"></div>
 
-      <!-- Morning Brief (1-line live summary) -->
-      <div id="morning-brief-bar" class="morning-brief-bar" aria-label="Résumé quotidien en direct"></div>
+      <!-- Morning Brief (1-line live summary + pulsing LIVE Wall button) -->
+      <div class="morning-brief-row">
+        <div id="morning-brief-bar" class="morning-brief-bar" aria-label="Résumé quotidien en direct"></div>
+        <button id="live-wall-open-btn" class="live-pulse-btn" type="button" title="Ouvrir le tableau de bord LIVE plein écran">
+          <span class="live-pulse-dot"></span>
+          <span>LIVE</span>
+        </button>
+      </div>
 
       <!-- Top Bar (Mobile menu trigger + status banner) -->
       <header class="topbar">
@@ -1111,6 +1117,43 @@
       </div>
       <div id="guide-content" class="guide-content"></div>
     </div>
+  </div>
+  <!-- Full-Screen LIVE Pulse Wall Modal -->
+  <div id="live-wall-modal" class="live-wall-modal hidden" role="dialog" aria-modal="true" aria-label="Fluctuations en temps réel ETF et Crypto">
+    <div class="live-wall-header">
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+        <span class="live-wall-badge"><span class="live-pulse-dot"></span> LIVE WALL</span>
+        <div>
+          <h2 style="margin:0;font-size:18px;color:#F8FAFC;">Fluctuations temps réel — ETF &amp; Crypto</h2>
+          <p style="margin:2px 0 0;font-size:11.5px;color:#94A3B8;">Ligne zéro = clôture veille (minuit UTC pour BTC/ETH) · Échelle individuelle par barre</p>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <span id="live-wall-updated" style="font-size:11px;color:#94A3B8;font-family:'JetBrains Mono',monospace;"></span>
+        <button type="button" id="live-wall-refresh-btn" class="theme-back-btn" title="Rafraîchir maintenant">↻ Actualiser</button>
+        <button type="button" id="live-wall-close-btn" class="fs-toggle-btn" title="Fermer le LIVE Wall" aria-label="Fermer">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+    </div>
+
+    <div class="live-wall-meta-strip">
+      <div id="live-market-clocks" class="live-clocks-row"></div>
+      <div class="live-heatmap-legend" aria-label="Légende intensité de couleur">
+        <span>≤ -3%</span>
+        <span class="hm-sw" style="background:#991B1B;"></span>
+        <span class="hm-sw" style="background:#DC2626;"></span>
+        <span class="hm-sw" style="background:#F87171;"></span>
+        <span class="hm-sw" style="background:#334155;"></span>
+        <span class="hm-sw" style="background:#34D399;"></span>
+        <span class="hm-sw" style="background:#10B981;"></span>
+        <span class="hm-sw" style="background:#047857;"></span>
+        <span>≥ +3%</span>
+      </div>
+    </div>
+
+    <div id="live-wall-totals" class="live-totals-strip"></div>
+    <div id="live-wall-groups" class="live-groups-grid"></div>
   </div>
 </body>
 
