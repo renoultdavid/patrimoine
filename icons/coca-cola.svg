@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <rect width="64" height="64" rx="14" fill="#E61D2B"/>
+  <path d="M8 42 C20 35, 36 47, 56 38 L56 43 C36 52, 20 40, 8 47 Z" fill="#FFFFFF" opacity="0.92"/>
+  <text x="32" y="30" text-anchor="middle" fill="#FFFFFF" font-family="Georgia, 'Times New Roman', serif" font-style="italic" font-weight="700" font-size="14.5" letter-spacing="-0.3">Coca-Cola</text>
+</svg>
+

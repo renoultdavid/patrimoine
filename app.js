@@ -1159,6 +1159,7 @@ function renderMainChart(portfolio, data) {
   };
 
   window.__cleanMainChartOption = option;
+  window.__cleanMainChartKey = `${state.selectedMacroId || state.selectedPortfolioId}_${state.period}_${state.assetFilter}_${state.taxModeNet}`;
   state.charts.main.setOption(option, true);
 }
 
@@ -3395,7 +3396,11 @@ async function fetchRelayChart(ticker, range = '1d') {
   const json = await res.json();
   const result = json?.chart?.result?.[0];
   const timestamps = result?.timestamp || [];
-  const closes = result?.indicators?.quote?.[0]?.close || [];
+  const quote = result?.indicators?.quote?.[0] || {};
+  const opens = quote.open || [];
+  const highs = quote.high || [];
+  const lows = quote.low || [];
+  const closes = quote.close || [];
   const prevClose = Number(result?.meta?.chartPreviousClose ?? result?.meta?.previousClose);
   if (range === '1d' && Number.isFinite(prevClose) && prevClose > 0) {
     if (!state.relayPrevClose) state.relayPrevClose = {};
@@ -3407,6 +3412,9 @@ async function fetchRelayChart(ticker, range = '1d') {
       points.push({
         ts: timestamps[i],
         dateObj: new Date(timestamps[i] * 1000),
+        open: Number.isFinite(opens[i]) ? opens[i] : closes[i],
+        high: Number.isFinite(highs[i]) ? highs[i] : closes[i],
+        low: Number.isFinite(lows[i]) ? lows[i] : closes[i],
         value: closes[i],
       });
     }
@@ -3792,8 +3800,7 @@ function renderMacroChart(macroId, points) {
     splitRatioM = Math.min(1, Math.max(0, (yMaxM - baseline) / (yMaxM - yMinM)));
   }
 
-  state.charts.main.setOption(
-    {
+  const macroOption = {
       animation: !showBaseline,
       backgroundColor: 'transparent',
       tooltip: {
@@ -3902,9 +3909,10 @@ function renderMacroChart(macroId, points) {
             ]
           : []),
       ],
-    },
-    true
-  );
+    };
+  window.__cleanMainChartOption = macroOption;
+  window.__cleanMainChartKey = `${macroId}_${state.period}_${state.assetFilter}_${state.taxModeNet}`;
+  state.charts.main.setOption(macroOption, true);
 
   renderMacroInsightsPanel(macroId, points);
 }
@@ -4210,51 +4218,12 @@ function renderMacroInsightsPanel(macroId, points) {
   }
 
   const profCard = document.getElementById("tv-profile-card");
-  if (profCard) {
-    const isStock = Boolean(MACRO_META[macroId]?.isTop10Stock);
-    profCard.classList.toggle("hidden", !isStock);
-    if (isStock && state.lastTvProfileSym !== tvSym) {
-      state.lastTvProfileSym = tvSym;
-      const profBadge = document.getElementById("profile-symbol-badge");
-      if (profBadge) profBadge.textContent = tvSym;
-      injectTvWidget(
-        "tv-profile-widget",
-        "https://s3.tradingview.com/external-embedding/embed-widget-symbol-profile.js",
-        {
-          width: "100%",
-          height: "100%",
-          isTransparent: true,
-          colorTheme: "dark",
-          symbol: tvSym,
-          locale: "fr",
-        }
-      );
-    }
-  }
-
   const finCard = document.getElementById("tv-financials-card");
-  if (finCard) {
-    const isStock = Boolean(MACRO_META[macroId]?.isTop10Stock);
-    finCard.classList.toggle("hidden", !isStock);
-    if (isStock && state.lastTvFinancialsSym !== tvSym) {
-      state.lastTvFinancialsSym = tvSym;
-      const finBadge = document.getElementById("financials-symbol-badge");
-      if (finBadge) finBadge.textContent = `${tvSym} · Trimestriel`;
-      injectTvWidget(
-        "tv-financials-widget",
-        "https://s3.tradingview.com/external-embedding/embed-widget-financials.js",
-        {
-          isTransparent: true,
-          largeChartUrl: "",
-          displayMode: "regular",
-          width: "100%",
-          height: "100%",
-          colorTheme: "dark",
-          symbol: tvSym,
-          locale: "fr",
-        }
-      );
-    }
+  const isStock = Boolean(MACRO_META[macroId]?.isTop10Stock);
+  if (profCard) profCard.classList.toggle("hidden", !isStock);
+  if (finCard) finCard.classList.toggle("hidden", !isStock);
+  if (isStock && typeof window.renderNativeStockDossier === "function") {
+    window.renderNativeStockDossier(macroId, tvSym, points);
   }
 
   const forexCard = document.getElementById("tv-forex-card");
@@ -8724,8 +8693,8 @@ function stopChartReplay(restore = true) {
   if (window.lucide) window.lucide.createIcons();
 
   const curKey = `${state.selectedMacroId || state.selectedPortfolioId}_${state.period}_${state.assetFilter}_${state.taxModeNet}`;
-  if (restore && __replayOptionKey === curKey && state.charts.main) {
-    const cleanOpt = window.__cleanMainChartOption || __replayOriginalOption;
+  if (restore && __replayOptionKey === curKey && window.__cleanMainChartKey === curKey && state.charts.main) {
+    const cleanOpt = window.__cleanMainChartOption;
     if (cleanOpt) {
       try { state.charts.main.setOption(cleanOpt, true); } catch (_e) {}
     }
@@ -8786,10 +8755,9 @@ function toggleChartReplay(targetDurationMs = 3200, holdEndMs = 1600) {
 
   const startVal = validVals[0];
   // Stocker la clé pour ne jamais restaurer une vue obsolète
-  if (!__replayOptionKey) {
-    __replayOptionKey = `${state.selectedMacroId || state.selectedPortfolioId}_${state.period}_${state.assetFilter}_${state.taxModeNet}`;
-  }
-  __replayOriginalOption = window.__cleanMainChartOption || opt;
+  const curKey = `${state.selectedMacroId || state.selectedPortfolioId}_${state.period}_${state.assetFilter}_${state.taxModeNet}`;
+  __replayOptionKey = curKey;
+  __replayOriginalOption = window.__cleanMainChartKey === curKey ? window.__cleanMainChartOption : null;
 
   const btn = document.getElementById("chart-replay-btn");
   const icon = document.getElementById("chart-replay-icon");
@@ -10916,6 +10884,544 @@ function toggleChartReplay(targetDurationMs = 3200, holdEndMs = 1600) {
     window.addEventListener("resize", () => {
       densityChart?.resize();
       historyChart?.resize();
+    });
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", setup);
+  } else {
+    setup();
+  }
+})();
+
+
+// ==================== FICHE ENTREPRISE & FONDAMENTAUX NATIFS (FINNHUB) ====================
+(function initNativeStockDossier() {
+  let epsChart = null;
+  const cache = {};
+
+  const COMPANY_BRANDS = {
+    AAPL: [["iPhone", "apple.com"], ["Mac", "apple.com"], ["iCloud", "icloud.com"], ["Apple TV+", "tv.apple.com"], ["Beats", "beatsbydre.com"], ["Shazam", "shazam.com"]],
+    MSFT: [["Windows", "microsoft.com"], ["Office 365", "office.com"], ["LinkedIn", "linkedin.com"], ["Xbox", "xbox.com"], ["GitHub", "github.com"], ["Activision", "activision.com"], ["Bethesda", "bethesda.net"], ["Minecraft", "minecraft.net"], ["Skype", "skype.com"]],
+    AMZN: [["AWS", "aws.amazon.com"], ["Prime Video", "primevideo.com"], ["Twitch", "twitch.tv"], ["Audible", "audible.com"], ["Whole Foods", "wholefoodsmarket.com"], ["Alexa", "amazon.com"], ["AbeBooks", "abebooks.com"]],
+    GOOGL: [["Google", "google.com"], ["YouTube", "youtube.com"], ["Android", "android.com"], ["Waze", "waze.com"], ["Waymo", "waymo.com"], ["Fitbit", "fitbit.com"], ["DeepMind", "deepmind.google"]],
+    META: [["Facebook", "facebook.com"], ["Instagram", "instagram.com"], ["WhatsApp", "whatsapp.com"], ["Messenger", "messenger.com"], ["Threads", "threads.net"], ["Quest / Oculus", "meta.com"]],
+    NVDA: [["GeForce", "nvidia.com"], ["CUDA", "nvidia.com"], ["DGX Cloud", "nvidia.com"], ["Mellanox", "nvidia.com"]],
+    "BRK.B": [["GEICO", "geico.com"], ["Duracell", "duracell.com"], ["Kraft Heinz", "kraftheinzcompany.com"], ["BNSF", "bnsf.com"], ["Dairy Queen", "dairyqueen.com"], ["See's Candies", "sees.com"]],
+    JNJ: [["Acuvue", "acuvue.com"], ["Listerine", "listerine.com"], ["Neutrogena", "neutrogena.com"], ["Tylenol", "tylenol.com"], ["Band-Aid", "band-aid.com"]],
+    KO: [["Coca-Cola", "coca-cola.com"], ["Fanta", "fanta.com"], ["Sprite", "sprite.com"], ["Schweppes", "schweppes.com"], ["Minute Maid", "minutemaid.com"], ["Fuze Tea", "coca-cola.com"], ["Innocent", "innocentdrinks.com"], ["Powerade", "powerade.com"], ["Costa Coffee", "costa.co.uk"]],
+    PG: [["Ariel", "ariel.fr"], ["Gillette", "gillette.fr"], ["Oral-B", "oralb.fr"], ["Pampers", "pampers.fr"], ["Febreze", "febreze.fr"], ["Swiffer", "swiffer.com"], ["Head & Shoulders", "headandshoulders.fr"], ["Pantene", "pantene.fr"], ["Always", "always.fr"], ["Tampax", "tampax.fr"], ["Vicks", "vicks.fr"]],
+    PEP: [["Pepsi", "pepsi.com"], ["Lay's", "lays.com"], ["Doritos", "doritos.com"], ["Gatorade", "gatorade.com"], ["7UP", "7up.com"], ["Tropicana", "tropicana.com"], ["Lipton", "lipton.com"], ["Quaker", "quakeroats.com"]],
+    ADBE: [["Photoshop", "adobe.com"], ["Illustrator", "adobe.com"], ["Lightroom", "adobe.com"], ["Acrobat PDF", "adobe.com"], ["Premiere Pro", "adobe.com"], ["Figma / XD", "adobe.com"]],
+    ORCL: [["Oracle Cloud", "oracle.com"], ["MySQL", "mysql.com"], ["Java", "java.com"], ["NetSuite", "netsuite.com"], ["Cerner", "oracle.com"]],
+    XOM: [["Exxon", "exxon.com"], ["Mobil", "mobil.com"], ["Esso", "esso.fr"]],
+    CVX: [["Chevron", "chevron.com"], ["Texaco", "texaco.com"], ["Caltex", "caltex.com"]],
+    AVGO: [["VMware", "vmware.com"], ["Symantec", "broadcom.com"], ["Brocade", "broadcom.com"]],
+    "MC.PA": [["Louis Vuitton", "louisvuitton.com"], ["Dior", "dior.com"], ["Tiffany", "tiffany.com"], ["Sephora", "sephora.fr"], ["Moët & Chandon", "moet.com"], ["Hennessy", "hennessy.com"], ["Bulgari", "bulgari.com"], ["TAG Heuer", "tagheuer.com"]],
+    NSRGY: [["Nespresso", "nespresso.com"], ["Nescafé", "nescafe.com"], ["KitKat", "kitkat.com"], ["Purina", "purina.fr"], ["San Pellegrino", "sanpellegrino.com"], ["Maggi", "maggi.fr"], ["Perrier", "perrier.com"]],
+    UL: [["Dove", "dove.com"], ["Axe", "axe.com"], ["Magnum", "magnumicecream.com"], ["Ben & Jerry's", "benjerry.com"], ["Knorr", "knorr.com"], ["Lipton", "lipton.com"], ["Domestos", "unilever.com"]],
+    SONY: [["PlayStation", "playstation.com"], ["Sony Music", "sonymusic.com"], ["Columbia Pictures", "sonypictures.com"], ["Crunchyroll", "crunchyroll.com"], ["Bravia", "sony.com"]],
+  };
+
+  const updateHeroBrandsDrawer = (tickerRaw) => {
+    const drawer = document.getElementById("hero-brands-drawer");
+    const grid = document.getElementById("hero-brands-grid");
+    const btn = document.getElementById("hero-brands-chev-btn");
+    if (!drawer || !grid || !btn) return;
+    const key = String(tickerRaw || "").toUpperCase();
+    const list = COMPANY_BRANDS[key] || COMPANY_BRANDS[key.replace("-", ".")];
+    if (!list || !list.length) {
+      drawer.classList.add("hidden");
+      grid.classList.add("hidden");
+      grid.innerHTML = "";
+      btn.setAttribute("aria-expanded", "false");
+      return;
+    }
+    grid.innerHTML = list
+      .map(
+        ([label, dom]) => `
+        <span class="nsd-brand-chip">
+          <img src="https://www.google.com/s2/favicons?domain=${encodeURIComponent(dom)}&sz=64" alt="${escapeHtml(label)}" loading="lazy" />
+          <span>${escapeHtml(label)}</span>
+        </span>`
+      )
+      .join("");
+    grid.classList.add("hidden");
+    btn.setAttribute("aria-expanded", "false");
+    btn.title = `Afficher les ${list.length} marques & filiales`;
+    drawer.classList.remove("hidden");
+  };
+  window.updateHeroBrandsDrawer = updateHeroBrandsDrawer;
+
+  document.addEventListener("click", (e) => {
+    const chev = e.target.closest?.("#hero-brands-chev-btn");
+    if (!chev) return;
+    const grid = document.getElementById("hero-brands-grid");
+    if (!grid) return;
+    const hidden = grid.classList.toggle("hidden");
+    chev.setAttribute("aria-expanded", hidden ? "false" : "true");
+  });
+
+  const buildBrandsHtml = () => "";
+
+  const fmtMcap = (mMillions) => {
+    const v = Number(mMillions);
+    if (!Number.isFinite(v) || v <= 0) return "—";
+    if (v >= 1e6) return `${(v / 1e6).toFixed(2).replace(".", ",")} T$`;
+    if (v >= 1e3) return `${Math.round(v / 1e3).toLocaleString("fr-FR")} Md$`;
+    return `${Math.round(v)} M$`;
+  };
+  const fmtNum = (v, dec = 2, suffix = "") =>
+    Number.isFinite(Number(v)) ? `${Number(v).toFixed(dec).replace(".", ",")}${suffix}` : "—";
+
+  window.renderNativeStockDossier = async (macroId, tvSym, points = []) => {
+    const dossierEl = document.getElementById("native-stock-dossier");
+    const profBadge = document.getElementById("profile-symbol-badge");
+    const finBadge = document.getElementById("financials-symbol-badge");
+    const epsEl = document.getElementById("native-stock-eps-chart");
+    if (!dossierEl) return;
+
+    const rawSym = String(MACRO_META[macroId]?.yahooSymbol || tvSym.split(":").pop() || "")
+      .replace("-", ".")
+      .toUpperCase();
+    if (profBadge) profBadge.textContent = rawSym;
+    if (finBadge) finBadge.textContent = `${rawSym} · Finnhub`;
+
+    const key = (localStorage.getItem("patrimoine_finnhub_key_v1") || "").trim();
+    if (!key) {
+      dossierEl.innerHTML = `<div class="nsd-empty">Ajoutez votre clé gratuite <strong>Finnhub</strong> dans <em>Marchés &amp; Indices → Earnings</em> pour afficher la fiche entreprise et les fondamentaux natifs.</div>`;
+      return;
+    }
+
+    if (cache[rawSym]) {
+      renderData(cache[rawSym], points, dossierEl, epsEl);
+      return;
+    }
+
+    dossierEl.innerHTML = `<div class="nsd-empty">Chargement de la fiche ${escapeHtml(rawSym)}…</div>`;
+    try {
+      const [profRes, metRes, earnRes] = await Promise.all([
+        fetch(`https://finnhub.io/api/v1/stock/profile2?symbol=${encodeURIComponent(rawSym)}&token=${encodeURIComponent(key)}`),
+        fetch(`https://finnhub.io/api/v1/stock/metric?symbol=${encodeURIComponent(rawSym)}&metric=all&token=${encodeURIComponent(key)}`),
+        fetch(`https://finnhub.io/api/v1/stock/earnings?symbol=${encodeURIComponent(rawSym)}&token=${encodeURIComponent(key)}`),
+      ]);
+      const profile = profRes.ok ? await profRes.json() : {};
+      const metricJson = metRes.ok ? await metRes.json() : {};
+      const earnings = earnRes.ok ? await earnRes.json() : [];
+      const payload = { profile, metric: metricJson?.metric || {}, earnings: Array.isArray(earnings) ? earnings : [] };
+      cache[rawSym] = payload;
+      renderData(payload, points, dossierEl, epsEl);
+    } catch (_err) {
+      dossierEl.innerHTML = `<div class="nsd-empty">Impossible de charger les fondamentaux de ${escapeHtml(rawSym)}.</div>`;
+    }
+  };
+
+  const renderData = ({ profile, metric, earnings }, points, dossierEl, epsEl) => {
+    const name = profile?.name || "—";
+    const ticker = profile?.ticker || "";
+    const logo = profile?.logo || "";
+    const ind = profile?.finnhubIndustry || "";
+    const exch = profile?.exchange || "";
+    const ipo = profile?.ipo ? `IPO ${profile.ipo.slice(0, 4)}` : "";
+    const web = profile?.weburl || "";
+    const mcap = fmtMcap(profile?.marketCapitalization || metric?.marketCapitalization);
+
+    const pe = metric?.peTTM ?? metric?.peNormalizedAnnual;
+    const ps = metric?.psTTM;
+    const pb = metric?.pbQuarterly ?? metric?.pbAnnual;
+    const roe = metric?.roeTTM;
+    const netM = metric?.netProfitMarginTTM;
+    const grossM = metric?.grossMarginTTM;
+    const div = metric?.dividendYieldIndicatedAnnual;
+    const beta = metric?.beta;
+
+    const hi52 = Number(metric?.["52WeekHigh"]);
+    const lo52 = Number(metric?.["52WeekLow"]);
+    const lastPrice = points?.length ? Number(points[points.length - 1]?.value) : Number(metric?.["10DayAverageTradingVolume"]);
+    const hasRange = Number.isFinite(hi52) && Number.isFinite(lo52) && hi52 > lo52 && Number.isFinite(lastPrice);
+    const pinPct = hasRange ? Math.max(2, Math.min(98, ((lastPrice - lo52) / (hi52 - lo52)) * 100)) : 50;
+
+    dossierEl.innerHTML = `
+      <div class="nsd-hero">
+        <div class="nsd-identity">
+          ${logo ? `<img src="${escapeHtml(logo)}" alt="${escapeHtml(name)}" class="nsd-logo" loading="lazy" />` : ""}
+          <div>
+            <div class="nsd-name-row">
+              <h4>${escapeHtml(name)}</h4>
+              ${ind ? `<span class="nsd-pill">${escapeHtml(ind)}</span>` : ""}
+            </div>
+            <div class="nsd-meta">
+              <span>${escapeHtml(ticker)}${exch ? ` · ${escapeHtml(exch)}` : ""}</span>
+              ${ipo ? `<span>${escapeHtml(ipo)}</span>` : ""}
+              ${web ? `<a href="${escapeHtml(web)}" target="_blank" rel="noopener noreferrer">Site officiel ↗</a>` : ""}
+            </div>
+          </div>
+        </div>
+        <div class="nsd-mcap">
+          <div class="nsd-mcap-lbl">Capitalisation</div>
+          <div class="nsd-mcap-val">${mcap}</div>
+        </div>
+      </div>
+
+      <div class="nsd-kpi-grid">
+        <div class="nsd-kpi-card"><span class="nsd-kpi-lbl">PER (P/E TTM) <button type="button" class="pro-info-btn nsd-q" data-nsd-info="pe" aria-label="Explication PER">?</button></span><span class="nsd-kpi-val">${fmtNum(pe, 1, "x")}</span></div>
+        <div class="nsd-kpi-card"><span class="nsd-kpi-lbl">P/S (CA) <button type="button" class="pro-info-btn nsd-q" data-nsd-info="ps" aria-label="Explication P/S">?</button></span><span class="nsd-kpi-val">${fmtNum(ps, 1, "x")}</span></div>
+        <div class="nsd-kpi-card"><span class="nsd-kpi-lbl">P/B (Actifs) <button type="button" class="pro-info-btn nsd-q" data-nsd-info="pb" aria-label="Explication P/B">?</button></span><span class="nsd-kpi-val">${fmtNum(pb, 1, "x")}</span></div>
+        <div class="nsd-kpi-card"><span class="nsd-kpi-lbl">ROE (Rentab. FP) <button type="button" class="pro-info-btn nsd-q" data-nsd-info="roe" aria-label="Explication ROE">?</button></span><span class="nsd-kpi-val ${Number(roe) >= 15 ? "pos" : ""}">${fmtNum(roe, 1, " %")}</span></div>
+        <div class="nsd-kpi-card"><span class="nsd-kpi-lbl">Marge nette <button type="button" class="pro-info-btn nsd-q" data-nsd-info="netm" aria-label="Explication Marge nette">?</button></span><span class="nsd-kpi-val ${Number(netM) >= 15 ? "pos" : ""}">${fmtNum(netM, 1, " %")}</span></div>
+        <div class="nsd-kpi-card"><span class="nsd-kpi-lbl">Marge brute <button type="button" class="pro-info-btn nsd-q" data-nsd-info="grossm" aria-label="Explication Marge brute">?</button></span><span class="nsd-kpi-val">${fmtNum(grossM, 1, " %")}</span></div>
+        <div class="nsd-kpi-card"><span class="nsd-kpi-lbl">Dividende <button type="button" class="pro-info-btn nsd-q" data-nsd-info="div" aria-label="Explication Dividende">?</button></span><span class="nsd-kpi-val">${fmtNum(div, 2, " %")}</span></div>
+        <div class="nsd-kpi-card"><span class="nsd-kpi-lbl">Bêta (volatilité) <button type="button" class="pro-info-btn nsd-q" data-nsd-info="beta" aria-label="Explication Bêta">?</button></span><span class="nsd-kpi-val">${fmtNum(beta, 2, "")}</span></div>
+      </div>
+
+      ${hasRange ? `
+      <div class="nsd-range-box">
+        <div class="nsd-range-head">
+          <span>Plus bas 52 sem. : <strong>${fmtNum(lo52, 2, " $")}</strong></span>
+          <span>Cours : <strong>${fmtNum(lastPrice, 2, " $")}</strong></span>
+          <span>Plus haut 52 sem. : <strong>${fmtNum(hi52, 2, " $")}</strong></span>
+        </div>
+        <div class="nsd-range-track">
+          <div class="nsd-range-pin" style="left:${pinPct.toFixed(1)}%;"></div>
+        </div>
+      </div>` : ""}
+    `;
+
+    // Alimente le petit triangle centré sous le bandeau principal avec les marques & filiales
+    updateHeroBrandsDrawer(ticker);
+
+    if (epsEl && typeof echarts !== "undefined" && earnings.length) {
+      const items = earnings.slice(0, 4).reverse();
+      const labels = items.map((x) => `${x.period || ""}`);
+      const ests = items.map((x) => Number(x.estimate ?? 0));
+      const acts = items.map((x) => Number(x.actual ?? 0));
+      if (!epsChart) epsChart = echarts.init(epsEl);
+      epsChart.setOption({
+        backgroundColor: "transparent",
+        tooltip: { trigger: "axis", backgroundColor: "rgba(11,15,24,0.95)", borderColor: "rgba(148,163,184,0.28)", textStyle: { color: "#F8FAFC", fontSize: 11.5 } },
+        legend: { top: 0, textStyle: { color: "#CBD5E1", fontSize: 11 } },
+        grid: { left: 46, right: 16, top: 34, bottom: 26 },
+        xAxis: { type: "category", data: labels, axisLabel: { color: "#94A3B8", fontSize: 10.5 } },
+        yAxis: { type: "value", axisLabel: { color: "#94A3B8", fontSize: 10.5, formatter: (v) => `${v} $` }, splitLine: { lineStyle: { color: "rgba(148,163,184,0.1)" } } },
+        series: [
+          { name: "Attendu (Estimate)", type: "bar", barMaxWidth: 36, data: ests, itemStyle: { color: "#64748B", borderRadius: [6, 6, 0, 0] } },
+          {
+            name: "Réalisé (Actual)",
+            type: "bar",
+            barMaxWidth: 36,
+            itemStyle: { color: "#10B981", borderRadius: [6, 6, 0, 0] },
+            data: acts.map((a, i) => ({
+              value: a,
+              itemStyle: { color: a >= ests[i] ? "#10B981" : "#EF4444", borderRadius: [6, 6, 0, 0] },
+            })),
+          },
+        ],
+      }, true);
+      epsChart.resize();
+    }
+  };
+
+  const NSD_INFOS = {
+    pe: {
+      title: "PER — Price to Earnings (TTM)",
+      body: "Nombre d'années de bénéfices actuels que vous payez pour acheter l'action (cours ÷ bénéfice par action sur les 12 derniers mois).",
+      tip: "Repère : < 15x = bon marché · 15–25x = standard marché · > 30x = forte croissance déjà attendue (ex. tech / IA).",
+    },
+    ps: {
+      title: "P/S — Price to Sales (Chiffre d'affaires)",
+      body: "Capitalisation boursière divisée par le chiffre d'affaires annuel. Utile pour comparer des sociétés à forte croissance ou à marges encore faibles.",
+      tip: "Repère : plus il est bas, moins vous payez cher chaque dollar de ventes généré.",
+    },
+    pb: {
+      title: "P/B — Price to Book (Valeur comptable)",
+      body: "Compare le prix de l'action à la valeur comptable nette des actifs de l'entreprise (actifs − dettes).",
+      tip: "Repère : très suivi pour les banques et l'industrie (< 1x = décote). Naturellement élevé sur la tech (actifs immatériels).",
+    },
+    roe: {
+      title: "ROE — Rentabilité des capitaux propres",
+      body: "Mesure combien d'euros de bénéfice net l'entreprise génère pour 100 € de fonds propres investis par les actionnaires.",
+      tip: "Repère : au-dessus de 15 % (affiché en vert), c'est généralement le signe d'un avantage concurrentiel solide.",
+    },
+    netm: {
+      title: "Marge nette (Net Profit Margin)",
+      body: "Pour 100 € de chiffre d'affaires, combien il reste réellement en bénéfice net après toutes les charges, salaires, R&D et impôts.",
+      tip: "Repère : ≥ 15 % (en vert) = machine à cash très rentable (les géants tech dépassent souvent 25–30 %).",
+    },
+    grossm: {
+      title: "Marge brute (Gross Margin)",
+      body: "Part du chiffre d'affaires conservée après déduction des seuls coûts directs de production (avant R&D, marketing et impôts).",
+      tip: "Repère : une marge brute élevée (> 50 %) traduit un fort pouvoir de fixation des prix (« pricing power »).",
+    },
+    div: {
+      title: "Rendement du dividende",
+      body: "Pourcentage annuel versé directement en cash aux actionnaires par rapport au cours actuel de l'action.",
+      tip: "Astuce : beaucoup de géants tech US préfèrent un faible dividende et réinvestissent leurs profits ou rachètent leurs actions.",
+    },
+    beta: {
+      title: "Bêta (volatilité relative)",
+      body: "Mesure la nervosité de l'action par rapport au marché (S&P 500 = 1,00).",
+      tip: "Repère : < 1,0 = plus calme (défensive) · ≈ 1,0 = suit le marché · > 1,3 = amplifie fortement les hausses et les baisses.",
+    },
+  };
+
+  document.addEventListener("click", (e) => {
+    const btn = e.target.closest?.("[data-nsd-info]");
+    if (!btn) return;
+    e.stopPropagation();
+    const info = NSD_INFOS[btn.dataset.nsdInfo];
+    const pop = document.getElementById("pro-info-popover");
+    if (!info || !pop) return;
+    document.getElementById("pro-info-pop-title").textContent = info.title;
+    document.getElementById("pro-info-pop-body").textContent = info.body;
+    document.getElementById("pro-info-pop-tip").textContent = info.tip;
+    pop.classList.remove("hidden");
+  });
+
+  window.addEventListener("resize", () => {
+    if (epsChart) epsChart.resize();
+  });
+})();
+
+
+// ==================== PRÉSENTATION TYPEWRITER DES 10 VALEURS US ====================
+(function initHeroTypewriter() {
+  const STOCK_BLURBS = {
+    stock_aapl:
+      "Conçue autour de l'écosystème iPhone, Mac, iPad et Watch, Apple tire une rentabilité record de ses services (App Store, iCloud, Apple Pay, streaming). Sa force repose sur une fidélité client exceptionnelle, un fort pouvoir de fixation des prix et des rachats d'actions massifs financés par un cash-flow colossal. Fondée en 1976 en Californie, elle reste l'un des piliers mondiaux du S&P 500.",
+    stock_nvda:
+      "Leader incontesté des puces graphiques (GPU) et de l'infrastructure logicielle CUDA, Nvidia est le cœur matériel de la révolution de l'intelligence artificielle mondiale. Ses data centers fournissent la quasi-totalité des géants du cloud pour entraîner et déployer les grands modèles d'IA, générant des marges brutes hors normes et une croissance explosive de ses bénéfices.",
+    stock_msft:
+      "Empire logiciel diversifié combinant Windows, Microsoft 365, Azure (numéro 2 mondial du cloud), LinkedIn et Xbox. Microsoft monétise massivement l'IA en entreprise via Copilot et sa participation stratégique dans OpenAI. Son modèle d'abonnement récurrent lui assure une visibilité, une stabilité et une qualité de bilan rares parmi les méga-capitalisations.",
+    stock_amzn:
+      "Géant hybride mêlant le e-commerce mondial (logistique ultrarapide et abonnements Prime), la publicité numérique à forte marge et surtout AWS, leader mondial du cloud computing qui génère l'essentiel de son profit opérationnel. Amazon réinvestit en permanence ses flux de trésorerie dans l'automatisation, l'IA et ses infrastructures cloud.",
+    stock_googl:
+      "Maison mère de Google Search, YouTube, Android, Chrome et Google Cloud, Alphabet domine la recherche en ligne et la vidéo mondiale. La publicité ciblée finance massivement ses avancées en intelligence artificielle (Gemini), ses puces TPU propriétaires et ses paris futuristes (Waymo, robotaxis), le tout avec une trésorerie nette considérable.",
+    stock_meta:
+      "Propriétaire de Facebook, Instagram, WhatsApp et Messenger, Meta touche plus de 3 milliards de personnes chaque jour. Ses revenus proviennent presque exclusivement de la publicité numérique, optimisée par l'IA pour maximiser les conversions. L'entreprise investit aussi lourdement dans les modèles IA open source (Llama) et la réalité augmentée.",
+    stock_avgo:
+      "Pilier discret mais essentiel des semi-conducteurs et des logiciels d'infrastructure (VMware), Broadcom conçoit des puces réseau haute vitesse et des accélérateurs IA sur mesure pour les hyperscalers. Réputée pour sa discipline financière, ses marges exceptionnelles et sa croissance régulière du dividende, elle joue un rôle clé dans les centres de données modernes.",
+    stock_tsla:
+      "Pionnier du véhicule électrique, Tesla se positionne désormais comme une société d'IA appliquée, de robotique et de stockage d'énergie (Megapack). Son modèle verticalement intégré (usines Gigafactory, réseau Supercharger, conduite autonome FSD) lui confère une avance technologique majeure, au prix d'une volatilité boursière nettement plus élevée que le marché.",
+    stock_brk:
+      "Conglomérat légendaire dirigé historiquement par Warren Buffett, Berkshire Hathaway détient des assurances (GEICO), des chemins de fer (BNSF), de l'énergie et un gigantesque portefeuille d'actions cotées (Apple, Bank of America, Coca-Cola). C'est une forteresse financière prisée pour sa prudence, sa diversification et sa montagne de liquidités.",
+    stock_lly:
+      "Géant pharmaceutique américain de premier plan, Eli Lilly s'est imposé au sommet mondial grâce à ses traitements révolutionnaires contre le diabète et l'obésité (Mounjaro, Zepbound). Son pipeline solide en oncologie, immunologie et maladies neurodégénératives (Alzheimer) soutient une valorisation élevée et des marges de premier ordre.",
+  };
+
+  let twTimer = null;
+  let lastTwKey = null;
+
+  const stopTypewriter = () => {
+    if (twTimer) {
+      clearTimeout(twTimer);
+      twTimer = null;
+    }
+  };
+
+  window.updateHeroStockTypewriter = (macroId) => {
+    const box = document.getElementById("hero-stock-typewriter");
+    const txtEl = document.getElementById("hero-stock-tw-text");
+    if (!box || !txtEl) return;
+
+    // Cache systématiquement le tiroir des marques dès qu'on quitte une action (ex. Bitcoin, ETF, portefeuille)
+    if (!macroId || !MACRO_META[macroId]?.isTop10Stock) {
+      if (typeof window.updateHeroBrandsDrawer === "function") {
+        window.updateHeroBrandsDrawer("");
+      }
+    }
+
+    const sym = macroId && MACRO_META[macroId]?.yahooSymbol
+      ? String(MACRO_META[macroId].yahooSymbol).toUpperCase()
+      : "";
+    const profiles = window.COMPANY_PROFILES || {};
+    const text =
+      (sym && (profiles[sym] || profiles[sym.replace(".", "-")])) ||
+      STOCK_BLURBS[macroId] ||
+      "";
+    if (!text) {
+      stopTypewriter();
+      lastTwKey = null;
+      box.classList.add("hidden");
+      txtEl.textContent = "";
+      return;
+    }
+
+    box.classList.remove("hidden");
+    if (lastTwKey === (sym || macroId)) return;
+    lastTwKey = sym || macroId;
+    stopTypewriter();
+    txtEl.textContent = text;
+  };
+
+  // Met à jour automatiquement dès que renderMacroHero est appelé ou qu'un clic survient
+  if (typeof renderMacroHero === "function") {
+    const orig = renderMacroHero;
+    window.renderMacroHero = function (macroId, pts) {
+      const r = orig.apply(this, arguments);
+      window.updateHeroStockTypewriter(macroId);
+      return r;
+    };
+  }
+  document.addEventListener("click", () => {
+    setTimeout(() => {
+      window.updateHeroStockTypewriter(state?.selectedMacroId || null);
+    }, 60);
+  });
+})();
+
+
+// ==================== WATCHLISTS REPLIABLES (TOP 50 S&P 500, 20 WORLD EX-US, 20 ÉMERGENTS) ====================
+(function initCollapsibleWatchlists() {
+  const WATCH_DATA = {
+    sp50: [
+      ["AAPL", "Apple", "NASDAQ:AAPL"], ["NVDA", "Nvidia", "NASDAQ:NVDA"], ["MSFT", "Microsoft", "NASDAQ:MSFT"],
+      ["AMZN", "Amazon", "NASDAQ:AMZN"], ["GOOGL", "Alphabet", "NASDAQ:GOOGL"], ["META", "Meta", "NASDAQ:META"],
+      ["AVGO", "Broadcom", "NASDAQ:AVGO"], ["TSLA", "Tesla", "NASDAQ:TSLA"], ["BRK-B", "Berkshire", "NYSE:BRK.B"],
+      ["LLY", "Eli Lilly", "NYSE:LLY"], ["WMT", "Walmart", "NYSE:WMT"], ["JPM", "JPMorgan Chase", "NYSE:JPM"],
+      ["V", "Visa", "NYSE:V"], ["MA", "Mastercard", "NYSE:MA"], ["XOM", "ExxonMobil", "NYSE:XOM"],
+      ["ORCL", "Oracle", "NYSE:ORCL"], ["COST", "Costco", "NASDAQ:COST"], ["NFLX", "Netflix", "NASDAQ:NFLX"],
+      ["JNJ", "Johnson & Johnson", "NYSE:JNJ"], ["HD", "Home Depot", "NYSE:HD"], ["PG", "Procter & Gamble", "NYSE:PG"],
+      ["ABBV", "AbbVie", "NYSE:ABBV"], ["BAC", "Bank of America", "NYSE:BAC"], ["CRM", "Salesforce", "NYSE:CRM"],
+      ["CVX", "Chevron", "NYSE:CVX"], ["KO", "Coca-Cola", "NYSE:KO"], ["AMD", "AMD", "NASDAQ:AMD"],
+      ["MRK", "Merck", "NYSE:MRK"], ["PEP", "PepsiCo", "NASDAQ:PEP"], ["TMO", "Thermo Fisher", "NYSE:TMO"],
+      ["ADBE", "Adobe", "NASDAQ:ADBE"], ["ACN", "Accenture", "NYSE:ACN"], ["LIN", "Linde", "NASDAQ:LIN"],
+      ["CSCO", "Cisco", "NASDAQ:CSCO"], ["MCD", "McDonald's", "NYSE:MCD"], ["ABT", "Abbott", "NYSE:ABT"],
+      ["QCOM", "Qualcomm", "NASDAQ:QCOM"], ["INTU", "Intuit", "NASDAQ:INTU"], ["WFC", "Wells Fargo", "NYSE:WFC"],
+      ["GE", "GE Aerospace", "NYSE:GE"], ["IBM", "IBM", "NYSE:IBM"], ["TXN", "Texas Instruments", "NASDAQ:TXN"],
+      ["AMGN", "Amgen", "NASDAQ:AMGN"], ["CAT", "Caterpillar", "NYSE:CAT"], ["NOW", "ServiceNow", "NYSE:NOW"],
+      ["PM", "Philip Morris", "NYSE:PM"], ["SPGI", "S&P Global", "NYSE:SPGI"], ["BKNG", "Booking", "NASDAQ:BKNG"],
+      ["ISRG", "Intuitive Surgical", "NASDAQ:ISRG"], ["RTX", "RTX Corp.", "NYSE:RTX"],
+    ],
+    world_exus: [
+      ["ASML", "ASML Holding", "NASDAQ:ASML"], ["NVO", "Novo Nordisk", "NYSE:NVO"], ["MC.PA", "LVMH", "EURONEXT:MC"],
+      ["SAP", "SAP SE", "NYSE:SAP"], ["NSRGY", "Nestlé", "OTC:NSRGY"], ["TM", "Toyota", "NYSE:TM"],
+      ["AZN", "AstraZeneca", "NASDAQ:AZN"], ["NVS", "Novartis", "NYSE:NVS"], ["RHHBY", "Roche", "OTC:RHHBY"],
+      ["SHEL", "Shell", "NYSE:SHEL"], ["HSBC", "HSBC", "NYSE:HSBC"], ["SIE.DE", "Siemens", "XETR:SIE"],
+      ["TTE", "TotalEnergies", "NYSE:TTE"], ["SONY", "Sony", "NYSE:SONY"], ["UL", "Unilever", "NYSE:UL"],
+      ["SNY", "Sanofi", "NASDAQ:SNY"], ["SU.PA", "Schneider Elec.", "EURONEXT:SU"], ["OR.PA", "L'Oréal", "EURONEXT:OR"],
+      ["AIR.PA", "Airbus", "EURONEXT:AIR"], ["ALV.DE", "Allianz", "XETR:ALV"],
+    ],
+    em20: [
+      ["TSM", "TSMC", "NYSE:TSM"], ["TCEHY", "Tencent", "OTC:TCEHY"], ["005930.KS", "Samsung Elec.", "KRX:005930"],
+      ["BABA", "Alibaba", "NYSE:BABA"], ["HDB", "HDFC Bank", "NYSE:HDB"], ["MPNGY", "Meituan", "OTC:MPNGY"],
+      ["PDD", "PDD Holdings", "NASDAQ:PDD"], ["IBN", "ICICI Bank", "NYSE:IBN"], ["INFY", "Infosys", "NYSE:INFY"],
+      ["JD", "JD.com", "NASDAQ:JD"], ["BYDDY", "BYD", "OTC:BYDDY"], ["XIACY", "Xiaomi", "OTC:XIACY"],
+      ["VALE", "Vale", "NYSE:VALE"], ["PBR", "Petrobras", "NYSE:PBR"], ["NU", "Nu Holdings", "NYSE:NU"],
+      ["ITUB", "Itaú Unibanco", "NYSE:ITUB"], ["BIDU", "Baidu", "NASDAQ:BIDU"], ["NIO", "NIO", "NYSE:NIO"],
+      ["CPNG", "Coupang", "NYSE:CPNG"], ["MELI", "MercadoLibre", "NASDAQ:MELI"],
+    ],
+  };
+
+  const TAG_MAP = {
+    sp50: "S&P 500",
+    world_exus: "World ex-US",
+    em20: "Émergents",
+  };
+
+  const STOCK_DOMAINS = {
+    AAPL:"apple.com", NVDA:"nvidia.com", MSFT:"microsoft.com", AMZN:"amazon.com", GOOGL:"google.com",
+    META:"meta.com", AVGO:"broadcom.com", TSLA:"tesla.com", "BRK-B":"berkshirehathaway.com", LLY:"lilly.com",
+    WMT:"walmart.com", JPM:"jpmorganchase.com", V:"visa.com", MA:"mastercard.com", XOM:"exxonmobil.com",
+    ORCL:"oracle.com", COST:"costco.com", NFLX:"netflix.com", JNJ:"jnj.com", HD:"homedepot.com",
+    PG:"pg.com", ABBV:"abbvie.com", BAC:"bankofamerica.com", CRM:"salesforce.com", CVX:"chevron.com",
+    KO:"coca-colacompany.com", AMD:"amd.com", MRK:"merck.com", PEP:"pepsico.com", TMO:"thermofisher.com",
+    ADBE:"adobe.com", ACN:"accenture.com", LIN:"linde.com", CSCO:"cisco.com", MCD:"mcdonalds.com",
+    ABT:"abbott.com", QCOM:"qualcomm.com", INTU:"intuit.com", WFC:"wellsfargo.com", GE:"geaerospace.com",
+    IBM:"ibm.com", TXN:"ti.com", AMGN:"amgen.com", CAT:"caterpillar.com", NOW:"servicenow.com",
+    PM:"pmi.com", SPGI:"spglobal.com", BKNG:"booking.com", ISRG:"intuitive.com", RTX:"rtx.com",
+    ASML:"asml.com", NVO:"novonordisk.com", "MC.PA":"lvmh.com", SAP:"sap.com", NSRGY:"nestle.com",
+    TM:"toyota.com", AZN:"astrazeneca.com", NVS:"novartis.com", RHHBY:"roche.com", SHEL:"shell.com",
+    HSBC:"hsbc.com", "SIE.DE":"siemens.com", TTE:"totalenergies.com", SONY:"sony.com", UL:"unilever.com",
+    SNY:"sanofi.com", "SU.PA":"se.com", "OR.PA":"loreal.com", "AIR.PA":"airbus.com", "ALV.DE":"allianz.com",
+    TSM:"tsmc.com", TCEHY:"tencent.com", "005930.KS":"samsung.com", BABA:"alibaba.com", HDB:"hdfcbank.com",
+    MPNGY:"meituan.com", PDD:"pddholdings.com", IBN:"icicibank.com", INFY:"infosys.com", JD:"jd.com",
+    BYDDY:"byd.com", XIACY:"mi.com", VALE:"vale.com", PBR:"petrobras.com.br", NU:"nubank.com.br",
+    ITUB:"itau.com.br", BIDU:"baidu.com", NIO:"nio.com", CPNG:"coupang.com", MELI:"mercadolibre.com",
+  };
+  const getLogoUrl = (ticker) => {
+    if (ticker === "KO") return "icons/coca-cola.svg";
+    const dom = STOCK_DOMAINS[ticker];
+    return dom ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(dom)}&sz=128` : "";
+  };
+
+  const openStock = (groupKey, ticker, name, tvSym) => {
+    const id = "w_" + ticker.toLowerCase().replace(/[^a-z0-9]/g, "_");
+    const isUs = tvSym.startsWith("NASDAQ:") || tvSym.startsWith("NYSE:");
+    const logoUrl = getLogoUrl(ticker);
+    if (!MACRO_META[id]) {
+      MACRO_META[id] = {
+        name,
+        tag: TAG_MAP[groupKey] || "Action",
+        subtitle: `${name} — ${tvSym}`,
+        icon: "trending-up",
+        iconImg: logoUrl || undefined,
+        yahooSymbol: ticker,
+        tvSymbol: tvSym,
+        decimals: 2,
+        unit: ticker.endsWith(".PA") || ticker.endsWith(".DE") ? " €" : ticker.endsWith(".KS") ? " ₩" : " $",
+        isTop10Stock: isUs,
+      };
+    }
+    if (typeof TV_SYMBOL_MAP !== "undefined") TV_SYMBOL_MAP[id] = tvSym;
+    if (typeof RSS_QUERY_MAP !== "undefined") RSS_QUERY_MAP[id] = `${name} ${ticker} bourse action`;
+    state.selectedMacroId = id;
+    if (typeof setDefaultPeriod === "function") setDefaultPeriod("1J");
+    if (typeof closeMobileSidebar === "function") closeMobileSidebar();
+    if (typeof renderAll === "function") renderAll();
+    if (typeof loadMacroChart === "function") loadMacroChart(id);
+    if (typeof window.updateHeroBrandsDrawer === "function") window.updateHeroBrandsDrawer(ticker);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    document.querySelector(".main-content")?.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const renderGroup = (groupKey, filter = "") => {
+    const listEl = document.getElementById(`watch-list-${groupKey}`);
+    if (!listEl) return;
+    const q = filter.trim().toLowerCase();
+    const items = (WATCH_DATA[groupKey] || []).filter(
+      ([t, n]) => !q || t.toLowerCase().includes(q) || n.toLowerCase().includes(q)
+    );
+    listEl.innerHTML = items
+      .map(([t, n, tv]) => {
+        const logo = getLogoUrl(t);
+        return `
+        <button type="button" class="watch-row-btn" data-w-group="${groupKey}" data-w-t="${escapeHtml(t)}" data-w-n="${escapeHtml(n)}" data-w-tv="${escapeHtml(tv)}">
+          <span class="watch-row-left">
+            ${logo ? `<img src="${logo}" alt="${escapeHtml(n)}" class="watch-row-logo" loading="lazy" />` : ""}
+            <span class="watch-row-name">${escapeHtml(n)}</span>
+          </span>
+          <span class="watch-row-ticker">${escapeHtml(t)}</span>
+        </button>`;
+      })
+      .join("");
+
+    listEl.querySelectorAll(".watch-row-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        openStock(btn.dataset.wGroup, btn.dataset.wT, btn.dataset.wN, btn.dataset.wTv);
+      });
+    });
+  };
+
+  const setup = () => {
+    const rendered = {};
+    document.querySelectorAll(".watch-toggle-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.dataset.watchGroup;
+        const panel = document.getElementById(`watch-panel-${key}`);
+        if (!panel) return;
+        const nowHidden = panel.classList.toggle("hidden");
+        btn.setAttribute("aria-expanded", nowHidden ? "false" : "true");
+        if (!nowHidden && !rendered[key]) {
+          rendered[key] = true;
+          renderGroup(key, "");
+        }
+      });
+    });
+
+    document.querySelectorAll(".watch-filter-input").forEach((inp) => {
+      inp.addEventListener("input", () => {
+        renderGroup(inp.dataset.watchFilter, inp.value);
+      });
     });
   };
 

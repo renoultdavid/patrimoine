@@ -24,13 +24,15 @@
     rel="stylesheet" />
 
   <!-- Stylesheet -->
-  <link rel="stylesheet" href="style.css?v=20261221m" />
+  <link rel="stylesheet" href="style.css?v=20261222h" />
 
   <!-- CDN Libraries: Apache ECharts, PapaParse, Lucide Icons -->
   <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js" defer></script>
-  <script src="app.js?v=20261221m" defer></script>
+  <script src="company_profiles.js?v=20261222f" defer></script>
+  <script src="ta_academy.js?v=20261222i" defer></script>
+  <script src="app.js?v=20261222f" defer></script>
 </head>
 
 <body>
@@ -112,6 +114,55 @@
           </button>
           <div id="top10-sidebar-list" class="macro-list hidden" style="margin-top:8px;">
             <!-- Populated dynamically when expanded -->
+          </div>
+        </section>
+
+        <!-- Sections repliables à la demande : Top 50 S&P 500 / Top 20 World ex-US / Top 20 Émergents -->
+        <section class="sidebar-section" aria-label="Top 50 S&P 500">
+          <button type="button" class="collapsible-section-btn watch-toggle-btn" data-watch-group="sp50" aria-expanded="false">
+            <span class="section-label-row" style="width:100%;margin:0;">
+              <span class="section-label" style="display:inline-flex;align-items:center;gap:5px;">
+                <i data-lucide="chevron-right" class="collapse-chev" style="width:13px;height:13px;transition:transform 0.2s ease;"></i>
+                🇺🇸 Top 50 S&amp;P 500
+              </span>
+              <span class="pill-count">50</span>
+            </span>
+          </button>
+          <div id="watch-panel-sp50" class="watch-panel hidden">
+            <input type="search" class="watch-filter-input" data-watch-filter="sp50" placeholder="Filtrer S&amp;P 500…" aria-label="Filtrer Top 50 S&amp;P 500" />
+            <div id="watch-list-sp50" class="watch-compact-list"></div>
+          </div>
+        </section>
+
+        <section class="sidebar-section" aria-label="Top 20 MSCI World hors US">
+          <button type="button" class="collapsible-section-btn watch-toggle-btn" data-watch-group="world_exus" aria-expanded="false">
+            <span class="section-label-row" style="width:100%;margin:0;">
+              <span class="section-label" style="display:inline-flex;align-items:center;gap:5px;">
+                <i data-lucide="chevron-right" class="collapse-chev" style="width:13px;height:13px;transition:transform 0.2s ease;"></i>
+                🌍 Top 20 World (hors US)
+              </span>
+              <span class="pill-count">20</span>
+            </span>
+          </button>
+          <div id="watch-panel-world_exus" class="watch-panel hidden">
+            <input type="search" class="watch-filter-input" data-watch-filter="world_exus" placeholder="Filtrer World ex-US…" aria-label="Filtrer Top 20 World hors US" />
+            <div id="watch-list-world_exus" class="watch-compact-list"></div>
+          </div>
+        </section>
+
+        <section class="sidebar-section" aria-label="Top 20 Émergents">
+          <button type="button" class="collapsible-section-btn watch-toggle-btn" data-watch-group="em20" aria-expanded="false">
+            <span class="section-label-row" style="width:100%;margin:0;">
+              <span class="section-label" style="display:inline-flex;align-items:center;gap:5px;">
+                <i data-lucide="chevron-right" class="collapse-chev" style="width:13px;height:13px;transition:transform 0.2s ease;"></i>
+                🌏 Top 20 Émergents
+              </span>
+              <span class="pill-count">20</span>
+            </span>
+          </button>
+          <div id="watch-panel-em20" class="watch-panel hidden">
+            <input type="search" class="watch-filter-input" data-watch-filter="em20" placeholder="Filtrer Émergents…" aria-label="Filtrer Top 20 Émergents" />
+            <div id="watch-list-em20" class="watch-compact-list"></div>
           </div>
         </section>
       </div>
@@ -261,6 +312,19 @@
               </div>
             </div>
           </div>
+
+          <div id="hero-stock-typewriter" class="hero-stock-typewriter hidden" aria-live="polite">
+            <span class="hst-kicker">Présentation</span>
+            <p id="hero-stock-tw-text" class="hst-text"></p>
+          </div>
+        </div>
+
+        <!-- Marques & filiales : petit triangle centré sur la ligne inférieure du bandeau -->
+        <div id="hero-brands-drawer" class="hero-brands-drawer hidden">
+          <div id="hero-brands-grid" class="nsd-brands-grid hidden"></div>
+          <button type="button" id="hero-brands-chev-btn" class="hero-brands-chev-btn" aria-expanded="false" title="Afficher les marques et filiales">
+            <span class="hero-brands-chev-ico">▾</span>
+          </button>
         </div>
       </section>
 
@@ -310,6 +374,16 @@
               <span id="chart-replay-label">Replay</span>
             </button>
 
+            <button type="button" id="chart-ta-overlay-btn" class="filter-chip"
+              title="Tracer automatiquement Support, Résistance et Moyenne mobile directement sur la courbe simplifiée">
+              <span>🎯 Zones AT</span>
+            </button>
+
+            <button type="button" id="chart-ta-guide-btn" class="filter-chip"
+              title="Ouvrir le guide pédagogique d'Analyse Technique (bougies, supports, indicateurs, bac à sable)">
+              <span>📐 Guide AT</span>
+            </button>
+
             <button type="button" id="chart-fs-btn" class="fs-toggle-btn" title="Plein écran"
               aria-label="Plein écran graphique">
               <i data-lucide="maximize-2"></i>
@@ -354,23 +428,23 @@
         <div id="tv-profile-card" class="card sub-card hidden" style="margin-top: 16px;">
           <div class="sub-card-header">
             <div>
-              <h3>Profil &amp; Fiche d'identité</h3>
-              <p class="sub-card-desc">Secteur, direction, effectifs et description officielle (TradingView)</p>
+              <h3>🏢 Fiche d'identité &amp; Fondamentaux</h3>
+              <p class="sub-card-desc">Design natif — valorisation, rentabilité, range 52 semaines et résultats trimestriels (Finnhub)</p>
             </div>
             <span id="profile-symbol-badge" class="sub-card-badge">Entreprise</span>
           </div>
-          <div id="tv-profile-widget" class="tv-widget-container" style="height: 290px;"></div>
+          <div id="native-stock-dossier" class="native-stock-dossier"></div>
         </div>
 
         <div id="tv-financials-card" class="card sub-card hidden" style="margin-top: 16px;">
           <div class="sub-card-header">
             <div>
-              <h3>Résultats trimestriels &amp; Fondamentaux</h3>
-              <p class="sub-card-desc">Bénéfice par action (EPS) attendu vs réalisé, chiffre d'affaires, marges, bilan et valorisation</p>
+              <h3>📊 EPS Attendu vs Réalisé (4 derniers trimestres)</h3>
+              <p class="sub-card-desc">Gris = estimation analystes · Vert = Beat (au-dessus) · Rouge = Miss (en dessous)</p>
             </div>
             <span id="financials-symbol-badge" class="sub-card-badge">Trimestriel</span>
           </div>
-          <div id="tv-financials-widget" class="tv-widget-container" style="height: 520px;"></div>
+          <div id="native-stock-eps-chart" style="width: 100%; height: 245px;"></div>
         </div>
 
         <div class="card sub-card" style="margin-top: 16px;">
@@ -1324,15 +1398,7 @@
             </div>
           </div>
 
-          <!-- Popover d'explication partagé pour les boutons ? du Laboratoire Pro -->
-          <div id="pro-info-popover" class="pro-info-popover hidden" role="dialog" aria-live="polite">
-            <div class="pro-info-pop-head">
-              <strong id="pro-info-pop-title">Comment lire</strong>
-              <button type="button" id="pro-info-pop-close" class="pro-info-pop-close" aria-label="Fermer">×</button>
-            </div>
-            <p id="pro-info-pop-body"></p>
-            <div id="pro-info-pop-tip" class="pro-info-pop-tip"></div>
-          </div>
+
         </div>
 
         <!-- Tab: Fondamentaux & On-Chain (David — Crypto uniquement) -->
@@ -1599,6 +1665,15 @@
       <span>Menu</span>
     </button>
   </nav>
+  <!-- Popover d'explication partagé (Lab Pro + 8 KPI fondamentaux) -->
+  <div id="pro-info-popover" class="pro-info-popover hidden" role="dialog" aria-live="polite">
+    <div class="pro-info-pop-head">
+      <strong id="pro-info-pop-title">Comment lire</strong>
+      <button type="button" id="pro-info-pop-close" class="pro-info-pop-close" aria-label="Fermer">×</button>
+    </div>
+    <p id="pro-info-pop-body"></p>
+    <div id="pro-info-pop-tip" class="pro-info-pop-tip"></div>
+  </div>
 </body>
 
 </html>
