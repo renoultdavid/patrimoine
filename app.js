@@ -8351,7 +8351,7 @@ function renderLiveWall() {
     },
     {
       key: "sp500",
-      title: "🇺🇸 S&P 500 (AV + PER)",
+      title: "🇺🇸 S&P 500",
       color: "#10B981",
       closed: !isParisOpen,
       bars: [
