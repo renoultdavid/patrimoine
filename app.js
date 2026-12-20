@@ -913,6 +913,7 @@ function filterHistoryByPeriod(history, period) {
 }
 
 function renderMainChart(portfolio, data) {
+  if (typeof stopChartReplay === 'function') stopChartReplay(false);
   const el = document.getElementById('main-chart');
   if (!state.charts.main) {
     state.charts.main = echarts.init(el);
@@ -1157,6 +1158,7 @@ function renderMainChart(portfolio, data) {
     series,
   };
 
+  window.__cleanMainChartOption = option;
   state.charts.main.setOption(option, true);
 }
 
@@ -1245,6 +1247,7 @@ function renderSupportHero(env) {
 }
 
 function renderSupportChart(env) {
+  if (typeof stopChartReplay === 'function') stopChartReplay(false);
   const el = document.getElementById('main-chart');
   if (!state.charts.main) {
     state.charts.main = echarts.init(el);
@@ -3751,6 +3754,7 @@ function renderMacroHero(macroId, points) {
 }
 
 function renderMacroChart(macroId, points) {
+  if (typeof stopChartReplay === 'function') stopChartReplay(false);
   const meta = MACRO_META[macroId];
   const el = document.getElementById('main-chart');
   if (!state.charts.main) {
@@ -8676,8 +8680,11 @@ function stopChartReplay(restore = true) {
   if (window.lucide) window.lucide.createIcons();
 
   const curKey = `${state.selectedMacroId || state.selectedPortfolioId}_${state.period}_${state.assetFilter}_${state.taxModeNet}`;
-  if (restore && __replayOriginalOption && __replayOptionKey === curKey && state.charts.main) {
-    state.charts.main.setOption(__replayOriginalOption, true);
+  if (restore && __replayOptionKey === curKey && state.charts.main) {
+    const cleanOpt = window.__cleanMainChartOption || __replayOriginalOption;
+    if (cleanOpt) {
+      try { state.charts.main.setOption(cleanOpt, true); } catch (_e) {}
+    }
   }
   __replayOriginalOption = null;
   __replayOptionKey = null;
@@ -8734,7 +8741,11 @@ function toggleChartReplay(targetDurationMs = 3200, holdEndMs = 1600) {
   const pad = (yMax - yMin) * 0.12 || 1;
 
   const startVal = validVals[0];
-  __replayOriginalOption = opt;
+  // Stocker la clé pour ne jamais restaurer une vue obsolète
+  if (!__replayOptionKey) {
+    __replayOptionKey = `${state.selectedMacroId || state.selectedPortfolioId}_${state.period}_${state.assetFilter}_${state.taxModeNet}`;
+  }
+  __replayOriginalOption = window.__cleanMainChartOption || opt;
 
   const btn = document.getElementById("chart-replay-btn");
   const icon = document.getElementById("chart-replay-icon");
