@@ -3858,6 +3858,83 @@ html, body {
   color: #94A3B8;
 }
 
+/* ==================== LIVE WALL UPGRADES (MOMENTUM, LOGOS, BREATHE) ==================== */
+.live-momentum-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 780px) {
+  .live-momentum-strip {
+    grid-template-columns: 1fr;
+  }
+}
+
+.live-mom-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 14px;
+  border-radius: 12px;
+  background: rgba(18, 24, 35, 0.88);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  font-size: 12px;
+  color: #CBD5E1;
+}
+
+.live-mom-pill strong {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 13px;
+}
+
+.live-ratio-bar {
+  flex: 1;
+  max-width: 120px;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(239, 68, 68, 0.55);
+  overflow: hidden;
+}
+
+.live-ratio-fill {
+  height: 100%;
+  background: #10B981;
+  border-radius: 999px;
+  transition: width 0.35s ease;
+}
+
+.live-bar-logo {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  object-fit: cover;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35);
+}
+
+.live-bar-col {
+  cursor: pointer;
+  padding: 6px 4px;
+  border-radius: 10px;
+  transition: background 0.16s ease, transform 0.16s ease;
+}
+
+.live-bar-col:hover {
+  background: rgba(56, 189, 248, 0.08);
+  transform: translateY(-2px);
+}
+
+@keyframes liveBarBreathe {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.22); }
+}
+
+.live-bar-fill.is-live-active {
+  animation: liveBarBreathe 2.6s ease-in-out infinite;
+}
+
 .hm-sw {
   width: 14px;
   height: 10px;

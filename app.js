@@ -8315,9 +8315,9 @@ function renderLiveWall() {
       color: "#38BDF8",
       closed: !isParisOpen,
       bars: [
-        buildEtfBar("CW8", "Capitalisant", "CW8.PA", pCw8, rowCw8),
-        buildEtfBar("EWLD", "Distribuant", "EWLD.PA", pEwld, rowEwld),
-        buildEtfBar("DCAM", "Capitalisant", "DCAM.PA", pDcam, rowDcam),
+        { ...buildEtfBar("CW8", "Capitalisant", "CW8.PA", pCw8, rowCw8), icon: "icons/msci-world.svg", macroId: "etf_cw8" },
+        { ...buildEtfBar("EWLD", "Distribuant", "EWLD.PA", pEwld, rowEwld), icon: "icons/msci-world.svg", macroId: "etf_ewld" },
+        { ...buildEtfBar("DCAM", "Capitalisant", "DCAM.PA", pDcam, rowDcam), icon: "icons/msci-world.svg", macroId: "etf_dcam" },
       ],
     },
     {
@@ -8326,8 +8326,8 @@ function renderLiveWall() {
       color: "#10B981",
       closed: !isParisOpen,
       bars: [
-        buildEtfBar("SP5 AV", "Assurance-Vie", "SP5.PA", pSp5Av, rowSp5Av),
-        buildEtfBar("SP5 PER", "PER Individuel", "SP5.PA", pSp5Per, rowSp5Per),
+        { ...buildEtfBar("SP5 AV", "Assurance-Vie", "SP5.PA", pSp5Av, rowSp5Av), icon: "icons/SP500.jpg", macroId: "etf_sp5" },
+        { ...buildEtfBar("SP5 PER", "PER Individuel", "SP5.PA", pSp5Per, rowSp5Per), icon: "icons/SP500.jpg", macroId: "etf_sp5" },
       ],
     },
     {
@@ -8336,8 +8336,8 @@ function renderLiveWall() {
       color: "#A78BFA",
       closed: !isParisOpen,
       bars: [
-        buildEtfBar("AEEM", "Émergents", "AEEM.PA", pAeem, rowAeem),
-        buildEtfBar("GOLD", "Or Physique", "GOLD.MI", pGold, rowGold),
+        { ...buildEtfBar("AEEM", "Émergents", "AEEM.PA", pAeem, rowAeem), icon: "icons/emergingmarkets.jpg", macroId: "etf_aeem" },
+        { ...buildEtfBar("GOLD", "Or Physique", "GOLD.MI", pGold, rowGold), icon: "icons/gold.jpg", macroId: "etf_gold" },
       ],
     },
     {
@@ -8346,11 +8346,41 @@ function renderLiveWall() {
       color: "#F59E0B",
       closed: false,
       bars: [
-        { label: "BTC", sub: "Bitcoin", pct: btcPct, eur: btcEur, last: btcInfo.price, sparkSvg: btcPts.length >= 2 ? buildMiniSparklineSvg(btcPts, !Number.isFinite(btcPct) || btcPct >= 0) : "", isCrypto: true },
-        { label: "ETH", sub: "Ethereum", pct: ethPct, eur: ethEur, last: ethInfo.price, sparkSvg: ethPts.length >= 2 ? buildMiniSparklineSvg(ethPts, !Number.isFinite(ethPct) || ethPct >= 0) : "", isCrypto: true },
+        { label: "BTC", sub: "Bitcoin", pct: btcPct, eur: btcEur, last: btcInfo.price, icon: "icons/Bitcoin.jpg", macroId: "btc", sparkSvg: btcPts.length >= 2 ? buildMiniSparklineSvg(btcPts, !Number.isFinite(btcPct) || btcPct >= 0) : "", isCrypto: true },
+        { label: "ETH", sub: "Ethereum", pct: ethPct, eur: ethEur, last: ethInfo.price, icon: "icons/eth-diamond.svg", macroId: "eth", sparkSvg: ethPts.length >= 2 ? buildMiniSparklineSvg(ethPts, !Number.isFinite(ethPct) || ethPct >= 0) : "", isCrypto: true },
       ],
     },
   ];
+
+  // Bandeau Momentum (Top / Flop / Ratio vert-rouge)
+  const momEl = document.getElementById("live-wall-momentum");
+  const allBars = groups.flatMap((g) => g.bars.filter((b) => Number.isFinite(b.pct)));
+  if (momEl && allBars.length) {
+    const sorted = [...allBars].sort((a, b) => b.pct - a.pct);
+    const top = sorted[0];
+    const flop = sorted[sorted.length - 1];
+    const upCount = allBars.filter((b) => b.pct >= 0).length;
+    const ratioPct = Math.round((upCount / allBars.length) * 100);
+    momEl.innerHTML = `
+      <div class="live-mom-pill">
+        <span>🏆 Meilleure perf : <strong>${top.label}</strong></span>
+        <strong style="color:${top.pct >= 0 ? "#10B981" : "#EF4444"};">${formatPct(top.pct, 2)}</strong>
+      </div>
+      <div class="live-mom-pill">
+        <span>📉 Plus faible : <strong>${flop.label}</strong></span>
+        <strong style="color:${flop.pct >= 0 ? "#10B981" : "#EF4444"};">${formatPct(flop.pct, 2)}</strong>
+      </div>
+      <div class="live-mom-pill">
+        <span>Tendance : <strong>${upCount} / ${allBars.length}</strong> en hausse</span>
+        <div class="live-ratio-bar"><div class="live-ratio-fill" style="width:${ratioPct}%;"></div></div>
+      </div>
+    `;
+  }
+
+  // Échelle commune vs individuelle
+  const useCommonScale = state.liveWallScale === "common";
+  const maxAbsGlobal = allBars.length ? Math.max(...allBars.map((b) => Math.abs(b.pct))) : 1;
+  const commonScaleMax = Math.max(1.5, Math.ceil(maxAbsGlobal * 1.15 * 2) / 2);
 
   // Calcul des totaux : le week-end, TOTAL ABSOLU DU JOUR = uniquement la Crypto !
   const totalEtfEur = groups
@@ -8389,22 +8419,25 @@ function renderLiveWall() {
         .map((b) => {
           const hasPct = Number.isFinite(b.pct);
           const absP = hasPct ? Math.abs(b.pct) : 0;
-          // Échelle verticale individuelle par barre (min ±0,5%, s'adapte automatiquement!)
-          const scaleMax = Math.max(0.5, Math.ceil(absP * 1.35 * 2) / 2);
+          // Échelle verticale individuelle OU commune
+          const scaleMax = useCommonScale
+            ? commonScaleMax
+            : Math.max(0.5, Math.ceil(absP * 1.35 * 2) / 2);
           const heightPct = hasPct ? Math.min(48, (absP / scaleMax) * 48) : 0;
           const dir = !hasPct || b.pct >= 0 ? "up" : "down";
           const fillCol = getHeatmapColor(b.pct);
-          const glow = hasPct && !g.closed ? `box-shadow:0 0 18px ${fillCol}66;` : "";
+          const glow = hasPct && !g.closed ? `box-shadow:0 0 18px ${fillCol}77;` : "";
           const priceStr = Number.isFinite(b.last) ? formatEur(b.last, b.last >= 1000 ? 0 : 2) : "";
           return `
-            <div class="live-bar-col">
+            <div class="live-bar-col" data-live-macro="${b.macroId || ""}" title="Cliquer pour ouvrir la courbe 1J de ${b.label}">
+              ${b.icon ? `<img src="${b.icon}" alt="${b.label}" class="live-bar-logo" loading="lazy" />` : ""}
               <div class="live-bar-ticker">${b.label}</div>
               <div style="font-size:10px;color:#64748B;">${b.sub}</div>
               <div class="live-bar-stage" title="${b.label} : ${hasPct ? formatPct(b.pct, 2) : "—"} (échelle ±${scaleMax.toFixed(1).replace(".", ",")} %)">
                 <span class="live-bar-scale top">+${scaleMax.toFixed(1).replace(".", ",")}%</span>
                 <div class="live-bar-zero"></div>
                 ${g.closed ? `<span class="live-closed-pill">FERMÉ</span>` : ""}
-                <div class="live-bar-fill ${dir}" style="height:${heightPct.toFixed(1)}%;background:${fillCol};${glow}"></div>
+                <div class="live-bar-fill ${dir}${!g.closed ? " is-live-active" : ""}" style="height:${heightPct.toFixed(1)}%;background:${fillCol};${glow}"></div>
                 <span class="live-bar-scale bot">-${scaleMax.toFixed(1).replace(".", ",")}%</span>
               </div>
               <div class="live-bar-pct" style="color:${hasPct ? (b.pct >= 0 ? "#10B981" : "#EF4444") : "#64748B"};">${hasPct ? formatPct(b.pct, 2) : "—"}</div>
@@ -8427,6 +8460,19 @@ function renderLiveWall() {
       `;
     })
     .join("");
+
+  // Clic sur une barre -> ferme le LIVE Wall et ouvre sa courbe 1J en direct
+  groupsEl.querySelectorAll("[data-live-macro]").forEach((col) => {
+    col.addEventListener("click", () => {
+      const mid = col.dataset.liveMacro;
+      if (!mid) return;
+      closeLiveWall();
+      state.selectedMacroId = mid;
+      setDefaultPeriod("1J");
+      renderAll();
+      loadMacroChart(mid);
+    });
+  });
 }
 
 async function refreshLiveWallData() {
@@ -8472,6 +8518,14 @@ function initLiveWall() {
   document.getElementById("live-wall-open-btn")?.addEventListener("click", openLiveWall);
   document.getElementById("live-wall-close-btn")?.addEventListener("click", closeLiveWall);
   document.getElementById("live-wall-refresh-btn")?.addEventListener("click", refreshLiveWallData);
+  document.querySelectorAll("[data-live-scale]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("[data-live-scale]").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      state.liveWallScale = btn.dataset.liveScale || "individual";
+      renderLiveWall();
+    });
+  });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && !modal.classList.contains("hidden")) closeLiveWall();
   });

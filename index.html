@@ -24,13 +24,13 @@
     rel="stylesheet" />
 
   <!-- Stylesheet -->
-  <link rel="stylesheet" href="style.css?v=20261220m" />
+  <link rel="stylesheet" href="style.css?v=20261220o" />
 
   <!-- CDN Libraries: Apache ECharts, PapaParse, Lucide Icons -->
   <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js" defer></script>
-  <script src="app.js?v=20261220m" defer></script>
+  <script src="app.js?v=20261220o" defer></script>
 </head>
 
 <body>
@@ -1129,6 +1129,10 @@
         </div>
       </div>
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <div id="live-scale-toggle" class="bench-btn-group" role="group" aria-label="Échelle verticale">
+          <button type="button" class="bench-btn active" data-live-scale="individual">Échelle indiv.</button>
+          <button type="button" class="bench-btn" data-live-scale="common">Échelle commune</button>
+        </div>
         <span id="live-wall-updated" style="font-size:11px;color:#94A3B8;font-family:'JetBrains Mono',monospace;"></span>
         <button type="button" id="live-wall-refresh-btn" class="theme-back-btn" title="Rafraîchir maintenant">↻ Actualiser</button>
         <button type="button" id="live-wall-close-btn" class="fs-toggle-btn" title="Fermer le LIVE Wall" aria-label="Fermer">
@@ -1153,6 +1157,7 @@
     </div>
 
     <div id="live-wall-totals" class="live-totals-strip"></div>
+    <div id="live-wall-momentum" class="live-momentum-strip"></div>
     <div id="live-wall-groups" class="live-groups-grid"></div>
   </div>
 </body>
