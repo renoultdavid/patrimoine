@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="bsBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0F172A"/>
+      <stop offset="100%" stop-color="#1E293B"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="url(#bsBg)"/>
+  <rect x="6" y="6" width="116" height="116" rx="23" fill="none" stroke="#38BDF8" stroke-opacity="0.4" stroke-width="3"/>
+  <!-- Candle 1 (green) -->
+  <line x1="34" y1="38" x2="34" y2="100" stroke="#10B981" stroke-width="4" stroke-linecap="round"/>
+  <rect x="24" y="56" width="20" height="32" rx="4" fill="#10B981"/>
+  <!-- Candle 2 (red) -->
+  <line x1="64" y1="30" x2="64" y2="92" stroke="#EF4444" stroke-width="4" stroke-linecap="round"/>
+  <rect x="54" y="46" width="20" height="28" rx="4" fill="#EF4444"/>
+  <!-- Candle 3 (green tall) -->
+  <line x1="94" y1="22" x2="94" y2="86" stroke="#10B981" stroke-width="4" stroke-linecap="round"/>
+  <rect x="84" y="32" width="20" height="40" rx="4" fill="#10B981"/>
+</svg>
+

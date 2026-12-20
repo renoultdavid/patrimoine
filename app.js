@@ -377,7 +377,7 @@ function buildPortfolios(data) {
       shortName: 'David — Bourse & ETF',
       tag: 'PEA / AV / PER',
       subtitle: 'Fortuneo, Linxea Spirit 2 & PER',
-      favicon: 'icons/Fortuneo.jpg',
+      favicon: 'icons/bourse-candles.svg',
       brut: bourseDavidBrut,
       pru: bourseDavidPru,
       pv: bourseDavidPv,
@@ -407,7 +407,7 @@ function buildPortfolios(data) {
       shortName: 'Immobilier SCPI',
       tag: 'Remake Live',
       subtitle: 'SCPI active de David (Linxea Spirit 2 — Remake Live)',
-      favicon: 'icons/remakelive.jpg',
+      favicon: 'icons/immo-building.svg',
       brut: latestHist?.alloc?.immo > 0 ? latestHist.alloc.immo : immoNet,
       pru: 26801.5,
       pv: (latestHist?.alloc?.immo > 0 ? latestHist.alloc.immo : immoNet) - 26801.5,
@@ -583,7 +583,7 @@ function renderMacroWidgets(kv) {
     },
     {
       id: 'eth',
-      icon: '<span style="color:#627EEA;font-weight:700;">Ξ</span>',
+      icon: '<img src="icons/eth-diamond.svg" alt="ETH" style="width:100%;height:100%;object-fit:cover;border-radius:7px;" />',
       label: 'Ethereum (ETH)',
       sub: 'CoinGecko Live',
       val: eth.eur ? formatEur(eth.eur, 0) : 'Chargement...',
@@ -1186,6 +1186,38 @@ function renderSupportHero(env) {
     document.getElementById('hero-tax-note').textContent = `Fiscalité estimée : ${formatEur(env.tax, 0)}`;
   }
   document.getElementById('ath-text').textContent = `Période : ${state.period}`;
+
+  // Légende visuelle élégante & colorée dans le bandeau uniquement pour l'Indice VIX
+  const vixChipsEl = document.getElementById('crypto-hero-chips');
+  if (vixChipsEl) {
+    if (macroId === 'vix') {
+      const vixVal = Number(currentVal);
+      const isCalm = Number.isFinite(vixVal) && vixVal < 18;
+      const isTension = Number.isFinite(vixVal) && vixVal >= 18 && vixVal <= 25;
+      const isPanic = Number.isFinite(vixVal) && vixVal > 25;
+      const zonePill = (active, color, bg, label, sub) => `
+        <span style="display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;font-size:11px;font-weight:${active ? '700' : '500'};border:1px solid ${active ? color : 'rgba(148,163,184,0.2)'};background:${active ? bg : 'rgba(15,20,28,0.65)'};color:${active ? color : '#94A3B8'};box-shadow:${active ? `0 0 12px ${bg}` : 'none'};">
+          <span style="width:7px;height:7px;border-radius:50%;background:${color};opacity:${active ? '1' : '0.45'};"></span>
+          <span>${label}</span>
+          <span style="opacity:0.8;font-size:10px;">${sub}</span>
+        </span>
+      `;
+      vixChipsEl.classList.remove('hidden');
+      vixChipsEl.innerHTML = `
+        <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;">
+          <span style="font-size:10.5px;color:#94A3B8;">« Indice de la peur » — nervosité attendue sur le S&amp;P 500</span>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;">
+            ${zonePill(isCalm, '#10B981', 'rgba(16,185,129,0.16)', '< 18 Calme', 'Marché serein')}
+            ${zonePill(isTension, '#F59E0B', 'rgba(245,158,11,0.16)', '18–25 Tension', 'Prudence')}
+            ${zonePill(isPanic, '#EF4444', 'rgba(239,68,68,0.16)', '> 25 Panique', 'Forte volatilité')}
+          </div>
+        </div>
+      `;
+    } else {
+      vixChipsEl.classList.add('hidden');
+      vixChipsEl.innerHTML = '';
+    }
+  }
 
   const dayPill = document.getElementById('hero-day-pill');
   const dayValEl = document.getElementById('hero-day-value');
@@ -3204,6 +3236,7 @@ const MACRO_META = {
     tag: 'Crypto',
     subtitle: 'Cours en direct & historique EUR (CoinGecko)',
     icon: 'coins',
+    iconImg: 'icons/eth-diamond.svg',
     coinGeckoId: 'ethereum',
     decimals: 0,
     unit: ' €',
@@ -3618,6 +3651,38 @@ function renderMacroHero(macroId, points) {
   document.getElementById('hero-tax-note').classList.add('hidden');
   document.getElementById('ath-badge')?.classList.remove('hidden');
   document.getElementById('ath-text').textContent = `Période : ${state.period}`;
+
+  // Légende visuelle élégante & colorée dans le bandeau uniquement pour l'Indice VIX
+  const vixChipsEl = document.getElementById('crypto-hero-chips');
+  if (vixChipsEl) {
+    if (macroId === 'vix') {
+      const vixVal = Number(currentVal);
+      const isCalm = Number.isFinite(vixVal) && vixVal < 18;
+      const isTension = Number.isFinite(vixVal) && vixVal >= 18 && vixVal <= 25;
+      const isPanic = Number.isFinite(vixVal) && vixVal > 25;
+      const zonePill = (active, color, bg, label, sub) => `
+        <span style="display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;font-size:11px;font-weight:${active ? '700' : '500'};border:1px solid ${active ? color : 'rgba(148,163,184,0.2)'};background:${active ? bg : 'rgba(15,20,28,0.65)'};color:${active ? color : '#94A3B8'};box-shadow:${active ? `0 0 12px ${bg}` : 'none'};">
+          <span style="width:7px;height:7px;border-radius:50%;background:${color};opacity:${active ? '1' : '0.45'};"></span>
+          <span>${label}</span>
+          <span style="opacity:0.8;font-size:10px;">${sub}</span>
+        </span>
+      `;
+      vixChipsEl.classList.remove('hidden');
+      vixChipsEl.innerHTML = `
+        <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;">
+          <span style="font-size:10.5px;color:#94A3B8;">« Indice de la peur » — nervosité attendue sur le S&amp;P 500</span>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;">
+            ${zonePill(isCalm, '#10B981', 'rgba(16,185,129,0.16)', '< 18 Calme', 'Marché serein')}
+            ${zonePill(isTension, '#F59E0B', 'rgba(245,158,11,0.16)', '18–25 Tension', 'Prudence')}
+            ${zonePill(isPanic, '#EF4444', 'rgba(239,68,68,0.16)', '> 25 Panique', 'Forte volatilité')}
+          </div>
+        </div>
+      `;
+    } else {
+      vixChipsEl.classList.add('hidden');
+      vixChipsEl.innerHTML = '';
+    }
+  }
 
   // Masquer Plus-value latente, Capital investi (PRU) et Brut/Net sur toutes les pages Indices & Macro
   document.getElementById('hero-pv-pill')?.classList.add('hidden');
@@ -7047,7 +7112,7 @@ async function loadAndRenderCryptoOnchain() {
       <div class="coin-fund-card" style="--coin-accent:${accent};">
         <div class="coin-fund-head">
           <div style="display:flex;align-items:center;gap:10px;">
-            <span class="crypto-chip-icon ${coinId}" style="width:40px;height:40px;font-size:18px;">${isBtc ? "₿" : "Ξ"}</span>
+            <span class="crypto-chip-icon ${coinId}" style="width:40px;height:40px;font-size:18px;overflow:hidden;padding:0;">${isBtc ? '<img src="icons/Bitcoin.jpg" alt="BTC" style="width:100%;height:100%;object-fit:cover;border-radius:50%;" />' : '<img src="icons/eth-diamond.svg" alt="ETH" style="width:100%;height:100%;object-fit:cover;border-radius:50%;" />'}</span>
             <div>
               <h3 style="margin:0;font-size:16px;color:#F8FAFC;">${fallbackName} (${fallbackSym})</h3>
               <span style="font-size:11.5px;color:#94A3B8;">Rang mondial #${rank || (isBtc ? 1 : 2)} · Cours : ${Number.isFinite(price) ? formatEur(price, 0) : "—"}</span>

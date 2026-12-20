@@ -3580,7 +3580,9 @@ html, body {
 }
 
 .portfolio-mini-icon img[src*="Bitcoin"],
-.portfolio-mini-icon img[src*="euro-global"] {
+.portfolio-mini-icon img[src*="euro-global"],
+.portfolio-mini-icon img[src*="bourse-candles"],
+.portfolio-mini-icon img[src*="immo-building"] {
   width: 100% !important;
   height: 100% !important;
   object-fit: cover !important;
