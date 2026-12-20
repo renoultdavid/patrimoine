@@ -8785,3 +8785,241 @@ function toggleChartReplay(targetDurationMs = 3200, holdEndMs = 1600) {
 
   tick();
 }
+
+
+// ==================== ZONE MÉDIAS DIRECT (RADIO & TV) ====================
+(function initMediaPlayer() {
+  const RADIO_STREAMS = {
+    bfm: {
+      name: "BFM Business",
+      urls: [
+        "https://audio.bfmtv.com/bfmbusiness_128.mp3",
+        "https://chai5she.cdn.dvmr.fr/bfmbusiness",
+      ],
+    },
+    franceinfo: {
+      name: "France Info",
+      urls: [
+        "https://icecast.radiofrance.fr/franceinfo-midfi.mp3",
+        "https://direct.franceinfo.fr/live/franceinfo-midfi.mp3",
+      ],
+    },
+  };
+
+  const BFM_TV_HLS =
+    "https://ncdn-live-bfm.pfd.sfr.net/shls/LIVE$BFM_BUSINESS/index.m3u8?start=LIVE&end=END";
+
+  let activeRadioId = "bfm";
+  let radioUrlIdx = 0;
+  let isRadioPlaying = false;
+  let isTvPlaying = false;
+  let activeYtChannel = "UCCCPCZNChQdGa9EkATeye4g";
+  let activeYtName = "France 24 FR";
+
+  const setup = () => {
+    const widget = document.getElementById("media-player-widget");
+    const miniPill = document.getElementById("media-mini-pill");
+    const miniLabel = document.getElementById("media-mini-label");
+    const liveDot = document.getElementById("media-live-dot");
+    const openBtn = document.getElementById("media-open-btn");
+    const liveWallMediaBtn = document.getElementById("live-wall-media-btn");
+    const minBtn = document.getElementById("media-min-btn");
+    const closeBtn = document.getElementById("media-close-btn");
+
+    const audioEl = document.getElementById("media-audio-el");
+    const playBtn = document.getElementById("media-audio-play-btn");
+    const volSlider = document.getElementById("media-volume-slider");
+    const radioStatus = document.getElementById("media-radio-status");
+
+    const tvIframe = document.getElementById("media-tv-iframe");
+    const tvOverlay = document.getElementById("media-tv-overlay");
+    const tvLoadBtn = document.getElementById("media-tv-load-btn");
+    const tvStatus = document.getElementById("media-tv-status");
+
+    if (!widget || !audioEl) return;
+
+    audioEl.volume = Number(volSlider?.value || 0.8);
+
+    const setStatus = (el, msg, cls = "") => {
+      if (!el) return;
+      el.textContent = msg;
+      el.className = "media-status" + (cls ? " " + cls : "");
+    };
+
+    const syncPlayingUI = () => {
+      if (playBtn) {
+        playBtn.textContent = isRadioPlaying ? "⏸ Pause" : "▶ Écouter";
+        playBtn.classList.toggle("is-playing", isRadioPlaying);
+      }
+      if (liveDot) liveDot.classList.toggle("is-live", isRadioPlaying || isTvPlaying);
+      if (miniPill) miniPill.classList.toggle("is-playing", isRadioPlaying || isTvPlaying);
+      if (miniLabel) {
+        miniLabel.textContent = isTvPlaying
+          ? activeYtName
+          : RADIO_STREAMS[activeRadioId]?.name || "Médias";
+      }
+    };
+
+    const openWidget = () => {
+      widget.classList.remove("hidden");
+      miniPill?.classList.add("hidden");
+    };
+
+    const minimizeWidget = () => {
+      widget.classList.add("hidden");
+      miniPill?.classList.remove("hidden");
+    };
+
+    const stopTv = () => {
+      isTvPlaying = false;
+      if (tvIframe) {
+        tvIframe.src = "about:blank";
+        tvIframe.classList.add("hidden");
+      }
+      tvOverlay?.classList.remove("hidden");
+    };
+
+    const stopAllAndClose = () => {
+      audioEl.pause();
+      isRadioPlaying = false;
+      stopTv();
+      syncPlayingUI();
+      widget.classList.add("hidden");
+      miniPill?.classList.add("hidden");
+    };
+
+    const playRadio = (stationId = activeRadioId, tryNext = false) => {
+      const station = RADIO_STREAMS[stationId];
+      if (!station) return;
+      if (!tryNext) radioUrlIdx = 0;
+      activeRadioId = stationId;
+      const url = station.urls[radioUrlIdx];
+      if (!url) {
+        isRadioPlaying = false;
+        syncPlayingUI();
+        setStatus(
+          radioStatus,
+          "Flux bloqué ou indisponible. Utilisez le lien BFM Live ↗ ci-dessous.",
+          "err"
+        );
+        return;
+      }
+      setStatus(radioStatus, `Connexion à ${station.name}…`);
+      audioEl.src = url;
+      audioEl
+        .play()
+        .then(() => {
+          isRadioPlaying = true;
+          syncPlayingUI();
+          setStatus(radioStatus, `EN DIRECT — ${station.name}`, "ok");
+        })
+        .catch(() => {
+          radioUrlIdx += 1;
+          if (radioUrlIdx < station.urls.length) {
+            playRadio(stationId, true);
+          } else {
+            isRadioPlaying = false;
+            syncPlayingUI();
+            setStatus(
+              radioStatus,
+              "Lecture directe bloquée par le navigateur/réseau. Essayez BFM Live ↗.",
+              "err"
+            );
+          }
+        });
+    };
+
+    audioEl.addEventListener("error", () => {
+      if (!isRadioPlaying) return;
+      radioUrlIdx += 1;
+      if (radioUrlIdx < (RADIO_STREAMS[activeRadioId]?.urls.length || 0)) {
+        playRadio(activeRadioId, true);
+      } else {
+        isRadioPlaying = false;
+        syncPlayingUI();
+        setStatus(radioStatus, "Flux audio interrompu — utilisez BFM Live ↗.", "err");
+      }
+    });
+
+    const startTv = (channelId = activeYtChannel, channelName = activeYtName) => {
+      if (!tvIframe) return;
+      activeYtChannel = channelId;
+      activeYtName = channelName;
+      // Coupe la radio pour éviter le double son
+      if (isRadioPlaying) {
+        audioEl.pause();
+        isRadioPlaying = false;
+      }
+      isTvPlaying = true;
+      tvOverlay?.classList.add("hidden");
+      tvIframe.classList.remove("hidden");
+      tvIframe.src = `https://www.youtube-nocookie.com/embed/live_stream?channel=${encodeURIComponent(
+        channelId
+      )}&autoplay=1&rel=0`;
+      setStatus(tvStatus, `EN DIRECT — ${channelName} (YouTube Live)`, "ok");
+      syncPlayingUI();
+    };
+
+    // Événements
+    openBtn?.addEventListener("click", () => {
+      if (widget.classList.contains("hidden")) openWidget();
+      else minimizeWidget();
+    });
+    liveWallMediaBtn?.addEventListener("click", openWidget);
+    miniPill?.addEventListener("click", openWidget);
+    minBtn?.addEventListener("click", minimizeWidget);
+    closeBtn?.addEventListener("click", stopAllAndClose);
+
+    playBtn?.addEventListener("click", () => {
+      if (isRadioPlaying) {
+        audioEl.pause();
+        isRadioPlaying = false;
+        syncPlayingUI();
+        setStatus(radioStatus, "En pause.");
+      } else {
+        playRadio(activeRadioId);
+      }
+    });
+
+    volSlider?.addEventListener("input", () => {
+      audioEl.volume = Number(volSlider.value);
+    });
+
+    widget.querySelectorAll("[data-radio-id]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        widget.querySelectorAll("[data-radio-id]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        const id = btn.dataset.radioId;
+        activeRadioId = id;
+        playRadio(id);
+      });
+    });
+
+    widget.querySelectorAll("[data-media-tab]").forEach((tab) => {
+      tab.addEventListener("click", () => {
+        const target = tab.dataset.mediaTab;
+        widget.querySelectorAll("[data-media-tab]").forEach((t) => {
+          t.classList.toggle("active", t === tab);
+          t.setAttribute("aria-selected", t === tab ? "true" : "false");
+        });
+        document.getElementById("media-panel-radio")?.classList.toggle("hidden", target !== "radio");
+        document.getElementById("media-panel-tv")?.classList.toggle("hidden", target !== "tv");
+      });
+    });
+
+    tvLoadBtn?.addEventListener("click", () => startTv(activeYtChannel, activeYtName));
+    widget.querySelectorAll("[data-yt-channel]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        widget.querySelectorAll("[data-yt-channel]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        startTv(btn.dataset.ytChannel, btn.dataset.ytName || "TV Live");
+      });
+    });
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", setup);
+  } else {
+    setup();
+  }
+})();

@@ -24,13 +24,13 @@
     rel="stylesheet" />
 
   <!-- Stylesheet -->
-  <link rel="stylesheet" href="style.css?v=20261220t" />
+  <link rel="stylesheet" href="style.css?v=20261220v" />
 
   <!-- CDN Libraries: Apache ECharts, PapaParse, Lucide Icons -->
   <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js" defer></script>
-  <script src="app.js?v=20261220t" defer></script>
+  <script src="app.js?v=20261220v" defer></script>
 </head>
 
 <body>
@@ -167,6 +167,11 @@
             title="Guide pédagogique : comprendre les enveloppes, ETF, SCPI et l'économie">
             <i data-lucide="book-open"></i>
             <span id="guide-btn-label">Guide</span>
+          </button>
+          <button id="media-open-btn" class="privacy-toggle-btn" type="button"
+            title="Écouter BFM Business radio ou regarder la TV finance en direct">
+            <i data-lucide="radio"></i>
+            <span id="media-btn-label">Médias</span>
           </button>
           <button id="cmdk-open-btn" class="privacy-toggle-btn cmdk-trigger" type="button"
             title="Recherche rapide (Cmd + K)">
@@ -1134,6 +1139,7 @@
           <button type="button" class="bench-btn" data-live-scale="common">Échelle commune</button>
         </div>
         <span id="live-wall-updated" style="font-size:11px;color:#94A3B8;font-family:'JetBrains Mono',monospace;"></span>
+        <button type="button" id="live-wall-media-btn" class="theme-back-btn" title="Ouvrir le lecteur BFM Business Radio & TV">📻 Médias</button>
         <button type="button" id="live-wall-refresh-btn" class="theme-back-btn" title="Rafraîchir maintenant">↻ Actualiser</button>
         <button type="button" id="live-wall-close-btn" class="fs-toggle-btn" title="Fermer le LIVE Wall" aria-label="Fermer">
           <i data-lucide="x"></i>
@@ -1160,6 +1166,86 @@
     <div id="live-wall-momentum" class="live-momentum-strip"></div>
     <div id="live-wall-groups" class="live-groups-grid"></div>
   </div>
+
+  <!-- Floating Media Player (Radio & TV Direct) -->
+  <button type="button" id="media-mini-pill" class="media-mini-pill hidden" aria-label="Rouvrir le lecteur Médias">
+    <span class="media-eq" aria-hidden="true"><span></span><span></span><span></span></span>
+    <span id="media-mini-label">BFM Business</span>
+  </button>
+
+  <aside id="media-player-widget" class="media-player-widget hidden" role="region" aria-label="Zone Médias Direct Radio et TV">
+    <div class="media-header">
+      <div class="media-header-left">
+        <span id="media-live-dot" class="media-live-dot"></span>
+        <span class="media-header-title">Médias Direct</span>
+      </div>
+      <div class="media-header-actions">
+        <button type="button" id="media-min-btn" class="media-icon-btn" title="Réduire en mini-barre (garde l'audio actif)" aria-label="Réduire">—</button>
+        <button type="button" id="media-close-btn" class="media-icon-btn" title="Arrêter et fermer" aria-label="Fermer">×</button>
+      </div>
+    </div>
+
+    <div class="media-tabs" role="tablist">
+      <button type="button" class="media-tab active" data-media-tab="radio" role="tab" aria-selected="true">🎧 Radio</button>
+      <button type="button" class="media-tab" data-media-tab="tv" role="tab" aria-selected="false">📺 TV Direct</button>
+    </div>
+
+    <!-- Radio Panel -->
+    <div id="media-panel-radio" class="media-panel">
+      <div class="media-station-list">
+        <button type="button" class="media-station-btn active" data-radio-id="bfm">
+          <span class="media-station-badge bfm">BFM</span>
+          <span class="media-station-meta">
+            <strong>BFM Business</strong>
+            <small>Radio éco &amp; bourse 24h/24</small>
+          </span>
+        </button>
+        <button type="button" class="media-station-btn" data-radio-id="franceinfo">
+          <span class="media-station-badge fi">fi</span>
+          <span class="media-station-meta">
+            <strong>France Info</strong>
+            <small>Actualités &amp; éco en continu</small>
+          </span>
+        </button>
+      </div>
+
+      <div class="media-audio-controls">
+        <button type="button" id="media-audio-play-btn" class="media-play-btn" aria-label="Lire ou mettre en pause">▶ Écouter</button>
+        <div class="media-vol-wrap">
+          <span style="font-size:12px;">🔊</span>
+          <input type="range" id="media-volume-slider" min="0" max="1" step="0.05" value="0.8" aria-label="Volume" />
+        </div>
+      </div>
+
+      <div id="media-radio-status" class="media-status">Prêt — cliquez sur Écouter pour lancer le direct.</div>
+      <audio id="media-audio-el" preload="none" crossorigin="anonymous"></audio>
+    </div>
+
+    <!-- TV Panel -->
+    <div id="media-panel-tv" class="media-panel hidden">
+      <div class="media-yt-switcher" role="group" aria-label="Chaînes TV en direct YouTube">
+        <button type="button" class="media-yt-btn active" data-yt-channel="UCCCPCZNChQdGa9EkATeye4g" data-yt-name="France 24 FR">🇫🇷 France 24</button>
+        <button type="button" class="media-yt-btn" data-yt-channel="UCIALMKvObZNtJ6AmdCLP7Lg" data-yt-name="Bloomberg TV">📈 Bloomberg</button>
+        <button type="button" class="media-yt-btn" data-yt-channel="UCrp_UI8XtuYfpiqluWLD7Lw" data-yt-name="CNBC TV">🇺🇸 CNBC</button>
+      </div>
+      <div class="media-video-wrap">
+        <iframe id="media-tv-iframe" class="media-tv-iframe hidden" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" title="TV Live YouTube"></iframe>
+        <div id="media-tv-overlay" class="media-tv-overlay">
+          <button type="button" id="media-tv-load-btn" class="media-play-btn">▶ Regarder en direct</button>
+          <span class="media-tv-hint">Direct YouTube intégré (sans quitter l'application)</span>
+        </div>
+      </div>
+      <div id="media-tv-status" class="media-status">Choisissez une chaîne YouTube Live ci-dessus (France 24, Bloomberg, CNBC).</div>
+    </div>
+
+    <!-- Quick External Fallbacks -->
+    <div class="media-ext-links">
+      <a href="https://www.bfmtv.com/economie/en-direct/" target="_blank" rel="noopener noreferrer">BFM Live ↗</a>
+      <a href="https://www.youtube.com/@BFMBusiness" target="_blank" rel="noopener noreferrer">YouTube BFM ↗</a>
+      <a href="https://www.bloomberg.com/live" target="_blank" rel="noopener noreferrer">Bloomberg ↗</a>
+      <a href="https://fr.finance.yahoo.com/" target="_blank" rel="noopener noreferrer">Yahoo Finance ↗</a>
+    </div>
+  </aside>
 </body>
 
 </html>
