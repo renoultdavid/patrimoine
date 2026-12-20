@@ -7238,3 +7238,41 @@ body.privacy-mode .theme-hero-val:hover {
 .ta-details-collapse.hidden {
   display: none !important;
 }
+
+
+/* ==================== REPÈRE DCA MATHÉMATIQUE ==================== */
+.ta-dca-strip {
+  margin-top: 8px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+}
+
+.ta-dca-strip.buy { border-color: rgba(56, 189, 248, 0.45); background: rgba(56, 189, 248, 0.08); }
+.ta-dca-strip.std { border-color: rgba(16, 185, 129, 0.38); background: rgba(16, 185, 129, 0.07); }
+.ta-dca-strip.warn { border-color: rgba(245, 158, 11, 0.42); background: rgba(245, 158, 11, 0.08); }
+.ta-dca-strip.sqz { border-color: rgba(148, 163, 184, 0.32); }
+
+.ta-dca-badge {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #F8FAFC;
+  white-space: nowrap;
+}
+
+.ta-dca-msg {
+  font-size: 11px;
+  color: #CBD5E1;
+  line-height: 1.42;
+  flex: 1 1 260px;
+}
+
+.ta-dca-msg em {
+  color: #94A3B8;
+  font-size: 10px;
+}

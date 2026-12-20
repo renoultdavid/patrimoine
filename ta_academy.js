@@ -1128,6 +1128,29 @@
         <div class="ta-plain-summary">
           <div class="ta-plain-kicker">📝 En clair — Ce qu'il faut retenir</div>
           <p>${summaryParagraph}</p>
+          ${(() => {
+            let dcaCls = "std";
+            let dcaBadge = "🟢 DCA habituel (100 %)";
+            let dcaMsg = "Conditions équilibrées : conservez simplement votre versement programmé habituel, sans chercher à anticiper le marché.";
+            if (isSqueeze) {
+              dcaCls = "sqz";
+              dcaBadge = "⚪ Volatilité comprimée (squeeze)";
+              dcaMsg = "Un mouvement brusque se prépare : restez strictement sur votre DCA normal sans forcer la mise.";
+            } else if (rsi <= 32 || (posPct <= 20 && Number.isFinite(lastMa) && last < lastMa)) {
+              dcaCls = "buy";
+              dcaBadge = "🔵 Zone de repli / lissage PRU";
+              dcaMsg = "Repli statistiquement marqué près du support ou en survente : zone souvent intéressante pour renforcer progressivement si cela reste cohérent avec votre allocation cible.";
+            } else if (rsi >= 72 || (posPct >= 90 && Number.isFinite(lastMa) && last > lastMa)) {
+              dcaCls = "warn";
+              dcaBadge = "🟡 Discipline / pas de sur-achat";
+              dcaMsg = "Hausse rapide en haut du canal : évitez de rajouter en plus de votre versement mensuel habituel, la patience évite d'acheter l'euphorie.";
+            }
+            return `
+              <div class="ta-dca-strip ${dcaCls}">
+                <span class="ta-dca-badge">${dcaBadge}</span>
+                <span class="ta-dca-msg">${dcaMsg} <em>(Règle mathématique indicative — pas un conseil en investissement.)</em></span>
+              </div>`;
+          })()}
         </div>
 
         <div class="ta-details-collapse${showDetails ? "" : " hidden"}">
