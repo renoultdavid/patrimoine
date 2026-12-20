@@ -1129,26 +1129,39 @@
           <div class="ta-plain-kicker">📝 En clair — Ce qu'il faut retenir</div>
           <p>${summaryParagraph}</p>
           ${(() => {
+            const isCryptoDca =
+              state?.selectedMacroId === "btc" ||
+              state?.selectedMacroId === "eth" ||
+              meta?.yahooSymbol === "BTC-EUR" ||
+              meta?.yahooSymbol === "ETH-EUR";
             let dcaCls = "std";
-            let dcaBadge = "🟢 DCA habituel (100 %)";
-            let dcaMsg = "Conditions équilibrées : conservez simplement votre versement programmé habituel, sans chercher à anticiper le marché.";
+            let dcaBadge = isCryptoDca ? "🟢 DCA normal : 25 €/sem (×1)" : "🟢 DCA normal (×1)";
+            let dcaMsg = isCryptoDca
+              ? "Conditions équilibrées : versez vos 25 € habituels cette semaine, ni plus ni moins."
+              : "Conditions équilibrées : gardez votre versement habituel (×1).";
             if (isSqueeze) {
               dcaCls = "sqz";
-              dcaBadge = "⚪ Volatilité comprimée (squeeze)";
-              dcaMsg = "Un mouvement brusque se prépare : restez strictement sur votre DCA normal sans forcer la mise.";
+              dcaBadge = isCryptoDca ? "⚪ Squeeze : 25 €/sem strict (×1)" : "⚪ Squeeze : ×1 strict";
+              dcaMsg = isCryptoDca
+                ? "Volatilité comprimée avant un gros mouvement (sens inconnu) : restez sur 25 € sans parier."
+                : "Volatilité comprimée avant cassure : restez strictement sur votre mise habituelle sans parier.";
             } else if (rsi <= 32 || (posPct <= 20 && Number.isFinite(lastMa) && last < lastMa)) {
               dcaCls = "buy";
-              dcaBadge = "🔵 Zone de repli / lissage PRU";
-              dcaMsg = "Repli statistiquement marqué près du support ou en survente : zone souvent intéressante pour renforcer progressivement si cela reste cohérent avec votre allocation cible.";
+              dcaBadge = isCryptoDca ? "🔵 Repli : 30–40 €/sem (×1,25–1,5)" : "🔵 Repli : ×1,25 à ×1,5";
+              dcaMsg = isCryptoDca
+                ? "Forte baisse (survente ou bas de canal) : moment statistiquement pertinent pour ajouter un petit extra (5 à 15 € si en réserve) afin d'abaisser votre PRU."
+                : "Repli marqué près du support : moment statistiquement pertinent pour lisser progressivement votre PRU avec un petit renfort.";
             } else if (rsi >= 72 || (posPct >= 90 && Number.isFinite(lastMa) && last > lastMa)) {
               dcaCls = "warn";
-              dcaBadge = "🟡 Discipline / pas de sur-achat";
-              dcaMsg = "Hausse rapide en haut du canal : évitez de rajouter en plus de votre versement mensuel habituel, la patience évite d'acheter l'euphorie.";
+              dcaBadge = isCryptoDca ? "🟡 Surchauffe : 12–25 €/sem max (×0,5–1)" : "🟡 Surchauffe : ×0,5 à ×1 max";
+              dcaMsg = isCryptoDca
+                ? "Hausse très rapide : aucun bonus ! Vous pouvez même n'investir que 12–15 € et garder l'écart en réserve pour le prochain repli."
+                : "Hausse très rapide : aucun bonus, vous pouvez garder une fraction en réserve pour le prochain repli.";
             }
             return `
               <div class="ta-dca-strip ${dcaCls}">
                 <span class="ta-dca-badge">${dcaBadge}</span>
-                <span class="ta-dca-msg">${dcaMsg} <em>(Règle mathématique indicative — pas un conseil en investissement.)</em></span>
+                <span class="ta-dca-msg">${dcaMsg} <em>(Règle mathématique — pas un conseil en investissement.)</em></span>
               </div>`;
           })()}
         </div>
