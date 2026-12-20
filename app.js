@@ -592,7 +592,10 @@ function renderMacroWidgets(kv) {
         return Number.isFinite(last) ? `${last.toFixed(2).replace('.', ',')} $` : '—';
       })(),
       extra: (() => {
-        const pct = getSeriesDayPct('brent', 'BZ=F');
+        const pts = state.relayCache['BZ=F_1d'] || state.macroHistoryCache['brent_1J'] || [];
+        const prev = state.relayPrevClose?.['BZ=F'] ?? (pts.length >= 2 ? pts[0].value : NaN);
+        const last = pts.length ? pts[pts.length - 1].value : NaN;
+        const pct = Number.isFinite(prev) && prev > 0 && Number.isFinite(last) ? ((last - prev) / prev) * 100 : NaN;
         if (!Number.isFinite(pct)) return '';
         return `<span class="crypto-change ${pct >= 0 ? 'up' : 'down'} tabular-nums">${formatPct(pct, 2)}</span>`;
       })(),
