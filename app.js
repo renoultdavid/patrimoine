@@ -3348,6 +3348,11 @@ async function fetchRelayChart(ticker, range = '1d') {
   const result = json?.chart?.result?.[0];
   const timestamps = result?.timestamp || [];
   const closes = result?.indicators?.quote?.[0]?.close || [];
+  const prevClose = Number(result?.meta?.chartPreviousClose ?? result?.meta?.previousClose);
+  if (range === '1d' && Number.isFinite(prevClose) && prevClose > 0) {
+    if (!state.relayPrevClose) state.relayPrevClose = {};
+    state.relayPrevClose[ticker] = prevClose;
+  }
   const points = [];
   for (let i = 0; i < timestamps.length; i++) {
     if (Number.isFinite(closes[i])) {
@@ -8228,11 +8233,12 @@ function updateLiveWallClocks() {
 
 function getLiveBarStats(ticker, parts) {
   const pts = state.relayCache[`${ticker}_1d`] || [];
+  const officialPrev = state.relayPrevClose?.[ticker];
   let pct = NaN;
   let last = NaN;
   let prev = NaN;
-  if (pts && pts.length >= 2) {
-    prev = pts[0].value;
+  if (pts && pts.length >= 1) {
+    prev = Number.isFinite(officialPrev) && officialPrev > 0 ? officialPrev : pts[0].value;
     last = pts[pts.length - 1].value;
     if (Number.isFinite(prev) && prev > 0 && Number.isFinite(last)) {
       pct = ((last - prev) / prev) * 100;

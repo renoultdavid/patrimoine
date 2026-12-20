@@ -3657,9 +3657,11 @@ html, body {
   background: radial-gradient(circle at top right, rgba(16, 185, 129, 0.09), transparent 40%), #070B12;
   display: flex;
   flex-direction: column;
-  padding: 18px 22px;
+  padding: 16px 20px;
   overflow-y: auto;
-  gap: 14px;
+  overflow-x: hidden;
+  box-sizing: border-box;
+  gap: 12px;
   animation: themeZoomIn 0.2s ease;
 }
 
