@@ -24,13 +24,13 @@
     rel="stylesheet" />
 
   <!-- Stylesheet -->
-  <link rel="stylesheet" href="style.css?v=20261221e" />
+  <link rel="stylesheet" href="style.css?v=20261221f" />
 
   <!-- CDN Libraries: Apache ECharts, PapaParse, Lucide Icons -->
   <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js" defer></script>
-  <script src="app.js?v=20261221e" defer></script>
+  <script src="app.js?v=20261221f" defer></script>
 </head>
 
 <body>
@@ -1381,14 +1381,16 @@
         <span class="media-header-title">Médias Direct</span>
       </div>
       <div class="media-header-actions">
+        <button type="button" id="media-expand-btn" class="media-icon-btn" title="Agrandir / Plein écran" aria-label="Agrandir">⤢</button>
         <button type="button" id="media-min-btn" class="media-icon-btn" title="Réduire en mini-barre (garde l'audio actif)" aria-label="Réduire">—</button>
         <button type="button" id="media-close-btn" class="media-icon-btn" title="Arrêter et fermer" aria-label="Fermer">×</button>
       </div>
     </div>
 
-    <div class="media-tabs" role="tablist">
+    <div class="media-tabs media-tabs-3" role="tablist">
       <button type="button" class="media-tab active" data-media-tab="radio" role="tab" aria-selected="true">🎧 Radio</button>
-      <button type="button" class="media-tab" data-media-tab="tv" role="tab" aria-selected="false">📺 TV Direct</button>
+      <button type="button" class="media-tab" data-media-tab="news" role="tab" aria-selected="false">📰 Actus FR</button>
+      <button type="button" class="media-tab" data-media-tab="tv" role="tab" aria-selected="false">📺 YouTube</button>
     </div>
 
     <!-- Radio Panel -->
@@ -1413,6 +1415,28 @@
 
       <div id="media-radio-status" class="media-status">Prêt — cliquez sur Écouter pour lancer le direct.</div>
       <audio id="media-audio-el" preload="none" crossorigin="anonymous"></audio>
+
+      <div class="media-podcasts-block">
+        <span class="media-mini-heading">🎙️ Podcasts FR quotidiens</span>
+        <div class="media-chip-grid">
+          <a href="https://www.bfmtv.com/economie/replay-emissions/bfm-bourse/" target="_blank" rel="noopener noreferrer">BFM Bourse ↗</a>
+          <a href="https://www.bfmtv.com/economie/replay-emissions/les-experts/" target="_blank" rel="noopener noreferrer">Les Experts ↗</a>
+          <a href="https://www.bfmtv.com/economie/replay-emissions/c-est-votre-argent/" target="_blank" rel="noopener noreferrer">C'est votre argent ↗</a>
+          <a href="https://www.zonebourse.com/podcasts/" target="_blank" rel="noopener noreferrer">Zonebourse ↗</a>
+          <a href="https://cryptoast.fr/podcast/" target="_blank" rel="noopener noreferrer">Cryptoast ↗</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- Actus FR Panel -->
+    <div id="media-panel-news" class="media-panel hidden">
+      <div class="media-news-sources">
+        <a href="https://www.lesechos.fr/economie-france" target="_blank" rel="noopener noreferrer">Les Échos ↗</a>
+        <a href="https://www.zonebourse.com/actualite-bourse/" target="_blank" rel="noopener noreferrer">Zonebourse ↗</a>
+        <a href="https://cryptoast.fr/" target="_blank" rel="noopener noreferrer">Cryptoast ↗</a>
+        <a href="https://journalducoin.com/" target="_blank" rel="noopener noreferrer">Journal du Coin ↗</a>
+      </div>
+      <div id="media-tv-news-timeline" class="media-news-timeline"></div>
     </div>
 
     <!-- TV Panel -->
@@ -1429,7 +1453,18 @@
           <span class="media-tv-hint">Collez n'importe quel lien YouTube au-dessus pour le lire ici.</span>
         </div>
       </div>
-      <div id="media-tv-status" class="media-status">Bloomberg TV intégré + vos propres liens YouTube sauvegardés.</div>
+      <div id="media-tv-status" class="media-status">Bloomberg TV intégré + vos liens YouTube sauvegardés.</div>
+      <div class="media-podcasts-block">
+        <span class="media-mini-heading">🇫🇷 Chaînes YouTube éco, bourse &amp; crypto</span>
+        <div class="media-chip-grid">
+          <a href="https://www.youtube.com/@Zonebourse" target="_blank" rel="noopener noreferrer">Zonebourse ↗</a>
+          <a href="https://www.youtube.com/@Heureka" target="_blank" rel="noopener noreferrer">Heu?reka ↗</a>
+          <a href="https://www.youtube.com/@Finary" target="_blank" rel="noopener noreferrer">Finary ↗</a>
+          <a href="https://www.youtube.com/@sinvestir" target="_blank" rel="noopener noreferrer">S'investir ↗</a>
+          <a href="https://www.youtube.com/@Hasheur" target="_blank" rel="noopener noreferrer">Hasheur ↗</a>
+          <a href="https://www.youtube.com/@XavierDelmas" target="_blank" rel="noopener noreferrer">Xavier Delmas ↗</a>
+        </div>
+      </div>
     </div>
 
     <!-- Quick External Fallbacks -->

@@ -9178,6 +9178,59 @@ function toggleChartReplay(targetDurationMs = 3200, holdEndMs = 1600) {
       });
     });
 
+    // Taille du widget : compact -> grand (580px) -> plein écran
+    const expandBtn = document.getElementById("media-expand-btn");
+    let mediaSize = "sm";
+    expandBtn?.addEventListener("click", () => {
+      widget.classList.remove("size-lg", "size-fs");
+      if (mediaSize === "sm") {
+        mediaSize = "lg";
+        widget.classList.add("size-lg");
+        expandBtn.textContent = "⛶";
+        expandBtn.title = "Passer en plein écran";
+      } else if (mediaSize === "lg") {
+        mediaSize = "fs";
+        widget.classList.add("size-fs");
+        expandBtn.textContent = "⤡";
+        expandBtn.title = "Revenir en taille compacte";
+      } else {
+        mediaSize = "sm";
+        expandBtn.textContent = "⤢";
+        expandBtn.title = "Agrandir";
+      }
+    });
+
+    // Fil Actus FR (TradingView Timeline en français, chargé à la demande)
+    let mediaNewsLoaded = false;
+    const loadMediaFrenchNews = () => {
+      if (mediaNewsLoaded) return;
+      const box = document.getElementById("media-tv-news-timeline");
+      if (!box) return;
+      mediaNewsLoaded = true;
+      box.innerHTML = "";
+      const wrap = document.createElement("div");
+      wrap.className = "tradingview-widget-container";
+      wrap.style.cssText = "width:100%;height:100%;";
+      const inner = document.createElement("div");
+      inner.className = "tradingview-widget-container__widget";
+      inner.style.cssText = "width:100%;height:100%;";
+      wrap.appendChild(inner);
+      const s = document.createElement("script");
+      s.src = "https://s3.tradingview.com/external-embedding/embed-widget-timeline.js";
+      s.async = true;
+      s.textContent = JSON.stringify({
+        feedMode: "all_symbols",
+        isTransparent: true,
+        displayMode: "regular",
+        width: "100%",
+        height: "100%",
+        colorTheme: "dark",
+        locale: "fr",
+      });
+      wrap.appendChild(s);
+      box.appendChild(wrap);
+    };
+
     widget.querySelectorAll("[data-media-tab]").forEach((tab) => {
       tab.addEventListener("click", () => {
         const target = tab.dataset.mediaTab;
@@ -9186,7 +9239,9 @@ function toggleChartReplay(targetDurationMs = 3200, holdEndMs = 1600) {
           t.setAttribute("aria-selected", t === tab ? "true" : "false");
         });
         document.getElementById("media-panel-radio")?.classList.toggle("hidden", target !== "radio");
+        document.getElementById("media-panel-news")?.classList.toggle("hidden", target !== "news");
         document.getElementById("media-panel-tv")?.classList.toggle("hidden", target !== "tv");
+        if (target === "news") loadMediaFrenchNews();
       });
     });
 
