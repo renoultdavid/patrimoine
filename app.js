@@ -571,45 +571,23 @@ function renderMacroWidgets(kv) {
       extra: Number.isFinite(vix) ? `<span class="vix-badge ${vixClass}">${vixLabel}</span>` : '',
     },
     {
-      id: 'btc',
-      icon: '<img src="icons/Bitcoin.jpg" alt="BTC" style="width:18px;height:18px;border-radius:50%;object-fit:cover;" />',
-      label: 'Bitcoin (BTC)',
-      sub: 'CoinGecko Live',
-      val: btc.eur ? formatEur(btc.eur, 0) : 'Chargement...',
-      extra:
-        btc.change24h !== null
-          ? `<span class="crypto-change ${btc.change24h >= 0 ? 'up' : 'down'} tabular-nums">${formatPct(btc.change24h, 2)} (24h)</span>`
-          : '',
-    },
-    {
       id: 'brent',
       icon: '<img src="icons/brent-oil.svg" alt="Brent" style="width:100%;height:100%;object-fit:cover;border-radius:7px;" />',
       label: 'Baril de Brent',
       sub: 'Pétrole (BZ=F)',
       val: (() => {
-        const pts = state.relayCache['BZ=F_1d'] || state.macroHistoryCache['brent_1J'];
+        const pts = state.relayCache['BZ=F_1d'] || state.relayCache['BZ=F_5d'] || state.macroHistoryCache['brent_1J'];
         const last = pts && pts.length ? pts[pts.length - 1].value : NaN;
         return Number.isFinite(last) ? `${last.toFixed(2).replace('.', ',')} $` : '—';
       })(),
       extra: (() => {
-        const pts = state.relayCache['BZ=F_1d'] || state.macroHistoryCache['brent_1J'] || [];
+        const pts = state.relayCache['BZ=F_1d'] || state.relayCache['BZ=F_5d'] || state.macroHistoryCache['brent_1J'] || [];
         const prev = state.relayPrevClose?.['BZ=F'] ?? (pts.length >= 2 ? pts[0].value : NaN);
         const last = pts.length ? pts[pts.length - 1].value : NaN;
         const pct = Number.isFinite(prev) && prev > 0 && Number.isFinite(last) ? ((last - prev) / prev) * 100 : NaN;
         if (!Number.isFinite(pct)) return '';
         return `<span class="crypto-change ${pct >= 0 ? 'up' : 'down'} tabular-nums">${formatPct(pct, 2)}</span>`;
       })(),
-    },
-    {
-      id: 'eth',
-      icon: '<img src="icons/eth-diamond.svg" alt="ETH" style="width:100%;height:100%;object-fit:cover;border-radius:7px;" />',
-      label: 'Ethereum (ETH)',
-      sub: 'CoinGecko Live',
-      val: eth.eur ? formatEur(eth.eur, 0) : 'Chargement...',
-      extra:
-        eth.change24h !== null
-          ? `<span class="crypto-change ${eth.change24h >= 0 ? 'up' : 'down'} tabular-nums">${formatPct(eth.change24h, 2)} (24h)</span>`
-          : '',
     },
   ];
 
@@ -663,6 +641,8 @@ function renderEtfSidebarWidgets() {
     { id: 'etf_dcam', ticker: 'DCAM.PA', label: 'MSCI World (DCAM)', sub: 'Amundi DCAM.PA', ref: findEtf('DCAM'), iconImg: 'icons/msci-world.svg' },
     { id: 'etf_aeem', ticker: 'AEEM.PA', label: 'Émergents (AEEM)', sub: 'Amundi AEEM.PA', ref: findEtf('AEEM'), iconImg: 'icons/emergingmarkets.jpg' },
     { id: 'etf_gold', ticker: 'GOLD.MI', label: 'Or Physique (GOLD)', sub: 'Amundi GOLD.MI', ref: findEtf('GOLD'), iconImg: 'icons/gold.jpg' },
+    { id: 'btc', ticker: 'BTC', label: 'Bitcoin (BTC)', sub: 'CoinGecko Live', isCrypto: true, cryptoObj: state.cryptoPrices?.btc, iconImg: 'icons/Bitcoin.jpg' },
+    { id: 'eth', ticker: 'ETH', label: 'Ethereum (ETH)', sub: 'CoinGecko Live', isCrypto: true, cryptoObj: state.cryptoPrices?.eth, iconImg: 'icons/eth-diamond.svg' },
   ];
 
   container.innerHTML = etfItems
@@ -670,14 +650,18 @@ function renderEtfSidebarWidgets() {
       const sparkPts = state.macroHistoryCache[`${item.id}_1J`] || state.relayCache[`${item.ticker}_1d`];
       const sparkUp = sparkPts && sparkPts.length >= 2 ? sparkPts[sparkPts.length - 1].value >= sparkPts[0].value : true;
       const sparkSvg = sparkPts ? buildMiniSparklineSvg(sparkPts, sparkUp) : '';
-      const lastVal =
-        sparkPts && sparkPts.length
+      const lastVal = item.isCrypto
+        ? (item.cryptoObj?.eur ?? NaN)
+        : sparkPts && sparkPts.length
           ? sparkPts[sparkPts.length - 1].value
           : item.ref && Number.isFinite(item.ref.cours)
             ? item.ref.cours
             : NaN;
+      const chgHtml = item.isCrypto && Number.isFinite(item.cryptoObj?.change24h)
+        ? `<span class="crypto-change ${item.cryptoObj.change24h >= 0 ? 'up' : 'down'} tabular-nums">${formatPct(item.cryptoObj.change24h, 2)} (24h)</span>`
+        : '';
       const iconHtml = item.iconImg
-        ? `<img src="${item.iconImg}" alt="${item.label}" style="width:18px;height:18px;border-radius:4px;object-fit:cover;" />`
+        ? `<img src="${item.iconImg}" alt="${item.label}" style="width:20px;height:20px;border-radius:5px;object-fit:cover;" />`
         : '<i data-lucide="line-chart"></i>';
 
       return `
@@ -691,7 +675,8 @@ function renderEtfSidebarWidgets() {
       </div>
       ${sparkSvg}
       <div class="macro-right">
-        <span class="macro-val tabular-nums">${Number.isFinite(lastVal) ? formatEur(lastVal, 2) : '--'}</span>
+        <span class="macro-val tabular-nums">${Number.isFinite(lastVal) ? formatEur(lastVal, item.isCrypto ? 0 : 2) : '--'}</span>
+        ${chgHtml}
       </div>
     </button>
   `;
@@ -3392,6 +3377,16 @@ async function fetchRelayChart(ticker, range = '1d') {
         value: closes[i],
       });
     }
+  }
+  // Pour les marchés fermés le week-end (ex. Brent BZ=F), fallback automatique sur 5d si 1d vide
+  if (range === '1d' && !points.length) {
+    try {
+      const fb = await fetchRelayChart(ticker, '5d');
+      if (fb && fb.length) {
+        state.relayCache[cacheKey] = fb;
+        return fb;
+      }
+    } catch (_) {}
   }
   if (points.length) {
     state.relayCache[cacheKey] = points;
