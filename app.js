@@ -9752,3 +9752,515 @@ function toggleChartReplay(targetDurationMs = 3200, holdEndMs = 1600) {
     setup();
   }
 })();
+
+
+// ==================== LABORATOIRE D'ANALYSE PRO (7 GRAPHIQUES + BOUTONS ?) ====================
+(function initProLabCharts() {
+  const INFO_TEXTS = {
+    drawdown: {
+      title: "📉 Courbe de Drawdown (chutes depuis l'ATH)",
+      body: "Mesure à chaque date l'écart en % entre le cours et son plus haut historique atteint jusque-là (0 % = record battu). Plus la zone rouge descend bas, plus la baisse a été profonde et douloureuse.",
+      tip: "Astuce : comparez la profondeur des creux (ex. -20 % vs -50 %) et la durée nécessaire pour revenir à 0 %. C'est le meilleur juge de votre tolérance au risque.",
+    },
+    seasonality: {
+      title: "📆 Saisonnalité mensuelle (moyenne 5 ans)",
+      body: "Calcule la performance moyenne de chaque mois (de janvier à décembre) sur les 5 dernières années. Permet de repérer les mois historiquement porteurs (barres vertes) ou plus mous (barres rouges).",
+      tip: "Attention : la saisonnalité est une tendance statistique passée, pas une garantie. Elle sert surtout à ne pas paniquer lors d'un mois creux classique (ex. septembre).",
+    },
+    matrix: {
+      title: "🧮 Matrice de corrélation (-1 à +1)",
+      body: "Mesure mathématiquement si deux actifs bougent ensemble sur 1 an : +1,00 = évoluent parfaitement dans le même sens ; 0,00 = indépendants ; -1,00 = évoluent en sens inverse.",
+      tip: "Pour bien diversifier, recherchez des cases grises ou rouges (proches de 0 ou négatives) : quand un actif chute, l'autre amortit le choc.",
+    },
+    mm200: {
+      title: "📏 Distance à la moyenne mobile 200 j (MM200)",
+      body: "La MM200 est la moyenne des 200 derniers jours de bourse (environ 10 mois). Au-dessus (vert) = tendance de fond haussière ; en dessous (rouge) = tendance fragile ou correction.",
+      tip: "Astuce DCA : quand un ETF solide (S&P 500, MSCI World) revient près ou sous sa MM200, c'est souvent une zone intéressante pour les achats long terme.",
+    },
+    ratio: {
+      title: "⚔️ Ratio de force relative",
+      body: "Divise le prix de l'actif de gauche par celui de droite (normalisé en Base 100). Quand la courbe monte, l'actif de gauche surperforme ; quand elle baisse, c'est l'actif de droite qui domine.",
+      tip: "Idéal pour voir en 1 seconde si l'Or bat actuellement le S&P 500, si le Bitcoin surperforme Wall Street, ou si les USA dominent le reste du monde.",
+    },
+    sector: {
+      title: "🧩 X-Ray Sectoriel de vos ETF",
+      body: "Estime votre exposition réelle par secteur d'activité (Tech, Finance, Santé, Industrie…) en croisant le poids exact de vos ETF en portefeuille (MSCI World, S&P 500, Émergents, Or).",
+      tip: "Permet de repérer une éventuelle sur-exposition (souvent la Tech entre 25 % et 35 % avec S&P 500 + MSCI World).",
+    },
+    spread: {
+      title: "🌡️ Pente des taux US (10 ans − 3 mois)",
+      body: "Différence entre le rendement des obligations US à 10 ans (^TNX) et à 3 mois (^IRX). Normalement positive (le long terme rapporte plus). Quand elle passe sous 0 (zone rouge), la courbe est « inversée ».",
+      tip: "Historiquement, l'inversion signale une politique monétaire très restrictive ; le retour au-dessus de 0 accompagne souvent les grands virages économiques.",
+    },
+  };
+
+  let initialized = false;
+  let charts = {};
+
+  const makeDateKey = (p) => {
+    const dt = p?.dateObj instanceof Date
+      ? p.dateObj
+      : new Date(typeof p?.ts === "number" ? (p.ts < 1e12 ? p.ts * 1000 : p.ts) : 0);
+    if (!dt || Number.isNaN(dt.getTime())) return null;
+    return dt.toISOString().slice(0, 10);
+  };
+
+  const getChart = (id) => {
+    const el = document.getElementById(id);
+    if (!el || typeof echarts === "undefined" || !el.offsetWidth) return null;
+    if (!charts[id]) charts[id] = echarts.init(el);
+    return charts[id];
+  };
+
+  // 1. Drawdown
+  const renderDrawdown = async () => {
+    const sym = document.getElementById("pro-dd-select")?.value || "^GSPC";
+    const ch = getChart("pro-dd-chart");
+    if (!ch || typeof fetchRelayChart !== "function") return;
+    const pts = await fetchRelayChart(sym, "5y").catch(() => []);
+    if (!pts.length) return;
+    let peak = -Infinity;
+    const dates = [];
+    const dds = [];
+    pts.forEach((p) => {
+      if (!Number.isFinite(p.value) || p.value <= 0) return;
+      if (p.value > peak) peak = p.value;
+      const dd = ((p.value - peak) / peak) * 100;
+      const k = makeDateKey(p);
+      if (k) { dates.push(k); dds.push(Number(dd.toFixed(2))); }
+    });
+    ch.setOption({
+      backgroundColor: "transparent",
+      tooltip: {
+        trigger: "axis",
+        backgroundColor: "rgba(11,15,24,0.95)",
+        borderColor: "rgba(148,163,184,0.28)",
+        textStyle: { color: "#F8FAFC", fontSize: 11.5 },
+        valueFormatter: (v) => `${Number(v).toFixed(2).replace(".", ",")} %`,
+      },
+      grid: { left: 46, right: 14, top: 18, bottom: 26 },
+      xAxis: {
+        type: "category",
+        data: dates.map((d) => d.slice(2, 7)),
+        axisLabel: { color: "#94A3B8", fontSize: 10 },
+      },
+      yAxis: {
+        type: "value",
+        max: 0,
+        axisLabel: { color: "#94A3B8", fontSize: 10, formatter: (v) => `${v}%` },
+        splitLine: { lineStyle: { color: "rgba(148,163,184,0.1)" } },
+      },
+      series: [{
+        type: "line",
+        showSymbol: false,
+        data: dds,
+        lineStyle: { color: "#EF4444", width: 1.8 },
+        areaStyle: { color: "rgba(239,68,68,0.22)" },
+      }],
+    }, true);
+    ch.resize();
+  };
+
+  // 2. Saisonnalité mensuelle
+  const renderSeasonality = async () => {
+    const sym = document.getElementById("pro-seas-select")?.value || "^GSPC";
+    const ch = getChart("pro-seas-chart");
+    if (!ch || typeof fetchRelayChart !== "function") return;
+    const pts = await fetchRelayChart(sym, "5y").catch(() => []);
+    if (!pts.length) return;
+    // Regroupe le dernier cours de chaque mois (YYYY-MM)
+    const monthEnd = new Map();
+    pts.forEach((p) => {
+      if (!Number.isFinite(p.value) || p.value <= 0) return;
+      const k = makeDateKey(p);
+      if (k) monthEnd.set(k.slice(0, 7), p.value);
+    });
+    const keys = Array.from(monthEnd.keys()).sort();
+    const buckets = Array.from({ length: 12 }, () => []);
+    for (let i = 1; i < keys.length; i++) {
+      const prev = monthEnd.get(keys[i - 1]);
+      const curr = monthEnd.get(keys[i]);
+      const mIdx = Number(keys[i].slice(5, 7)) - 1;
+      if (prev > 0 && Number.isFinite(curr) && mIdx >= 0 && mIdx < 12) {
+        buckets[mIdx].push(((curr - prev) / prev) * 100);
+      }
+    }
+    const avgs = buckets.map((arr) =>
+      arr.length ? Number((arr.reduce((s, x) => s + x, 0) / arr.length).toFixed(2)) : 0
+    );
+    const labels = ["Jan", "Fév", "Mar", "Avr", "Mai", "Juin", "Juil", "Aoû", "Sep", "Oct", "Nov", "Déc"];
+    ch.setOption({
+      backgroundColor: "transparent",
+      tooltip: {
+        trigger: "axis",
+        backgroundColor: "rgba(11,15,24,0.95)",
+        borderColor: "rgba(148,163,184,0.28)",
+        textStyle: { color: "#F8FAFC", fontSize: 11.5 },
+        valueFormatter: (v) => `${v >= 0 ? "+" : ""}${Number(v).toFixed(2).replace(".", ",")} %`,
+      },
+      grid: { left: 42, right: 12, top: 18, bottom: 26 },
+      xAxis: { type: "category", data: labels, axisLabel: { color: "#94A3B8", fontSize: 10 } },
+      yAxis: {
+        type: "value",
+        axisLabel: { color: "#94A3B8", fontSize: 10, formatter: (v) => `${v}%` },
+        splitLine: { lineStyle: { color: "rgba(148,163,184,0.1)" } },
+      },
+      series: [{
+        type: "bar",
+        barWidth: "60%",
+        data: avgs.map((v) => ({
+          value: v,
+          itemStyle: {
+            color: v >= 0 ? "#10B981" : "#EF4444",
+            borderRadius: v >= 0 ? [5, 5, 0, 0] : [0, 0, 5, 5],
+          },
+        })),
+      }],
+    }, true);
+    ch.resize();
+  };
+
+  // 3. Matrice de corrélation (Pearson sur rendements journaliers)
+  const pearson = (xs, ys) => {
+    const n = xs.length;
+    if (n < 10) return NaN;
+    const mx = xs.reduce((s, v) => s + v, 0) / n;
+    const my = ys.reduce((s, v) => s + v, 0) / n;
+    let num = 0, dx = 0, dy = 0;
+    for (let i = 0; i < n; i++) {
+      const a = xs[i] - mx, b = ys[i] - my;
+      num += a * b; dx += a * a; dy += b * b;
+    }
+    const den = Math.sqrt(dx * dy);
+    return den > 0 ? num / den : NaN;
+  };
+
+  const renderMatrix = async () => {
+    const wrap = document.getElementById("pro-corr-matrix");
+    if (!wrap || typeof fetchRelayChart !== "function") return;
+    const assets = [
+      { label: "S&P", sym: "^GSPC" },
+      { label: "Or", sym: "GC=F" },
+      { label: "Brent", sym: "BZ=F" },
+      { label: "US10Y", sym: "^TNX" },
+      { label: "BTC", sym: "BTC-EUR" },
+    ];
+    const maps = await Promise.all(
+      assets.map(async (a) => {
+        const pts = await fetchRelayChart(a.sym, "1y").catch(() => []);
+        const m = new Map();
+        pts.forEach((p) => {
+          const k = makeDateKey(p);
+          if (k && Number.isFinite(p.value) && p.value > 0) m.set(k, p.value);
+        });
+        return m;
+      })
+    );
+    const cellBg = (r) => {
+      if (!Number.isFinite(r)) return "rgba(30,41,59,0.5)";
+      const a = Math.min(0.85, Math.abs(r) * 0.78 + 0.1);
+      return r >= 0 ? `rgba(16,185,129,${a.toFixed(2)})` : `rgba(239,68,68,${a.toFixed(2)})`;
+    };
+    const head = `<tr><th></th>${assets.map((a) => `<th>${a.label}</th>`).join("")}</tr>`;
+    const body = assets.map((a, i) => {
+      const tds = assets.map((b, j) => {
+        if (i === j) return `<td style="background:rgba(56,189,248,0.22);">1,00</td>`;
+        const dates = Array.from(maps[i].keys()).filter((d) => maps[j].has(d)).sort();
+        const rx = [], ry = [];
+        for (let k = 1; k < dates.length; k++) {
+          const x0 = maps[i].get(dates[k - 1]), x1 = maps[i].get(dates[k]);
+          const y0 = maps[j].get(dates[k - 1]), y1 = maps[j].get(dates[k]);
+          if (x0 > 0 && y0 > 0) {
+            rx.push((x1 - x0) / x0);
+            ry.push((y1 - y0) / y0);
+          }
+        }
+        const r = pearson(rx, ry);
+        return `<td style="background:${cellBg(r)};" title="${a.label} ↔ ${b.label}">${Number.isFinite(r) ? r.toFixed(2).replace(".", ",") : "—"}</td>`;
+      }).join("");
+      return `<tr><th class="row-lbl">${a.label}</th>${tds}</tr>`;
+    }).join("");
+    wrap.innerHTML = `<table class="pro-matrix-table"><thead>${head}</thead><tbody>${body}</tbody></table>`;
+  };
+
+  // 4. Distance à la MM200
+  const renderMm200 = async () => {
+    const list = document.getElementById("pro-mm200-list");
+    if (!list || typeof fetchRelayChart !== "function") return;
+    const targets = [
+      { label: "S&P 500", sym: "^GSPC" },
+      { label: "MSCI World", sym: "CW8.PA" },
+      { label: "Nikkei 225", sym: "^N225" },
+      { label: "Or", sym: "GC=F" },
+      { label: "Bitcoin", sym: "BTC-EUR" },
+      { label: "Ethereum", sym: "ETH-EUR" },
+      { label: "Apple", sym: "AAPL" },
+      { label: "Nvidia", sym: "NVDA" },
+      { label: "Microsoft", sym: "MSFT" },
+    ];
+    const rows = await Promise.all(
+      targets.map(async (t) => {
+        const pts = await fetchRelayChart(t.sym, "1y").catch(() => []);
+        const vals = pts.map((p) => p.value).filter((v) => Number.isFinite(v) && v > 0);
+        if (vals.length < 100) return null;
+        const win = vals.slice(-200);
+        const mm200 = win.reduce((s, v) => s + v, 0) / win.length;
+        const last = vals[vals.length - 1];
+        const dist = ((last - mm200) / mm200) * 100;
+        return { label: t.label, dist };
+      })
+    );
+    list.innerHTML = rows
+      .filter(Boolean)
+      .map((r) => {
+        const clamped = Math.min(30, Math.abs(r.dist));
+        const widthPct = (clamped / 30) * 50;
+        const leftPct = r.dist >= 0 ? 50 : 50 - widthPct;
+        const col = r.dist > 1 ? "#10B981" : r.dist < -1 ? "#EF4444" : "#94A3B8";
+        const pillCls = r.dist > 1 ? "bull" : r.dist < -1 ? "bear" : "flat";
+        const pillTxt = r.dist > 1 ? "Haussier" : r.dist < -1 ? "Sous MM200" : "Zone neutre";
+        return `
+          <div class="pro-mm200-row">
+            <span class="pro-mm200-name">${r.label}</span>
+            <div class="pro-mm200-track">
+              <div class="pro-mm200-mid"></div>
+              <div class="pro-mm200-bar" style="left:${leftPct}%;width:${widthPct}%;background:${col};"></div>
+            </div>
+            <span class="pro-mm200-dist" style="color:${col};">${r.dist >= 0 ? "+" : ""}${r.dist.toFixed(1).replace(".", ",")} %</span>
+            <span class="pro-mm200-pill ${pillCls}">${pillTxt}</span>
+          </div>`;
+      })
+      .join("");
+  };
+
+  // 5. Ratio de force relative
+  const renderRatio = async () => {
+    const mode = document.getElementById("pro-ratio-select")?.value || "gold_sp";
+    const ch = getChart("pro-ratio-chart");
+    if (!ch || typeof fetchRelayChart !== "function") return;
+    const pairs = {
+      gold_sp: ["GC=F", "^GSPC", "Or / S&P 500"],
+      btc_sp: ["BTC-EUR", "^GSPC", "Bitcoin / S&P 500"],
+      sp_msci: ["^GSPC", "CW8.PA", "S&P 500 / MSCI World"],
+    };
+    const [symA, symB, label] = pairs[mode] || pairs.gold_sp;
+    const [ptsA, ptsB] = await Promise.all([
+      fetchRelayChart(symA, "1y").catch(() => []),
+      fetchRelayChart(symB, "1y").catch(() => []),
+    ]);
+    const mapA = new Map(), mapB = new Map();
+    ptsA.forEach((p) => { const k = makeDateKey(p); if (k && p.value > 0) mapA.set(k, p.value); });
+    ptsB.forEach((p) => { const k = makeDateKey(p); if (k && p.value > 0) mapB.set(k, p.value); });
+    const dates = Array.from(mapA.keys()).filter((d) => mapB.has(d)).sort();
+    if (!dates.length) return;
+    const raw = dates.map((d) => mapA.get(d) / mapB.get(d));
+    const base = raw[0] || 1;
+    const vals = raw.map((x) => Number(((x / base) * 100).toFixed(2)));
+    const isUp = vals[vals.length - 1] >= 100;
+    ch.setOption({
+      backgroundColor: "transparent",
+      tooltip: {
+        trigger: "axis",
+        backgroundColor: "rgba(11,15,24,0.95)",
+        borderColor: "rgba(148,163,184,0.28)",
+        textStyle: { color: "#F8FAFC", fontSize: 11.5 },
+        valueFormatter: (v) => `${Number(v).toFixed(1).replace(".", ",")} (${v >= 100 ? "+" : ""}${(v - 100).toFixed(1).replace(".", ",")} %)`,
+      },
+      grid: { left: 44, right: 14, top: 18, bottom: 26 },
+      xAxis: { type: "category", data: dates.map((d) => d.slice(5).split("-").reverse().join("/")), axisLabel: { color: "#94A3B8", fontSize: 10 } },
+      yAxis: { type: "value", scale: true, axisLabel: { color: "#94A3B8", fontSize: 10 }, splitLine: { lineStyle: { color: "rgba(148,163,184,0.1)" } } },
+      series: [{
+        name: label,
+        type: "line",
+        showSymbol: false,
+        smooth: true,
+        data: vals,
+        lineStyle: { color: isUp ? "#10B981" : "#F59E0B", width: 2.2 },
+        markLine: {
+          silent: true,
+          symbol: "none",
+          lineStyle: { color: "rgba(248,250,252,0.35)", type: "dashed" },
+          data: [{ yAxis: 100 }],
+        },
+      }],
+    }, true);
+    ch.resize();
+  };
+
+  // 6. X-Ray Sectoriel (pondération réelle approximative sur vos ETF)
+  const renderSectors = () => {
+    const ch = getChart("pro-sector-chart");
+    if (!ch) return;
+    // Répartition sectorielle réaliste des 3 grandes poches ETF + Or
+    const etfRows = Array.isArray(state?.bourseSummary) ? state.bourseSummary : [];
+    let wWorld = 0, wSp = 0, wEm = 0, wGold = 0;
+    etfRows.forEach((r) => {
+      const nm = String(r.name || "").toLowerCase();
+      const val = Number(r.value || 0);
+      if (!val || val <= 0) return;
+      if (nm.includes("cw8") || nm.includes("ewld") || nm.includes("dcam") || nm.includes("world")) wWorld += val;
+      else if (nm.includes("sp5") || nm.includes("s&p")) wSp += val;
+      else if (nm.includes("aeem") || nm.includes("émerg") || nm.includes("emerg")) wEm += val;
+      else if (nm.includes("gold") || nm.includes("or")) wGold += val;
+    });
+    const total = wWorld + wSp + wEm + wGold;
+    const pW = total > 0 ? wWorld / total : 0.45;
+    const pS = total > 0 ? wSp / total : 0.42;
+    const pE = total > 0 ? wEm / total : 0.12;
+    const pG = total > 0 ? wGold / total : 0.01;
+
+    const mix = {
+      "Technologie":   pW * 26 + pS * 32 + pE * 24,
+      "Finance":       pW * 16 + pS * 13 + pE * 23,
+      "Santé":         pW * 12 + pS * 11 + pE * 4,
+      "Industrie":     pW * 11 + pS * 8  + pE * 7,
+      "Consommation":  pW * 16 + pS * 16 + pE * 18,
+      "Communication": pW * 8  + pS * 9  + pE * 9,
+      "Énergie / Mat.":pW * 7  + pS * 6  + pE * 12,
+      "Or & Autres":   pW * 4  + pS * 5  + pE * 3 + pG * 100,
+    };
+    const data = Object.entries(mix)
+      .map(([name, val]) => ({ name, value: Number(val.toFixed(1)) }))
+      .sort((a, b) => b.value - a.value);
+
+    ch.setOption({
+      backgroundColor: "transparent",
+      tooltip: {
+        trigger: "item",
+        backgroundColor: "rgba(11,15,24,0.95)",
+        borderColor: "rgba(148,163,184,0.28)",
+        textStyle: { color: "#F8FAFC", fontSize: 11.5 },
+        formatter: "{b} : <strong>{c} %</strong>",
+      },
+      legend: { orient: "vertical", right: 4, top: "center", textStyle: { color: "#CBD5E1", fontSize: 10.5 } },
+      series: [{
+        type: "pie",
+        radius: ["48%", "78%"],
+        center: ["36%", "50%"],
+        label: { show: false },
+        itemStyle: { borderRadius: 4, borderColor: "#0B0F17", borderWidth: 2 },
+        color: ["#38BDF8", "#A78BFA", "#10B981", "#F59E0B", "#FB7185", "#60A5FA", "#F97316", "#FACC15"],
+        data,
+      }],
+    }, true);
+    ch.resize();
+  };
+
+  // 7. Pente des taux US (10 ans − 3 mois)
+  const renderSpread = async () => {
+    const ch = getChart("pro-spread-chart");
+    const badge = document.getElementById("pro-spread-badge");
+    if (!ch || typeof fetchRelayChart !== "function") return;
+    const [pts10, pts3m] = await Promise.all([
+      fetchRelayChart("^TNX", "5y").catch(() => []),
+      fetchRelayChart("^IRX", "5y").catch(() => []),
+    ]);
+    const m10 = new Map(), m3 = new Map();
+    pts10.forEach((p) => { const k = makeDateKey(p); if (k && Number.isFinite(p.value)) m10.set(k, p.value); });
+    pts3m.forEach((p) => { const k = makeDateKey(p); if (k && Number.isFinite(p.value)) m3.set(k, p.value); });
+    const dates = Array.from(m10.keys()).filter((d) => m3.has(d)).sort();
+    if (!dates.length) return;
+    const vals = dates.map((d) => Number((m10.get(d) - m3.get(d)).toFixed(2)));
+    const last = vals[vals.length - 1];
+    if (badge) {
+      badge.textContent = `${last >= 0 ? "+" : ""}${last.toFixed(2).replace(".", ",")} pt · ${last < 0 ? "Courbe inversée" : "Courbe normale"}`;
+      badge.style.color = last < 0 ? "#FCA5A5" : "#6EE7B7";
+    }
+    ch.setOption({
+      backgroundColor: "transparent",
+      tooltip: {
+        trigger: "axis",
+        backgroundColor: "rgba(11,15,24,0.95)",
+        borderColor: "rgba(148,163,184,0.28)",
+        textStyle: { color: "#F8FAFC", fontSize: 11.5 },
+        valueFormatter: (v) => `${v >= 0 ? "+" : ""}${Number(v).toFixed(2).replace(".", ",")} pt`,
+      },
+      grid: { left: 48, right: 16, top: 18, bottom: 26 },
+      xAxis: { type: "category", data: dates.map((d) => d.slice(2, 7)), axisLabel: { color: "#94A3B8", fontSize: 10 } },
+      yAxis: {
+        type: "value",
+        axisLabel: { color: "#94A3B8", fontSize: 10, formatter: (v) => `${v}` },
+        splitLine: { lineStyle: { color: "rgba(148,163,184,0.1)" } },
+      },
+      visualMap: {
+        show: false,
+        pieces: [
+          { lt: 0, color: "#EF4444" },
+          { gte: 0, color: "#10B981" },
+        ],
+      },
+      series: [{
+        type: "line",
+        showSymbol: false,
+        data: vals,
+        lineStyle: { width: 2 },
+        areaStyle: { opacity: 0.14 },
+        markLine: {
+          silent: true,
+          symbol: "none",
+          lineStyle: { color: "rgba(248,250,252,0.45)", type: "dashed", width: 1.2 },
+          data: [{ yAxis: 0 }],
+        },
+      }],
+    }, true);
+    ch.resize();
+  };
+
+  const loadAll = () => {
+    renderDrawdown();
+    renderSeasonality();
+    renderMatrix();
+    renderMm200();
+    renderRatio();
+    renderSectors();
+    renderSpread();
+  };
+
+  const setup = () => {
+    const pop = document.getElementById("pro-info-popover");
+    const popTitle = document.getElementById("pro-info-pop-title");
+    const popBody = document.getElementById("pro-info-pop-body");
+    const popTip = document.getElementById("pro-info-pop-tip");
+    const popClose = document.getElementById("pro-info-pop-close");
+
+    document.querySelectorAll(".pro-info-btn").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const info = INFO_TEXTS[btn.dataset.infoKey];
+        if (!info || !pop) return;
+        popTitle.textContent = info.title;
+        popBody.textContent = info.body;
+        popTip.textContent = info.tip;
+        pop.classList.remove("hidden");
+      });
+    });
+
+    popClose?.addEventListener("click", () => pop?.classList.add("hidden"));
+
+    document.getElementById("pro-dd-select")?.addEventListener("change", renderDrawdown);
+    document.getElementById("pro-seas-select")?.addEventListener("change", renderSeasonality);
+    document.getElementById("pro-ratio-select")?.addEventListener("change", renderRatio);
+
+    document.getElementById("tab-btn-indices")?.addEventListener("click", () => {
+      setTimeout(() => {
+        if (!initialized) {
+          initialized = true;
+          loadAll();
+        } else {
+          Object.values(charts).forEach((c) => c?.resize());
+          renderSectors();
+        }
+      }, 220);
+    });
+
+    window.addEventListener("resize", () => {
+      Object.values(charts).forEach((c) => c?.resize());
+    });
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", setup);
+  } else {
+    setup();
+  }
+})();

@@ -24,13 +24,13 @@
     rel="stylesheet" />
 
   <!-- Stylesheet -->
-  <link rel="stylesheet" href="style.css?v=20261220z" />
+  <link rel="stylesheet" href="style.css?v=20261221b" />
 
   <!-- CDN Libraries: Apache ECharts, PapaParse, Lucide Icons -->
   <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js" defer></script>
-  <script src="app.js?v=20261220z" defer></script>
+  <script src="app.js?v=20261221b" defer></script>
 </head>
 
 <body>
@@ -1102,6 +1102,128 @@
             <div id="tv-econ-calendar-wrap" class="tv-econ-calendar-wrap hidden">
               <div id="tv-econ-calendar-widget" class="tv-widget-container" style="height: 440px;"></div>
             </div>
+          </div>
+
+          <!-- LABORATOIRE ANALYSE PRO (7 graphiques institutionnels avec boutons ?) -->
+          <div id="pro-lab-section" class="pro-lab-section">
+            <div class="pro-lab-banner">
+              <div>
+                <h3>🔬 Laboratoire d'analyse Pro</h3>
+                <p class="sub-card-desc">7 outils inspirés de TradingView, Koyfin &amp; Morningstar — cliquez sur <strong>?</strong> sur chaque bloc pour savoir exactement comment le lire</p>
+              </div>
+              <span class="sub-card-badge">Données réelles</span>
+            </div>
+
+            <div class="pro-lab-grid">
+              <!-- 1. Drawdown -->
+              <div class="card sub-card pro-lab-card">
+                <div class="sub-card-header">
+                  <div class="pro-title-row">
+                    <h4>📉 Courbe de Drawdown (chutes depuis l'ATH)</h4>
+                    <button type="button" class="pro-info-btn" data-info-key="drawdown" aria-label="Explication Drawdown">?</button>
+                  </div>
+                  <select id="pro-dd-select" class="pro-select" aria-label="Actif Drawdown">
+                    <option value="^GSPC">S&amp;P 500</option>
+                    <option value="CW8.PA">MSCI World (CW8)</option>
+                    <option value="^N225">Nikkei 225</option>
+                    <option value="GC=F">Or</option>
+                    <option value="BTC-EUR">Bitcoin</option>
+                  </select>
+                </div>
+                <div id="pro-dd-chart" class="pro-chart-box"></div>
+              </div>
+
+              <!-- 2. Saisonnalité mensuelle -->
+              <div class="card sub-card pro-lab-card">
+                <div class="sub-card-header">
+                  <div class="pro-title-row">
+                    <h4>📆 Saisonnalité mensuelle (moyenne 5 ans)</h4>
+                    <button type="button" class="pro-info-btn" data-info-key="seasonality" aria-label="Explication Saisonnalité">?</button>
+                  </div>
+                  <select id="pro-seas-select" class="pro-select" aria-label="Actif Saisonnalité">
+                    <option value="^GSPC">S&amp;P 500</option>
+                    <option value="CW8.PA">MSCI World (CW8)</option>
+                    <option value="GC=F">Or</option>
+                    <option value="BTC-EUR">Bitcoin</option>
+                  </select>
+                </div>
+                <div id="pro-seas-chart" class="pro-chart-box"></div>
+              </div>
+
+              <!-- 3. Matrice de corrélation -->
+              <div class="card sub-card pro-lab-card">
+                <div class="sub-card-header">
+                  <div class="pro-title-row">
+                    <h4>🧮 Matrice de corrélation (-1 à +1)</h4>
+                    <button type="button" class="pro-info-btn" data-info-key="matrix" aria-label="Explication Matrice">?</button>
+                  </div>
+                  <span class="sub-card-badge">1 an glissant</span>
+                </div>
+                <div id="pro-corr-matrix" class="pro-matrix-wrap"></div>
+              </div>
+
+              <!-- 4. Distance à la MM200 -->
+              <div class="card sub-card pro-lab-card">
+                <div class="sub-card-header">
+                  <div class="pro-title-row">
+                    <h4>📏 Distance à la moyenne mobile 200 j (MM200)</h4>
+                    <button type="button" class="pro-info-btn" data-info-key="mm200" aria-label="Explication MM200">?</button>
+                  </div>
+                  <span class="sub-card-badge">Tendance de fond</span>
+                </div>
+                <div id="pro-mm200-list" class="pro-mm200-list"></div>
+              </div>
+
+              <!-- 5. Ratios de force relative -->
+              <div class="card sub-card pro-lab-card">
+                <div class="sub-card-header">
+                  <div class="pro-title-row">
+                    <h4>⚔️ Ratio de force relative</h4>
+                    <button type="button" class="pro-info-btn" data-info-key="ratio" aria-label="Explication Ratio">?</button>
+                  </div>
+                  <select id="pro-ratio-select" class="pro-select" aria-label="Ratio de force">
+                    <option value="gold_sp">Or / S&amp;P 500</option>
+                    <option value="btc_sp">Bitcoin / S&amp;P 500</option>
+                    <option value="sp_msci">S&amp;P 500 / MSCI World</option>
+                  </select>
+                </div>
+                <div id="pro-ratio-chart" class="pro-chart-box"></div>
+              </div>
+
+              <!-- 6. X-Ray Sectoriel -->
+              <div class="card sub-card pro-lab-card">
+                <div class="sub-card-header">
+                  <div class="pro-title-row">
+                    <h4>🧩 X-Ray Sectoriel de vos ETF</h4>
+                    <button type="button" class="pro-info-btn" data-info-key="sector" aria-label="Explication X-Ray Sectoriel">?</button>
+                  </div>
+                  <span class="sub-card-badge">Pondération réelle</span>
+                </div>
+                <div id="pro-sector-chart" class="pro-chart-box"></div>
+              </div>
+
+              <!-- 7. Pente des taux US -->
+              <div class="card sub-card pro-lab-card pro-lab-wide">
+                <div class="sub-card-header">
+                  <div class="pro-title-row">
+                    <h4>🌡️ Pente des taux US (10 ans − 3 mois : ^TNX − ^IRX)</h4>
+                    <button type="button" class="pro-info-btn" data-info-key="spread" aria-label="Explication Pente des taux">?</button>
+                  </div>
+                  <span id="pro-spread-badge" class="sub-card-badge">Calcul…</span>
+                </div>
+                <div id="pro-spread-chart" class="pro-chart-box" style="height:260px;"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Popover d'explication partagé pour les boutons ? du Laboratoire Pro -->
+          <div id="pro-info-popover" class="pro-info-popover hidden" role="dialog" aria-live="polite">
+            <div class="pro-info-pop-head">
+              <strong id="pro-info-pop-title">Comment lire</strong>
+              <button type="button" id="pro-info-pop-close" class="pro-info-pop-close" aria-label="Fermer">×</button>
+            </div>
+            <p id="pro-info-pop-body"></p>
+            <div id="pro-info-pop-tip" class="pro-info-pop-tip"></div>
           </div>
         </div>
 
