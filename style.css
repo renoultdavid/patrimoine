@@ -1758,8 +1758,8 @@ body {
 
 .tv-ticker-tape-wrap {
   width: 100%;
-  height: 54px;
-  min-height: 54px;
+  height: 58px;
+  min-height: 58px;
   border-radius: var(--radius-md);
   overflow: hidden;
   border: 1px solid var(--border-soft);
@@ -1772,7 +1772,7 @@ body {
 .tv-ticker-tape-wrap iframe {
   width: 100% !important;
   height: 100% !important;
-  min-height: 52px;
+  min-height: 56px;
 }
 
 /* ==================== WIDGET FULLSCREEN MODE ==================== */

@@ -24,13 +24,13 @@
     rel="stylesheet" />
 
   <!-- Stylesheet -->
-  <link rel="stylesheet" href="style.css?v=20261221k" />
+  <link rel="stylesheet" href="style.css?v=20261221m" />
 
   <!-- CDN Libraries: Apache ECharts, PapaParse, Lucide Icons -->
   <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js" defer></script>
-  <script src="app.js?v=20261221k" defer></script>
+  <script src="app.js?v=20261221m" defer></script>
 </head>
 
 <body>
@@ -349,6 +349,17 @@
             </div>
             <div id="tv-news-widget" class="tv-widget-container" style="height: 410px;"></div>
           </div>
+        </div>
+
+        <div id="tv-profile-card" class="card sub-card hidden" style="margin-top: 16px;">
+          <div class="sub-card-header">
+            <div>
+              <h3>Profil &amp; Fiche d'identité</h3>
+              <p class="sub-card-desc">Secteur, direction, effectifs et description officielle (TradingView)</p>
+            </div>
+            <span id="profile-symbol-badge" class="sub-card-badge">Entreprise</span>
+          </div>
+          <div id="tv-profile-widget" class="tv-widget-container" style="height: 290px;"></div>
         </div>
 
         <div id="tv-financials-card" class="card sub-card hidden" style="margin-top: 16px;">
@@ -1015,6 +1026,7 @@
               </div>
               <div class="period-selector" id="heatmap-selector" role="group" aria-label="Choisir la Heatmap">
                 <button type="button" class="period-btn active" data-heatmap="stock">🇺🇸 S&amp;P 500</button>
+                <button type="button" class="period-btn" data-heatmap="etf">🌍 ETF</button>
                 <button type="button" class="period-btn" data-heatmap="crypto">₿ Crypto</button>
               </div>
             </div>

@@ -4209,6 +4209,29 @@ function renderMacroInsightsPanel(macroId, points) {
     );
   }
 
+  const profCard = document.getElementById("tv-profile-card");
+  if (profCard) {
+    const isStock = Boolean(MACRO_META[macroId]?.isTop10Stock);
+    profCard.classList.toggle("hidden", !isStock);
+    if (isStock && state.lastTvProfileSym !== tvSym) {
+      state.lastTvProfileSym = tvSym;
+      const profBadge = document.getElementById("profile-symbol-badge");
+      if (profBadge) profBadge.textContent = tvSym;
+      injectTvWidget(
+        "tv-profile-widget",
+        "https://s3.tradingview.com/external-embedding/embed-widget-symbol-profile.js",
+        {
+          width: "100%",
+          height: "100%",
+          isTransparent: true,
+          colorTheme: "dark",
+          symbol: tvSym,
+          locale: "fr",
+        }
+      );
+    }
+  }
+
   const finCard = document.getElementById("tv-financials-card");
   if (finCard) {
     const isStock = Boolean(MACRO_META[macroId]?.isTop10Stock);
@@ -5617,7 +5640,28 @@ document.addEventListener('DOMContentLoaded', () => {
 function renderTvHeatmap(type = "stock") {
   if (state.lastHeatmapType === type && document.getElementById("tv-heatmap-widget")?.children.length) return;
   state.lastHeatmapType = type;
-  if (type === "crypto") {
+  if (type === "etf") {
+    injectTvWidget(
+      "tv-heatmap-widget",
+      "https://s3.tradingview.com/external-embedding/embed-widget-etf-heatmap.js",
+      {
+        dataSource: "AllUSEtf",
+        blockSize: "volume",
+        blockColor: "change",
+        grouping: "asset_class",
+        locale: "fr",
+        symbolUrl: "",
+        colorTheme: "dark",
+        hasTopBar: false,
+        isDataSetEnabled: false,
+        isZoomEnabled: true,
+        hasSymbolTooltip: true,
+        isMonoSize: false,
+        width: "100%",
+        height: "100%",
+      }
+    );
+  } else if (type === "crypto") {
     injectTvWidget(
       "tv-heatmap-widget",
       "https://s3.tradingview.com/external-embedding/embed-widget-crypto-coins-heatmap.js",
@@ -5681,7 +5725,7 @@ function initTvTickerTape() {
       ],
       showSymbolLogo: true,
       isTransparent: true,
-      displayMode: "adaptive",
+      displayMode: "regular",
       colorTheme: "dark",
       locale: "fr",
     }
