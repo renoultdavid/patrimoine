@@ -1187,38 +1187,6 @@ function renderSupportHero(env) {
   }
   document.getElementById('ath-text').textContent = `Période : ${state.period}`;
 
-  // Légende visuelle élégante & colorée dans le bandeau uniquement pour l'Indice VIX
-  const vixChipsEl = document.getElementById('crypto-hero-chips');
-  if (vixChipsEl) {
-    if (macroId === 'vix') {
-      const vixVal = Number(currentVal);
-      const isCalm = Number.isFinite(vixVal) && vixVal < 18;
-      const isTension = Number.isFinite(vixVal) && vixVal >= 18 && vixVal <= 25;
-      const isPanic = Number.isFinite(vixVal) && vixVal > 25;
-      const zonePill = (active, color, bg, label, sub) => `
-        <span style="display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;font-size:11px;font-weight:${active ? '700' : '500'};border:1px solid ${active ? color : 'rgba(148,163,184,0.2)'};background:${active ? bg : 'rgba(15,20,28,0.65)'};color:${active ? color : '#94A3B8'};box-shadow:${active ? `0 0 12px ${bg}` : 'none'};">
-          <span style="width:7px;height:7px;border-radius:50%;background:${color};opacity:${active ? '1' : '0.45'};"></span>
-          <span>${label}</span>
-          <span style="opacity:0.8;font-size:10px;">${sub}</span>
-        </span>
-      `;
-      vixChipsEl.classList.remove('hidden');
-      vixChipsEl.innerHTML = `
-        <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;">
-          <span style="font-size:10.5px;color:#94A3B8;">« Indice de la peur » — nervosité attendue sur le S&amp;P 500</span>
-          <div style="display:flex;flex-wrap:wrap;gap:6px;">
-            ${zonePill(isCalm, '#10B981', 'rgba(16,185,129,0.16)', '< 18 Calme', 'Marché serein')}
-            ${zonePill(isTension, '#F59E0B', 'rgba(245,158,11,0.16)', '18–25 Tension', 'Prudence')}
-            ${zonePill(isPanic, '#EF4444', 'rgba(239,68,68,0.16)', '> 25 Panique', 'Forte volatilité')}
-          </div>
-        </div>
-      `;
-    } else {
-      vixChipsEl.classList.add('hidden');
-      vixChipsEl.innerHTML = '';
-    }
-  }
-
   const dayPill = document.getElementById('hero-day-pill');
   const dayValEl = document.getElementById('hero-day-value');
   const pvPill = document.getElementById('hero-pv-pill');
@@ -3688,7 +3656,6 @@ function renderMacroHero(macroId, points) {
   document.getElementById('hero-pv-pill')?.classList.add('hidden');
   document.getElementById('hero-pru-pill')?.classList.add('hidden');
   document.querySelector('.tax-toggle')?.classList.add('hidden');
-  document.getElementById('crypto-hero-chips')?.classList.add('hidden');
 
   const dayPill = document.getElementById('hero-day-pill');
   const dayValEl = document.getElementById('hero-day-value');
