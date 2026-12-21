@@ -4193,19 +4193,15 @@ async function loadFrenchNewsFeed(macroId) {
       .join("")}</div>`;
   };
 
-  if (cached) {
+  if (cached && cached.length) {
     renderItems(cached);
     return;
   }
 
   el.innerHTML = `<div class="muted" style="padding:14px;font-size:12.5px;">Chargement des actualités en français...</div>`;
-  try {
-    const url = `${URL_RELAIS}?rss=${encodeURIComponent(query)}`;
-    const res = await fetchWithTimeout(url, 8000);
-    if (!res.ok) throw new Error(`RSS HTTP ${res.status}`);
-    const xmlText = await res.text();
+  const parseRss = (xmlText) => {
     const doc = new DOMParser().parseFromString(xmlText, "text/xml");
-    const items = Array.from(doc.querySelectorAll("item")).map((node) => {
+    return Array.from(doc.querySelectorAll("item")).map((node) => {
       const rawTitle = node.querySelector("title")?.textContent || "";
       const source = node.querySelector("source")?.textContent || "Actualité";
       const cleanTitle = rawTitle.endsWith(` - ${source}`)
@@ -4218,7 +4214,22 @@ async function loadFrenchNewsFeed(macroId) {
         pubDate: new Date(node.querySelector("pubDate")?.textContent || ""),
       };
     });
-    state.rssCache[query] = items;
+  };
+  try {
+    const metaName = MACRO_META[macroId]?.name || "";
+    const candidates = [query];
+    if (metaName && query !== metaName) candidates.push(`${metaName} bourse`, metaName);
+    let items = [];
+    for (const q of candidates) {
+      const res = await fetchWithTimeout(`${URL_RELAIS}?rss=${encodeURIComponent(q)}`, 8000);
+      if (!res.ok) continue;
+      const found = parseRss(await res.text());
+      if (found.length) {
+        items = found;
+        break;
+      }
+    }
+    if (items.length) state.rssCache[query] = items;
     if (state.selectedMacroId === macroId) renderItems(items);
   } catch (err) {
     console.warn("FR RSS fetch failed:", err);

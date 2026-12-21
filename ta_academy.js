@@ -543,7 +543,8 @@
       strip = document.createElement("div");
       strip.id = "ta-live-strip";
       strip.className = "ta-live-strip hidden";
-      chartCard.insertBefore(strip, mainChart);
+      const anchor = mainChart.closest(".main-chart-stage") || mainChart;
+      anchor.parentNode.insertBefore(strip, anchor);
     }
     return strip;
   };
