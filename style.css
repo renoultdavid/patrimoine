@@ -662,8 +662,26 @@ body {
 }
 
 .ath-badge.at-ath {
-  border-color: rgba(16, 185, 129, 0.5);
-  color: var(--color-up);
+  border-color: rgba(16, 185, 129, 0.75);
+  background: rgba(16, 185, 129, 0.16);
+  color: #34D399;
+  box-shadow: 0 0 14px rgba(16, 185, 129, 0.28);
+  animation: athPulseGlow 2s ease-in-out infinite;
+}
+
+.ath-badge.at-ath svg {
+  color: #34D399;
+}
+
+@keyframes athPulseGlow {
+  0%, 100% {
+    box-shadow: 0 0 8px rgba(16, 185, 129, 0.22), 0 0 0 0 rgba(16, 185, 129, 0.35);
+    border-color: rgba(16, 185, 129, 0.65);
+  }
+  50% {
+    box-shadow: 0 0 18px rgba(16, 185, 129, 0.45), 0 0 0 5px rgba(16, 185, 129, 0);
+    border-color: rgba(52, 211, 153, 0.95);
+  }
 }
 
 /* Brut / Net Switch */

@@ -80,8 +80,8 @@ const state = {
     inPortfolioOnly: true,
   },
   cryptoPrices: {
-    btc: { eur: null, change24h: null },
-    eth: { eur: null, change24h: null },
+    btc: { eur: null, change24h: null, midnightEur: null, changeToday: null },
+    eth: { eur: null, change24h: null, midnightEur: null, changeToday: null },
   },
   selectedPortfolioId: 'david_global',
   selectedMacroId: null,
@@ -345,13 +345,34 @@ function buildPortfolios(data) {
     .reduce((s, t) => s + t.nbParts, 0);
   const btcPrice = state.cryptoPrices.btc.eur;
   const ethPrice = state.cryptoPrices.eth.eur;
-  const btcChg = state.cryptoPrices.btc.change24h;
-  const ethChg = state.cryptoPrices.eth.change24h;
+  const getMidnightFromCache = (key) => {
+    const pts = state.macroHistoryCache?.[`${key}_1J`];
+    if (Array.isArray(pts) && pts.length >= 2) {
+      const m = new Date();
+      m.setHours(0, 0, 0, 0);
+      if (pts[0].dateObj >= m && Number.isFinite(Number(pts[0].value)) && Number(pts[0].value) > 0) {
+        return Number(pts[0].value);
+      }
+    }
+    return state.cryptoPrices[key]?.midnightEur;
+  };
+  const btcMid = getMidnightFromCache('btc');
+  const ethMid = getMidnightFromCache('eth');
+  const btcChg = Number.isFinite(state.cryptoPrices.btc.changeToday)
+    ? state.cryptoPrices.btc.changeToday
+    : state.cryptoPrices.btc.change24h;
+  const ethChg = Number.isFinite(state.cryptoPrices.eth.changeToday)
+    ? state.cryptoPrices.eth.changeToday
+    : state.cryptoPrices.eth.change24h;
   let cryptoDavidJour = NaN;
-  if (Number.isFinite(btcPrice) && Number.isFinite(btcChg) && Number.isFinite(ethPrice) && Number.isFinite(ethChg)) {
-    const bVal = btcParts * btcPrice;
-    const eVal = ethParts * ethPrice;
-    cryptoDavidJour = (bVal - bVal / (1 + btcChg / 100)) + (eVal - eVal / (1 + ethChg / 100));
+  if (Number.isFinite(btcPrice) && Number.isFinite(ethPrice)) {
+    if (Number.isFinite(btcMid) && Number.isFinite(ethMid)) {
+      cryptoDavidJour = btcParts * (btcPrice - btcMid) + ethParts * (ethPrice - ethMid);
+    } else if (Number.isFinite(btcChg) && Number.isFinite(ethChg)) {
+      const bVal = btcParts * btcPrice;
+      const eVal = ethParts * ethPrice;
+      cryptoDavidJour = (bVal - bVal / (1 + btcChg / 100)) + (eVal - eVal / (1 + ethChg / 100));
+    }
   }
 
   const rawList = [
@@ -715,6 +736,29 @@ function renderEtfSidebarWidgets() {
 
 /* ==================== RENDERING: HERO HEADER ==================== */
 
+function updateHeroAthBadge({ ath, current, labelPrefix = 'ATH', fmtFn, fmtDiffFn }) {
+  const badge = document.getElementById('ath-badge');
+  const txt = document.getElementById('ath-text');
+  if (!badge || !txt || !Number.isFinite(ath) || ath <= 0 || !Number.isFinite(current)) return;
+
+  const diff = current - ath;
+  const distPct = ((current - ath) / ath) * 100;
+  const isAtAth = distPct >= -0.5;
+  badge.classList.remove('hidden');
+  badge.classList.toggle('at-ath', isAtAth);
+
+  if (isAtAth) {
+    txt.textContent = `ATH · ${fmtFn(ath)}`;
+    badge.title = `${labelPrefix} atteint (${fmtFn(ath)}) !`;
+  } else {
+    const toRecoverPct = current > 0 ? ((ath - current) / current) * 100 : 0;
+    const diffStr = fmtDiffFn ? fmtDiffFn(diff) : `${diff.toFixed(2).replace('.', ',')}`;
+    txt.textContent = `${labelPrefix} : ${fmtFn(ath)} · ${diffStr} (${formatPct(distPct, 1)})`;
+    badge.title = `${labelPrefix} : ${fmtFn(ath)} — il faudrait ${formatPct(toRecoverPct, 1)} pour retrouver ce plus haut.`;
+  }
+}
+window.updateHeroAthBadge = updateHeroAthBadge;
+
 function renderHeroHeader(portfolio, kv) {
   document.getElementById('breadcrumb-active').textContent = portfolio.name;
   document.getElementById('hero-title').textContent = portfolio.name;
@@ -765,21 +809,45 @@ function renderHeroHeader(portfolio, kv) {
   // PRU pill
   document.getElementById('hero-pru-value').textContent = formatEur(portfolio.pru, 2);
 
-  // ATH Badge (masqué pour Crypto et Immobilier)
+  // ATH Badge universel (tous les portefeuilles)
   const athBadge = document.getElementById('ath-badge');
   const athText = document.getElementById('ath-text');
-  const showAth = portfolio.id === 'david_global' || portfolio.id === 'david_bourse';
-  athBadge.classList.toggle('hidden', !showAth);
-  if (showAth) {
-    const ath = kv.BOURSE_DAVID_ATH;
-    const boursePv = kv.BOURSE_DAVID_PV;
-    const bourseBrut = kv.BOURSE_DAVID_BRUT;
-    if (Number.isFinite(ath) && ath > 0) {
-      const refVal = ath < bourseBrut * 0.7 ? boursePv : bourseBrut;
-      const distPct = ((refVal - ath) / ath) * 100;
-      athBadge.classList.toggle('at-ath', distPct >= -0.5);
-      athText.textContent = `ATH Bourse David : ${formatEur(ath, 0)} (${formatPct(distPct, 1)})`;
+  if (athBadge && athText) {
+    athBadge.classList.remove('hidden');
+    let athVal = NaN;
+    let refVal = portfolio.displayVal;
+    let athLabel = 'ATH';
+
+    if (portfolio.id === 'david_global' || portfolio.id === 'david_bourse') {
+      const ath = kv.BOURSE_DAVID_ATH;
+      const boursePv = kv.BOURSE_DAVID_PV;
+      const bourseBrut = kv.BOURSE_DAVID_BRUT;
+      if (Number.isFinite(ath) && ath > 0) {
+        athVal = ath;
+        refVal = ath < bourseBrut * 0.7 ? boursePv : bourseBrut;
+        athLabel = 'ATH Bourse';
+      }
+    } else if (portfolio.historyKey && Array.isArray(state.rawData?.history)) {
+      const histVals = state.rawData.history
+        .map((h) => Number(h.alloc?.[portfolio.historyKey] ?? h[portfolio.historyKey]))
+        .filter((v) => Number.isFinite(v) && v > 0);
+      if (histVals.length) {
+        athVal = Math.max(...histVals, Number.isFinite(portfolio.brut) ? portfolio.brut : 0);
+        refVal = Number.isFinite(portfolio.brut) ? portfolio.brut : portfolio.displayVal;
+        athLabel = 'ATH';
+      }
+    }
+
+    if (Number.isFinite(athVal) && athVal > 0 && Number.isFinite(refVal)) {
+      updateHeroAthBadge({
+        ath: athVal,
+        current: refVal,
+        labelPrefix: athLabel,
+        fmtFn: (v) => formatEur(v, 0),
+        fmtDiffFn: (d) => formatSignedEur(d, 0),
+      });
     } else {
+      athBadge.classList.remove('at-ath');
       athText.textContent = 'ATH : --';
     }
   }
@@ -891,6 +959,8 @@ function getCryptoCoinStats(coinId) {
     gain,
     gainPct,
     change24h: Number.isFinite(live.change24h) ? live.change24h : NaN,
+    midnightEur: Number.isFinite(live.midnightEur) ? live.midnightEur : NaN,
+    changeToday: Number.isFinite(live.changeToday) ? live.changeToday : NaN,
     weightPct: totVal > 0 ? (val / totVal) * 100 : 50,
   };
 }
@@ -1211,7 +1281,20 @@ function renderSupportHero(env) {
   if (state.taxModeNet && env.tax > 0) {
     document.getElementById('hero-tax-note').textContent = `Fiscalité estimée : ${formatEur(env.tax, 0)}`;
   }
-  document.getElementById('ath-text').textContent = `Période : ${state.period}`;
+  const envHistVals = (env.history || []).map((p) => Number(p.value)).filter((v) => Number.isFinite(v) && v > 0);
+  if (envHistVals.length) {
+    const envAth = Math.max(...envHistVals, Number.isFinite(currentVal) ? currentVal : 0);
+    updateHeroAthBadge({
+      ath: envAth,
+      current: currentVal,
+      labelPrefix: 'ATH',
+      fmtFn: (v) => formatEur(v, 0),
+      fmtDiffFn: (d) => formatSignedEur(d, 0),
+    });
+  } else {
+    document.getElementById('ath-badge')?.classList.remove('at-ath');
+    document.getElementById('ath-text').textContent = `Période : ${state.period}`;
+  }
 
   const dayPill = document.getElementById('hero-day-pill');
   const dayValEl = document.getElementById('hero-day-value');
@@ -3478,6 +3561,18 @@ async function fetchMacroSeries(macroId, period) {
 
   if (points.length) {
     state.macroHistoryCache[cacheKey] = points;
+    if (period === '1J' && (macroId === 'btc' || macroId === 'eth') && points.length >= 2) {
+      const m = new Date();
+      m.setHours(0, 0, 0, 0);
+      if (points[0].dateObj >= m) {
+        const midPrice = Number(points[0].value);
+        const curPrice = Number(state.cryptoPrices[macroId]?.eur ?? points[points.length - 1].value);
+        if (Number.isFinite(midPrice) && midPrice > 0 && Number.isFinite(curPrice)) {
+          state.cryptoPrices[macroId].midnightEur = midPrice;
+          state.cryptoPrices[macroId].changeToday = ((curPrice - midPrice) / midPrice) * 100;
+        }
+      }
+    }
   }
   return points;
 }
@@ -3705,7 +3800,48 @@ function renderMacroHero(macroId, points) {
   document.getElementById('hero-value').textContent = formatMacroValue(currentVal, meta);
   document.getElementById('hero-tax-note').classList.add('hidden');
   document.getElementById('ath-badge')?.classList.remove('hidden');
-  document.getElementById('ath-text').textContent = `Période : ${state.period}`;
+  {
+    const periodOrder = ['MAX', '3ANS', '1AN', 'YTD', '6M', '3M', '1M', '1S', '1J'];
+    let athVal = NaN;
+    let athLabel = `ATH (${state.period})`;
+    for (const pKey of periodOrder) {
+      const cached = state.macroHistoryCache?.[`${macroId}_${pKey}`];
+      if (Array.isArray(cached) && cached.length >= 2) {
+        const mx = Math.max(...cached.map((pt) => Number(pt.high ?? pt.value)).filter((v) => Number.isFinite(v) && v > 0));
+        if (Number.isFinite(mx) && mx > 0) {
+          athVal = mx;
+          athLabel = pKey === 'MAX' ? 'ATH' : `ATH (${pKey})`;
+          break;
+        }
+      }
+    }
+    const yMeta = meta.yahooSymbol ? state.relayMeta?.[meta.yahooSymbol] : null;
+    const wk52High = Number(yMeta?.fiftyTwoWeekHigh);
+    if (Number.isFinite(wk52High) && wk52High > 0 && (!Number.isFinite(athVal) || wk52High > athVal)) {
+      athVal = wk52High;
+      athLabel = 'Plus haut 52S';
+    }
+    if (!Number.isFinite(athVal) && Array.isArray(points) && points.length) {
+      athVal = Math.max(...points.map((pt) => Number(pt.high ?? pt.value)).filter((v) => Number.isFinite(v) && v > 0));
+    }
+    if (Number.isFinite(currentVal) && Number.isFinite(athVal) && currentVal > athVal) {
+      athVal = currentVal;
+    }
+    if (Number.isFinite(athVal) && athVal > 0 && Number.isFinite(currentVal)) {
+      const dec = meta.decimals ?? 2;
+      const unit = meta.unit ? ` ${meta.unit.trim()}` : '';
+      updateHeroAthBadge({
+        ath: athVal,
+        current: currentVal,
+        labelPrefix: athLabel,
+        fmtFn: (v) => formatMacroValue(v, meta),
+        fmtDiffFn: (d) => `${d >= 0 ? '+' : ''}${d.toFixed(dec).replace('.', ',')}${unit}`,
+      });
+    } else {
+      document.getElementById('ath-badge')?.classList.remove('at-ath');
+      document.getElementById('ath-text').textContent = `Période : ${state.period}`;
+    }
+  }
 
   // Légende visuelle élégante & colorée dans le bandeau uniquement pour l'Indice VIX
   const vixChipsEl = document.getElementById('crypto-hero-chips');
@@ -4714,12 +4850,14 @@ async function fetchCryptoPrices() {
     const json = await res.json();
     if (json.bitcoin) {
       state.cryptoPrices.btc = {
+        ...state.cryptoPrices.btc,
         eur: json.bitcoin.eur ?? null,
         change24h: json.bitcoin.eur_24h_change ?? null,
       };
     }
     if (json.ethereum) {
       state.cryptoPrices.eth = {
+        ...state.cryptoPrices.eth,
         eur: json.ethereum.eur ?? null,
         change24h: json.ethereum.eur_24h_change ?? null,
       };
@@ -8451,13 +8589,17 @@ function renderLiveWall() {
     return { label, sub, pct: st.pct, eur, last, sparkSvg };
   };
 
-  // Crypto live (même source & variation 24h que les widgets latéraux BTC / ETH)
+  // Crypto live (aligné sur minuit 00:00 heure locale pour être 100 % synchro avec le graphique 1J)
   const btcInfo = getCryptoCoinStats("btc");
   const ethInfo = getCryptoCoinStats("eth");
-  const btcPct = Number.isFinite(btcInfo.change24h) ? btcInfo.change24h : NaN;
-  const ethPct = Number.isFinite(ethInfo.change24h) ? ethInfo.change24h : NaN;
-  const btcEur = Number.isFinite(btcPct) && btcInfo.val > 0 ? btcInfo.val - btcInfo.val / (1 + btcPct / 100) : 0;
-  const ethEur = Number.isFinite(ethPct) && ethInfo.val > 0 ? ethInfo.val - ethInfo.val / (1 + ethPct / 100) : 0;
+  const btcPct = Number.isFinite(btcInfo.changeToday) ? btcInfo.changeToday : (Number.isFinite(btcInfo.change24h) ? btcInfo.change24h : NaN);
+  const ethPct = Number.isFinite(ethInfo.changeToday) ? ethInfo.changeToday : (Number.isFinite(ethInfo.change24h) ? ethInfo.change24h : NaN);
+  const btcEur = Number.isFinite(btcInfo.midnightEur) && btcInfo.parts > 0
+    ? btcInfo.parts * (btcInfo.price - btcInfo.midnightEur)
+    : (Number.isFinite(btcPct) && btcInfo.val > 0 ? btcInfo.val - btcInfo.val / (1 + btcPct / 100) : 0);
+  const ethEur = Number.isFinite(ethInfo.midnightEur) && ethInfo.parts > 0
+    ? ethInfo.parts * (ethInfo.price - ethInfo.midnightEur)
+    : (Number.isFinite(ethPct) && ethInfo.val > 0 ? ethInfo.val - ethInfo.val / (1 + ethPct / 100) : 0);
   const btcPts = state.macroHistoryCache["btc_1J"] || [];
   const ethPts = state.macroHistoryCache["eth_1J"] || [];
 
@@ -11544,15 +11686,11 @@ function toggleChartReplay(targetDurationMs = 3200, holdEndMs = 1600) {
       const yMeta = state?.relayMeta?.[sym] || {};
       const regPx = Number(yMeta.regularMarketPrice);
       const yPre = Number(yMeta.preMarketPrice);
-      const fPre = state?.finnhubPreQuote?.[sym];
       let prePx = NaN;
       let prePct = NaN;
       if (Number.isFinite(yPre) && yPre > 0 && (!Number.isFinite(regPx) || Math.abs(yPre - regPx) > 0.001)) {
         prePx = yPre;
         if (Number.isFinite(regPx) && regPx > 0) prePct = ((yPre - regPx) / regPx) * 100;
-      } else if (fPre && Number.isFinite(fPre.c) && fPre.c > 0 && Number.isFinite(fPre.pc) && fPre.pc > 0 && Math.abs(fPre.c - fPre.pc) > 0.001) {
-        prePx = fPre.c;
-        prePct = ((fPre.c - fPre.pc) / fPre.pc) * 100;
       }
       const dec = meta.decimals ?? 2;
       const unit = meta.unit || " $";
