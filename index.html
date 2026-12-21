@@ -24,7 +24,7 @@
     rel="stylesheet" />
 
   <!-- Stylesheet -->
-  <link rel="stylesheet" href="style.css?v=20261222x" />
+  <link rel="stylesheet" href="style.css?v=20261222y" />
 
   <!-- CDN Libraries: Apache ECharts, PapaParse, Lucide Icons -->
   <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js" defer></script>
@@ -32,7 +32,7 @@
   <script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js" defer></script>
   <script src="company_profiles.js?v=20261222r" defer></script>
   <script src="ta_academy.js?v=20261222r" defer></script>
-  <script src="app.js?v=20261222z" defer></script>
+  <script src="app.js?v=20261222za" defer></script>
 </head>
 
 <body>
@@ -374,6 +374,11 @@
               <span id="chart-replay-label">Replay</span>
             </button>
 
+            <button type="button" id="chart-ruler-btn" class="filter-chip"
+              title="Encadrer deux points du graphique pour mesurer la hausse ou la baisse (comme sur TradingView)">
+              <span>📏 Mesurer</span>
+            </button>
+
             <button type="button" id="chart-ta-overlay-btn" class="filter-chip"
               title="Tracer automatiquement Support, Résistance et Moyenne mobile directement sur la courbe simplifiée">
               <span>🎯 Zones AT</span>
@@ -392,7 +397,17 @@
         </div>
 
         <div id="replay-hud" class="replay-hud hidden" aria-live="polite"></div>
-        <div id="main-chart" class="main-chart-container" role="img" aria-label="Graphique d'évolution du patrimoine">
+        <div id="ruler-hud" class="ruler-hud hidden" aria-live="polite"></div>
+        <div class="main-chart-stage">
+          <div id="main-chart" class="main-chart-container" role="img" aria-label="Graphique d'évolution du patrimoine">
+          </div>
+          <div id="chart-ruler-overlay" class="chart-ruler-overlay hidden" aria-hidden="true">
+            <div id="chart-ruler-box" class="chart-ruler-box hidden">
+              <div id="chart-ruler-tag" class="chart-ruler-tag"></div>
+            </div>
+            <div id="chart-ruler-anchor-a" class="chart-ruler-dot hidden"></div>
+            <div id="chart-ruler-anchor-b" class="chart-ruler-dot hidden"></div>
+          </div>
         </div>
         <div id="tv-advanced-chart" class="tv-advanced-chart-container hidden"></div>
       </section>

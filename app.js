@@ -11606,3 +11606,333 @@ function toggleChartReplay(targetDurationMs = 3200, holdEndMs = 1600) {
   });
   setInterval(window.updateHeroMarketStatus, 30000);
 })();
+
+/* ==================== TRADINGVIEW-STYLE RULER (MESURER) ==================== */
+(() => {
+  const ruler = {
+    active: false,
+    idxA: null,
+    idxB: null,
+    locked: false,
+    boundZr: null,
+    boundChartKey: null,
+  };
+
+  function getEls() {
+    return {
+      btn: document.getElementById("chart-ruler-btn"),
+      hud: document.getElementById("ruler-hud"),
+      stage: document.querySelector(".main-chart-stage"),
+      overlay: document.getElementById("chart-ruler-overlay"),
+      box: document.getElementById("chart-ruler-box"),
+      tag: document.getElementById("chart-ruler-tag"),
+      dotA: document.getElementById("chart-ruler-anchor-a"),
+      dotB: document.getElementById("chart-ruler-anchor-b"),
+    };
+  }
+
+  function formatRulerValue(v) {
+    if (!Number.isFinite(v)) return "—";
+    if (state?.selectedMacroId && typeof MACRO_META !== "undefined" && MACRO_META[state.selectedMacroId]) {
+      return formatMacroValue(v, MACRO_META[state.selectedMacroId]);
+    }
+    return formatEur(v, 0);
+  }
+
+  function formatRulerDelta(diff) {
+    if (!Number.isFinite(diff)) return "—";
+    const sign = diff >= 0 ? "+" : "";
+    if (state?.selectedMacroId && typeof MACRO_META !== "undefined" && MACRO_META[state.selectedMacroId]) {
+      const meta = MACRO_META[state.selectedMacroId];
+      const dec = meta.decimals ?? 2;
+      const unit = meta.unit ? ` ${meta.unit.trim()}` : "";
+      return `${sign}${diff.toFixed(dec).replace(".", ",")}${unit}`;
+    }
+    return formatSignedEur(diff, 0);
+  }
+
+  function extractSeriesFromMainChart() {
+    const chart = state?.charts?.main;
+    if (!chart) return null;
+    let opt = null;
+    try {
+      opt = chart.getOption();
+    } catch (_e) {
+      return null;
+    }
+    if (!opt || !opt.xAxis || !opt.xAxis.length || !opt.series || !opt.series.length) return null;
+    const xData = opt.xAxis[0].data || [];
+    if (xData.length < 2) return null;
+
+    const primary = opt.series.find((s) => s.type === "candlestick") || opt.series[0];
+    if (!primary || !Array.isArray(primary.data)) return null;
+
+    const vals = primary.data.map((pt) => {
+      if (pt === null || pt === undefined) return NaN;
+      if (typeof pt === "number") return pt;
+      if (Array.isArray(pt)) {
+        if (primary.type === "candlestick") return Number(pt[1]);
+        return Number(pt[pt.length - 1]);
+      }
+      if (typeof pt === "object") {
+        if (Array.isArray(pt.value)) {
+          return primary.type === "candlestick" ? Number(pt.value[1]) : Number(pt.value[pt.value.length - 1]);
+        }
+        return Number(pt.value);
+      }
+      return NaN;
+    });
+
+    if (vals.filter((v) => Number.isFinite(v)).length < 2) return null;
+    return { xData, vals, chart };
+  }
+
+  function nearestValidIndex(vals, rawIdx) {
+    if (!vals.length) return null;
+    let i = Math.max(0, Math.min(vals.length - 1, Math.round(rawIdx)));
+    if (Number.isFinite(vals[i])) return i;
+    for (let d = 1; d < vals.length; d++) {
+      if (i - d >= 0 && Number.isFinite(vals[i - d])) return i - d;
+      if (i + d < vals.length && Number.isFinite(vals[i + d])) return i + d;
+    }
+    return null;
+  }
+
+  function getIndexFromEvent(evt) {
+    const data = extractSeriesFromMainChart();
+    if (!data) return null;
+    const { chart, vals } = data;
+    const px = [evt.offsetX, evt.offsetY];
+    let pt = null;
+    try {
+      pt = chart.convertFromPixel({ seriesIndex: 0 }, px);
+    } catch (_e) {
+      return null;
+    }
+    if (!pt || !Number.isFinite(pt[0])) return null;
+    return nearestValidIndex(vals, pt[0]);
+  }
+
+  function hideBoxOnly() {
+    const { box, dotA, dotB } = getEls();
+    if (box) box.classList.add("hidden");
+    if (dotA) dotA.classList.add("hidden");
+    if (dotB) dotB.classList.add("hidden");
+  }
+
+  function renderHintHud(msg) {
+    const { hud } = getEls();
+    if (!hud) return;
+    hud.className = "ruler-hud";
+    hud.innerHTML = `
+      <span>📏 <strong>Mode Mesure</strong> — ${msg}</span>
+      <span class="ruler-hud-actions">
+        <button type="button" class="ruler-mini-btn" data-ruler-action="close">Fermer</button>
+      </span>
+    `;
+  }
+
+  function renderRuler() {
+    const { overlay, box, tag, dotA, dotB, hud } = getEls();
+    if (!ruler.active || !overlay || !box || !tag || !dotA || !dotB || !hud) return;
+
+    const data = extractSeriesFromMainChart();
+    if (!data) return;
+    const { xData, vals, chart } = data;
+
+    if (ruler.idxA === null) {
+      overlay.classList.remove("hidden");
+      hideBoxOnly();
+      renderHintHud("cliquez sur le point de départ, puis sur le point d'arrivée.");
+      return;
+    }
+
+    const iA = nearestValidIndex(vals, ruler.idxA);
+    if (iA === null) return;
+    const pA = chart.convertToPixel({ seriesIndex: 0 }, [iA, vals[iA]]);
+    if (!pA || !Number.isFinite(pA[0]) || !Number.isFinite(pA[1])) return;
+
+    overlay.classList.remove("hidden");
+    dotA.style.left = `${pA[0]}px`;
+    dotA.style.top = `${pA[1]}px`;
+    dotA.className = "chart-ruler-dot";
+
+    if (ruler.idxB === null) {
+      box.classList.add("hidden");
+      dotB.classList.add("hidden");
+      renderHintHud(`départ fixé (${escapeHtml(String(xData[iA] ?? ""))} · <strong>${escapeHtml(formatRulerValue(vals[iA]))}</strong>). Cliquez sur le point d'arrivée.`);
+      return;
+    }
+
+    const iB = nearestValidIndex(vals, ruler.idxB);
+    if (iB === null) return;
+
+    const startIdx = Math.min(iA, iB);
+    const endIdx = Math.max(iA, iB);
+    const vStart = vals[startIdx];
+    const vEnd = vals[endIdx];
+    const pStart = chart.convertToPixel({ seriesIndex: 0 }, [startIdx, vStart]);
+    const pEnd = chart.convertToPixel({ seriesIndex: 0 }, [endIdx, vEnd]);
+    if (!pStart || !pEnd || !Number.isFinite(pStart[0]) || !Number.isFinite(pEnd[0])) return;
+
+    const diff = vEnd - vStart;
+    const pct = vStart !== 0 ? (diff / Math.abs(vStart)) * 100 : 0;
+    const isUp = diff >= 0;
+    const cls = isUp ? "up" : "down";
+
+    let minV = Infinity;
+    let maxV = -Infinity;
+    for (let k = startIdx; k <= endIdx; k++) {
+      if (Number.isFinite(vals[k])) {
+        if (vals[k] < minV) minV = vals[k];
+        if (vals[k] > maxV) maxV = vals[k];
+      }
+    }
+
+    const pHigh = chart.convertToPixel({ seriesIndex: 0 }, [startIdx, maxV]);
+    const pLow = chart.convertToPixel({ seriesIndex: 0 }, [startIdx, minV]);
+    const boxLeft = Math.min(pStart[0], pEnd[0]);
+    const boxWidth = Math.max(2, Math.abs(pEnd[0] - pStart[0]));
+    const boxTop = Number.isFinite(pHigh?.[1]) && Number.isFinite(pLow?.[1])
+      ? Math.min(pHigh[1], pLow[1])
+      : Math.min(pStart[1], pEnd[1]);
+    const boxHeight = Number.isFinite(pHigh?.[1]) && Number.isFinite(pLow?.[1])
+      ? Math.max(24, Math.abs(pLow[1] - pHigh[1]))
+      : Math.max(24, Math.abs(pEnd[1] - pStart[1]));
+
+    box.className = `chart-ruler-box ${cls}`;
+    box.style.left = `${boxLeft}px`;
+    box.style.top = `${boxTop}px`;
+    box.style.width = `${boxWidth}px`;
+    box.style.height = `${boxHeight}px`;
+
+    dotA.className = `chart-ruler-dot ${cls}`;
+    dotB.style.left = `${pEnd[0]}px`;
+    dotB.style.top = `${pEnd[1]}px`;
+    dotB.className = `chart-ruler-dot ${cls}`;
+
+    const sign = pct >= 0 ? "+" : "";
+    const pctStr = `${sign}${pct.toFixed(2).replace(".", ",")} %`;
+    const nbPts = endIdx - startIdx + 1;
+    const lblStart = String(xData[startIdx] ?? "");
+    const lblEnd = String(xData[endIdx] ?? "");
+
+    tag.innerHTML = `<div style="color:${isUp ? "#34D399" : "#F87171"};font-weight:700;">${escapeHtml(pctStr)}</div><div>${escapeHtml(formatRulerDelta(diff))}</div><div style="font-size:10px;color:#94A3B8;">${nbPts} pt${nbPts > 1 ? "s" : ""}</div>`;
+
+    hud.className = `ruler-hud ${cls}`;
+    hud.innerHTML = `
+      <span>📏 <strong>${escapeHtml(lblStart)}</strong> → <strong>${escapeHtml(lblEnd)}</strong></span>
+      <span class="ruler-delta ${cls}">${escapeHtml(formatRulerDelta(diff))} (${escapeHtml(pctStr)})</span>
+      <span class="ruler-hud-meta">Départ ${escapeHtml(formatRulerValue(vStart))} → Arrivée ${escapeHtml(formatRulerValue(vEnd))} · Plage ${escapeHtml(formatRulerValue(minV))}–${escapeHtml(formatRulerValue(maxV))} · ${nbPts} pt${nbPts > 1 ? "s" : ""}</span>
+      <span class="ruler-hud-actions">
+        <button type="button" class="ruler-mini-btn" data-ruler-action="reset">Nouvelle mesure</button>
+        <button type="button" class="ruler-mini-btn" data-ruler-action="close">✕</button>
+      </span>
+    `;
+  }
+
+  function unbindZr() {
+    if (ruler.boundZr) {
+      try {
+        ruler.boundZr.off("click", onZrClick);
+        ruler.boundZr.off("mousemove", onZrMove);
+      } catch (_e) {}
+      ruler.boundZr = null;
+    }
+  }
+
+  function bindZr() {
+    const chart = state?.charts?.main;
+    if (!chart) return;
+    const zr = chart.getZr();
+    if (ruler.boundZr === zr) return;
+    unbindZr();
+    ruler.boundZr = zr;
+    zr.on("click", onZrClick);
+    zr.on("mousemove", onZrMove);
+    chart.on("datazoom", () => { if (ruler.active) renderRuler(); });
+  }
+
+  function onZrClick(evt) {
+    if (!ruler.active) return;
+    const idx = getIndexFromEvent(evt);
+    if (idx === null) return;
+    if (ruler.idxA === null || ruler.locked) {
+      ruler.idxA = idx;
+      ruler.idxB = null;
+      ruler.locked = false;
+    } else {
+      ruler.idxB = idx;
+      ruler.locked = true;
+    }
+    renderRuler();
+  }
+
+  function onZrMove(evt) {
+    if (!ruler.active || ruler.idxA === null || ruler.locked) return;
+    const idx = getIndexFromEvent(evt);
+    if (idx === null) return;
+    ruler.idxB = idx;
+    renderRuler();
+  }
+
+  function setRulerActive(on) {
+    const { btn, hud, stage, overlay } = getEls();
+    ruler.active = Boolean(on);
+    ruler.idxA = null;
+    ruler.idxB = null;
+    ruler.locked = false;
+    if (btn) btn.classList.toggle("active", ruler.active);
+    if (stage) stage.classList.toggle("ruler-active", ruler.active);
+    if (ruler.active) {
+      ruler.boundChartKey = `${state?.selectedMacroId || state?.selectedPortfolioId}_${state?.period}`;
+      if (typeof stopChartReplay === "function") stopChartReplay(false);
+      bindZr();
+      renderRuler();
+    } else {
+      unbindZr();
+      if (overlay) overlay.classList.add("hidden");
+      if (hud) hud.classList.add("hidden");
+      hideBoxOnly();
+    }
+  }
+
+  function initRuler() {
+    const { btn, hud } = getEls();
+    if (!btn) return;
+    btn.addEventListener("click", () => setRulerActive(!ruler.active));
+    if (hud) {
+      hud.addEventListener("click", (e) => {
+        const actBtn = e.target.closest("[data-ruler-action]");
+        if (!actBtn) return;
+        const act = actBtn.getAttribute("data-ruler-action");
+        if (act === "close") setRulerActive(false);
+        if (act === "reset") {
+          ruler.idxA = null;
+          ruler.idxB = null;
+          ruler.locked = false;
+          renderRuler();
+        }
+      });
+    }
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && ruler.active) setRulerActive(false);
+    });
+    window.addEventListener("resize", () => {
+      if (ruler.active) setTimeout(renderRuler, 60);
+    });
+    setInterval(() => {
+      if (!ruler.active) return;
+      const curKey = `${state?.selectedMacroId || state?.selectedPortfolioId}_${state?.period}`;
+      if (ruler.boundChartKey && ruler.boundChartKey !== curKey) {
+        setRulerActive(false);
+      }
+    }, 350);
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initRuler);
+  } else {
+    initRuler();
+  }
+})();
