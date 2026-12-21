@@ -4344,19 +4344,6 @@ function renderMacroInsightsPanel(macroId, points) {
 
   if (state.lastTvWidgetKey !== widgetKey) {
     state.lastTvWidgetKey = widgetKey;
-    if (document.getElementById("tv-symbol-info-widget")) {
-      injectTvWidget(
-        "tv-symbol-info-widget",
-        "https://s3.tradingview.com/external-embedding/embed-widget-symbol-info.js",
-        {
-          symbol: taSym,
-          width: "100%",
-          locale: "fr",
-          colorTheme: "dark",
-          isTransparent: true,
-        }
-      );
-    }
     injectTvWidget(
       "tv-ta-widget",
       "https://s3.tradingview.com/external-embedding/embed-widget-technical-analysis.js",
@@ -12855,4 +12842,192 @@ function toggleChartReplay(targetDurationMs = 3200, holdEndMs = 1600) {
   }
   document.addEventListener("click", () => setTimeout(refreshAllNew, 140));
   setInterval(renderRealRateCard, 15000);
+})();
+
+
+/* ==================== HERO STOCK 5-PILLS & PULL-TO-REFRESH ==================== */
+(() => {
+  // 1) 5 mini-pastilles fondamentaux dans le bandeau du haut (actions uniquement)
+  const kpiCache = {};
+
+  function fmtMcap(mlnUsd) {
+    const n = Number(mlnUsd);
+    if (!Number.isFinite(n) || n <= 0) return "";
+    if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2).replace(".", ",")} T$`;
+    if (n >= 1_000) return `${(n / 1_000).toFixed(0)} Mrd$`;
+    return `${n.toFixed(0)} M$`;
+  }
+
+  function renderPills(el, d) {
+    const pills = [];
+    if (d.nextEarn) pills.push(`<span class="hsk-pill">📅 Résultats <strong>${escapeHtml(d.nextEarn)}</strong></span>`);
+    if (Number.isFinite(d.eps)) pills.push(`<span class="hsk-pill">EPS <strong>${d.eps.toFixed(2).replace(".", ",")} $</strong></span>`);
+    if (d.mcap) pills.push(`<span class="hsk-pill">Cap. <strong>${escapeHtml(d.mcap)}</strong></span>`);
+    if (Number.isFinite(d.div) && d.div > 0) pills.push(`<span class="hsk-pill">Div. <strong>${d.div.toFixed(2).replace(".", ",")} %</strong></span>`);
+    if (Number.isFinite(d.pe) && d.pe > 0) pills.push(`<span class="hsk-pill">P/E <strong>${d.pe.toFixed(1).replace(".", ",")}</strong></span>`);
+    if (!pills.length) {
+      el.classList.add("hidden");
+      el.innerHTML = "";
+      return;
+    }
+    el.classList.remove("hidden");
+    el.innerHTML = pills.join("");
+  }
+
+  window.updateHeroStockKpis = async (macroId) => {
+    const el = document.getElementById("hero-stock-kpis");
+    if (!el) return;
+    if (!macroId || typeof MACRO_META === "undefined" || !MACRO_META[macroId]) {
+      el.classList.add("hidden");
+      el.innerHTML = "";
+      return;
+    }
+    const meta = MACRO_META[macroId];
+    const sym = String(meta.yahooSymbol || "");
+    const isStock = Boolean(meta.isTop10Stock) || (sym && !sym.startsWith("^") && !sym.includes("=") && !sym.endsWith(".PA") && !sym.endsWith(".MI") && !sym.endsWith("-EUR") && !sym.includes("BTC") && !sym.includes("ETH"));
+    if (!isStock) {
+      el.classList.add("hidden");
+      el.innerHTML = "";
+      return;
+    }
+
+    const fKey = (localStorage.getItem("patrimoine_finnhub_key_v1") || "").trim();
+    if (!fKey) {
+      el.classList.add("hidden");
+      return;
+    }
+
+    const cleanSym = sym.replace("-", ".");
+    if (kpiCache[cleanSym] && Date.now() - kpiCache[cleanSym].ts < 15 * 60 * 1000) {
+      renderPills(el, kpiCache[cleanSym].data);
+      return;
+    }
+
+    try {
+      const [profR, metR, earnR] = await Promise.all([
+        fetch(`https://finnhub.io/api/v1/stock/profile2?symbol=${encodeURIComponent(cleanSym)}&token=${encodeURIComponent(fKey)}`),
+        fetch(`https://finnhub.io/api/v1/stock/metric?symbol=${encodeURIComponent(cleanSym)}&metric=all&token=${encodeURIComponent(fKey)}`),
+        fetch(`https://finnhub.io/api/v1/calendar/earnings?symbol=${encodeURIComponent(cleanSym)}&from=${new Date().toISOString().slice(0, 10)}&to=${new Date(Date.now() + 120 * 86400000).toISOString().slice(0, 10)}&token=${encodeURIComponent(fKey)}`),
+      ]);
+      const prof = profR.ok ? await profR.json() : {};
+      const met = metR.ok ? (await metR.json())?.metric || {} : {};
+      const earnJson = earnR.ok ? await earnR.json() : {};
+      const upcoming = (earnJson?.earningsCalendar || []).sort((a, b) => String(a.date).localeCompare(String(b.date)))[0];
+      let nextEarn = "";
+      if (upcoming?.date) {
+        try {
+          const dt = new Date(upcoming.date + "T12:00:00");
+          nextEarn = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short" }).format(dt);
+        } catch (_e) {
+          nextEarn = upcoming.date;
+        }
+      }
+      const data = {
+        nextEarn,
+        eps: Number(met.epsTTM ?? met.epsBasicExclExtraItemsTTM),
+        mcap: fmtMcap(prof.marketCapitalization),
+        div: Number(met.dividendYieldIndicatedAnnual),
+        pe: Number(met.peBasicExclExtraTTM ?? met.peTTM),
+      };
+      kpiCache[cleanSym] = { ts: Date.now(), data };
+      if (state?.selectedMacroId === macroId) renderPills(el, data);
+    } catch (_e) {
+      el.classList.add("hidden");
+    }
+  };
+
+  let lastKpiId = "__init__";
+  setInterval(() => {
+    const cur = state?.selectedMacroId || null;
+    if (cur !== lastKpiId) {
+      lastKpiId = cur;
+      window.updateHeroStockKpis(cur);
+    }
+  }, 300);
+
+  // 2) Pull-to-refresh tactile (smartphone / iPad)
+  function initPullToRefresh() {
+    const ind = document.getElementById("ptr-indicator");
+    const icon = document.getElementById("ptr-icon");
+    const txt = document.getElementById("ptr-text");
+    if (!ind) return;
+
+    let startY = 0;
+    let pulling = false;
+    let refreshing = false;
+    const THRESHOLD = 78;
+
+    const isAtTop = () => {
+      const mc = document.querySelector(".main-content");
+      const winTop = (window.scrollY || document.documentElement.scrollTop || 0) <= 2;
+      const mcTop = !mc || mc.scrollTop <= 2;
+      return winTop && mcTop;
+    };
+
+    const setIndicator = (y, label, sym, isRef = false) => {
+      ind.classList.toggle("visible", y > 8 || isRef);
+      ind.classList.toggle("refreshing", isRef);
+      ind.style.transform = `translate(-50%, ${Math.min(26, y - 54)}px)`;
+      if (icon) icon.textContent = sym;
+      if (txt) txt.textContent = label;
+    };
+
+    document.addEventListener("touchstart", (e) => {
+      if (refreshing || e.touches.length !== 1) return;
+      if (e.target.closest?.(".card-fullscreen, #live-wall-modal, .ta-modal, .media-hub")) return;
+      if (!isAtTop()) return;
+      startY = e.touches[0].clientY;
+      pulling = true;
+    }, { passive: true });
+
+    document.addEventListener("touchmove", (e) => {
+      if (!pulling || refreshing) return;
+      const dy = e.touches[0].clientY - startY;
+      if (dy <= 0) {
+        setIndicator(0, "Tirer pour actualiser", "↓", false);
+        return;
+      }
+      if (dy > 12) {
+        if (dy >= THRESHOLD) {
+          setIndicator(dy * 0.65, "Relâcher pour actualiser", "↻", false);
+        } else {
+          setIndicator(dy * 0.65, "Tirer pour actualiser", "↓", false);
+        }
+      }
+    }, { passive: true });
+
+    document.addEventListener("touchend", async (e) => {
+      if (!pulling || refreshing) return;
+      pulling = false;
+      const endY = e.changedTouches[0]?.clientY || startY;
+      const dy = endY - startY;
+      if (dy < THRESHOLD) {
+        ind.classList.remove("visible");
+        ind.style.transform = "translate(-50%, -80px)";
+        return;
+      }
+      refreshing = true;
+      setIndicator(82, "Actualisation en cours…", "↻", true);
+      try {
+        const tasks = [];
+        if (typeof refreshAllData === "function") tasks.push(refreshAllData());
+        if (typeof fetchCryptoPrices === "function") tasks.push(fetchCryptoPrices());
+        if (state?.selectedMacroId && typeof loadMacroChart === "function") {
+          tasks.push(loadMacroChart(state.selectedMacroId));
+        }
+        await Promise.allSettled(tasks);
+      } catch (_e) {}
+      setTimeout(() => {
+        refreshing = false;
+        ind.classList.remove("visible", "refreshing");
+        ind.style.transform = "translate(-50%, -80px)";
+      }, 380);
+    }, { passive: true });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initPullToRefresh);
+  } else {
+    initPullToRefresh();
+  }
 })();

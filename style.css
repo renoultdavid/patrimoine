@@ -4585,6 +4585,75 @@ html, body {
   font-size: 12px;
 }
 
+/* ==================== HERO STOCK 5-PILL STRIP (FINNHUB) ==================== */
+.hero-stock-kpis {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.hero-stock-kpis.hidden {
+  display: none !important;
+}
+
+.hsk-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  backdrop-filter: blur(8px);
+  font-size: 11px;
+  color: #CBD5E1;
+  white-space: nowrap;
+}
+
+.hsk-pill strong {
+  font-family: 'JetBrains Mono', monospace;
+  color: #F8FAFC;
+  font-weight: 700;
+}
+
+/* ==================== PULL-TO-REFRESH (SMARTPHONE / IPAD) ==================== */
+.ptr-indicator {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  transform: translate(-50%, -80px);
+  z-index: 9999;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(11, 15, 23, 0.94);
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  color: #E0F2FE;
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  opacity: 0;
+  transition: transform 0.2s ease, opacity 0.2s ease;
+}
+
+.ptr-indicator.visible {
+  opacity: 1;
+}
+
+.ptr-indicator.refreshing #ptr-icon {
+  display: inline-block;
+  animation: ptrSpin 0.8s linear infinite;
+}
+
+@keyframes ptrSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
 .live-tl-empty {
   grid-column: 1 / -1;
   padding: 14px;

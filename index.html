@@ -24,7 +24,7 @@
     rel="stylesheet" />
 
   <!-- Stylesheet -->
-  <link rel="stylesheet" href="style.css?v=20261222zd" />
+  <link rel="stylesheet" href="style.css?v=20261222ze" />
 
   <!-- CDN Libraries: Apache ECharts, PapaParse, Lucide Icons -->
   <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js" defer></script>
@@ -32,10 +32,16 @@
   <script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js" defer></script>
   <script src="company_profiles.js?v=20261222r" defer></script>
   <script src="ta_academy.js?v=20261222r" defer></script>
-  <script src="app.js?v=20261222zt" defer></script>
+  <script src="app.js?v=20261222zv" defer></script>
 </head>
 
 <body>
+  <!-- Pull-to-refresh indicator (mobile / iPad) -->
+  <div id="ptr-indicator" class="ptr-indicator" aria-live="polite">
+    <span id="ptr-icon">↓</span>
+    <span id="ptr-text">Tirer pour actualiser</span>
+  </div>
+
   <!-- Mobile Sidebar Backdrop -->
   <div id="sidebar-backdrop" class="sidebar-backdrop" aria-hidden="true"></div>
 
@@ -311,6 +317,8 @@
                 <span id="hero-pru-value" class="tabular-nums">--</span>
               </div>
             </div>
+            <!-- 5 mini-pastilles fondamentaux Finnhub (actions uniquement) -->
+            <div id="hero-stock-kpis" class="hero-stock-kpis hidden" aria-label="Indicateurs clés de l'action"></div>
           </div>
 
           <div id="hero-stock-typewriter" class="hero-stock-typewriter hidden" aria-live="polite">
@@ -415,10 +423,6 @@
       <!-- Dedicated Pro Market Panel (visible on Indices & Macro / ETFs pages) -->
       <section id="macro-insights-panel" class="macro-insights-panel hidden"
         aria-label="Analyse technique et informations marché">
-        <!-- TradingView Symbol Info (live Market Open / Pre-market / EPS / P/E / Cap.) -->
-        <div class="card sub-card" style="margin-bottom: 14px; padding: 10px 14px;">
-          <div id="tv-symbol-info-widget" class="tv-widget-container" style="min-height: 155px;"></div>
-        </div>
         <div class="insights-charts-grid">
           <div class="card sub-card">
             <div class="sub-card-header">
