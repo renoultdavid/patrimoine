@@ -8039,7 +8039,9 @@ function renderPvEvolutionChart() {
     scope === "ALL_BOURSE"
       ? withBen.filter((s) => {
           const cat = normalizeCategoryKey(s.category, s.name);
-          return cat === "actions" || s.name.toLowerCase().includes("pea") || s.name.toLowerCase().includes("av ") || s.name.toLowerCase().includes("per");
+          const nm = String(s.name || "").toLowerCase();
+          if (nm.includes("fonds euro") || nm.includes("scpi") || nm.includes("livret") || nm.includes("or ") || nm.includes("gold") || nm.includes("btc") || nm.includes("eth")) return false;
+          return cat === "actions" || nm.includes("pea") || nm.includes("sp5") || nm.includes("world") || nm.includes("émerg") || nm.includes("emerg");
         })
       : withBen.filter((s) => s.name === scope);
 
@@ -8063,6 +8065,22 @@ function renderPvEvolutionChart() {
   const brutVals = series.map((p) => Math.round(p.brut));
   const taxVals = series.map((p) => Math.round(p.tax));
   const netVals = series.map((p) => Math.round(p.brut - p.tax));
+
+  // Ajoute le point en direct "Aujourd'hui" pour ALL_BOURSE afin d'aligner le graphique avec le bandeau du haut
+  if (scope === "ALL_BOURSE") {
+    const pBourse = computePortfolios().find((p) => p.id === "david_bourse");
+    if (pBourse && Number.isFinite(pBourse.pvBrut)) {
+      const liveBrut = Math.round(pBourse.pvBrut);
+      const lastHBrut = brutVals[brutVals.length - 1] || 1;
+      const lastHTax = taxVals[taxVals.length - 1] || 0;
+      const effRate = lastHBrut > 0 ? Math.min(0.32, Math.max(0.15, lastHTax / lastHBrut)) : 0.172;
+      const liveTax = Math.round(Math.max(0, liveBrut * effRate));
+      labels.push("Aujourd'hui");
+      brutVals.push(liveBrut);
+      taxVals.push(liveTax);
+      netVals.push(liveBrut - liveTax);
+    }
+  }
 
   const lastBrut = brutVals[brutVals.length - 1];
   const lastTax = taxVals[taxVals.length - 1];
