@@ -387,7 +387,7 @@ function buildPortfolios(data) {
       brut: davidGlobalBrut,
       pru: davidGlobalPru,
       pv: davidGlobalPvBrut,
-      jour: bourseDavidJour,
+      jour: bourseDavidJour + (Number.isFinite(cryptoDavidJour) ? cryptoDavidJour : 0),
       tax: davidGlobalTax,
       taxNote: '17,2 % PS (PEA/AV) + 31,4 % PFU Crypto',
       historyKey: 'david',
@@ -4344,6 +4344,19 @@ function renderMacroInsightsPanel(macroId, points) {
 
   if (state.lastTvWidgetKey !== widgetKey) {
     state.lastTvWidgetKey = widgetKey;
+    if (document.getElementById("tv-symbol-info-widget")) {
+      injectTvWidget(
+        "tv-symbol-info-widget",
+        "https://s3.tradingview.com/external-embedding/embed-widget-symbol-info.js",
+        {
+          symbol: taSym,
+          width: "100%",
+          locale: "fr",
+          colorTheme: "dark",
+          isTransparent: true,
+        }
+      );
+    }
     injectTvWidget(
       "tv-ta-widget",
       "https://s3.tradingview.com/external-embedding/embed-widget-technical-analysis.js",
@@ -5792,6 +5805,19 @@ function renderTvHeatmap(type = "stock") {
         isMonoSize: false,
         width: "100%",
         height: "100%",
+      }
+    );
+  } else if (type === "forex") {
+    injectTvWidget(
+      "tv-heatmap-widget",
+      "https://s3.tradingview.com/external-embedding/embed-widget-forex-heat-map.js",
+      {
+        width: "100%",
+        height: "100%",
+        currencies: ["EUR", "USD", "JPY", "GBP", "CHF", "AUD", "CAD", "NZD"],
+        isTransparent: true,
+        colorTheme: "dark",
+        locale: "fr",
       }
     );
   } else if (type === "crypto") {
@@ -8963,6 +8989,9 @@ async function refreshLiveWallData() {
     try { await fetchCryptoPrices(); } catch (_) {}
   }
   renderLiveWall();
+  if (typeof renderAll === "function" && state.rawData) {
+    renderSidebar(buildPortfolios(state.rawData));
+  }
   if (typeof window.initAndLoadLiveTimeline === "function") {
     window.initAndLoadLiveTimeline(true);
   }
@@ -10251,6 +10280,11 @@ function toggleChartReplay(targetDurationMs = 3200, holdEndMs = 1600) {
       title: "🌡️ Pente des taux US (10 ans − 3 mois)",
       body: "Différence entre le rendement des obligations US à 10 ans (^TNX) et à 3 mois (^IRX). Normalement positive (le long terme rapporte plus). Quand elle passe sous 0 (zone rouge), la courbe est « inversée ».",
       tip: "Historiquement, l'inversion signale une politique monétaire très restrictive ; le retour au-dessus de 0 accompagne souvent les grands virages économiques.",
+    },
+    realrate: {
+      title: "⚖️ Taux réel US 10 ans (ce que l'obligation rapporte vraiment)",
+      body: "Si un placement « sans risque » (obligation US 10 ans) rapporte 4,5 % mais que l'inflation attendue est de 2,35 %, votre gain réel de pouvoir d'achat n'est que de +2,15 %. C'est ce chiffre que regardent les gérants pour décider entre cash/obligations, Tech et Or.",
+      tip: "En clair : > +2 % = le sans-risque est très rémunérateur (pression sur la Tech et l'Or) · 0 % à +1,5 % = zone neutre · < 0 % = l'inflation grignote l'argent qui dort (très favorable aux Actions, à l'Or et à l'Immobilier).",
     },
   };
 

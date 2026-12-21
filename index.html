@@ -32,7 +32,7 @@
   <script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js" defer></script>
   <script src="company_profiles.js?v=20261222r" defer></script>
   <script src="ta_academy.js?v=20261222r" defer></script>
-  <script src="app.js?v=20261222zq" defer></script>
+  <script src="app.js?v=20261222zt" defer></script>
 </head>
 
 <body>
@@ -415,6 +415,10 @@
       <!-- Dedicated Pro Market Panel (visible on Indices & Macro / ETFs pages) -->
       <section id="macro-insights-panel" class="macro-insights-panel hidden"
         aria-label="Analyse technique et informations marché">
+        <!-- TradingView Symbol Info (live Market Open / Pre-market / EPS / P/E / Cap.) -->
+        <div class="card sub-card" style="margin-bottom: 14px; padding: 10px 14px;">
+          <div id="tv-symbol-info-widget" class="tv-widget-container" style="min-height: 155px;"></div>
+        </div>
         <div class="insights-charts-grid">
           <div class="card sub-card">
             <div class="sub-card-header">
@@ -1130,6 +1134,7 @@
                   <button type="button" class="period-btn active" data-heatmap="stock">🇺🇸 S&amp;P 500</button>
                   <button type="button" class="period-btn" data-heatmap="etf">🌍 ETF</button>
                   <button type="button" class="period-btn" data-heatmap="crypto">₿ Crypto</button>
+                  <button type="button" class="period-btn" data-heatmap="forex">💱 Forex</button>
                 </div>
                 <button type="button" id="heatmap-fs-btn" class="fs-toggle-btn" title="Ouvrir la Heatmap en plein écran" aria-label="Plein écran Heatmap">
                   <i data-lucide="maximize-2"></i>
@@ -1433,6 +1438,7 @@
                 <div class="sub-card-header">
                   <div class="pro-title-row">
                     <h4>⚖️ Taux réel US 10 ans (US10Y − Inflation attendue)</h4>
+                    <button type="button" class="pro-info-btn" data-info-key="realrate" aria-label="Explication Taux réel">?</button>
                   </div>
                   <span id="real-rate-badge" class="sub-card-badge">Calcul…</span>
                 </div>
