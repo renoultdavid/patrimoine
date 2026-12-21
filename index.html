@@ -24,7 +24,7 @@
     rel="stylesheet" />
 
   <!-- Stylesheet -->
-  <link rel="stylesheet" href="style.css?v=20261222zc" />
+  <link rel="stylesheet" href="style.css?v=20261222zd" />
 
   <!-- CDN Libraries: Apache ECharts, PapaParse, Lucide Icons -->
   <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js" defer></script>
@@ -32,7 +32,7 @@
   <script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js" defer></script>
   <script src="company_profiles.js?v=20261222r" defer></script>
   <script src="ta_academy.js?v=20261222r" defer></script>
-  <script src="app.js?v=20261222zo" defer></script>
+  <script src="app.js?v=20261222zq" defer></script>
 </head>
 
 <body>
@@ -998,6 +998,18 @@
 
         <!-- TAB 3: Historique mensuel -->
         <div id="tab-history" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-history">
+          <!-- Performance annuelle en tableau (style Portfolio Visualizer / Finary) -->
+          <div class="card sub-card" style="margin-bottom: 16px;">
+            <div class="sub-card-header">
+              <div>
+                <h3>📅 Performance annuelle (année par année)</h3>
+                <p class="sub-card-desc">Variation nette, meilleur/pire mois et drawdown max — portefeuille sélectionné</p>
+              </div>
+              <span id="annual-perf-badge" class="sub-card-badge">Calcul…</span>
+            </div>
+            <div id="annual-perf-table-wrap" class="table-responsive"></div>
+          </div>
+
           <div class="card sub-card">
             <div class="sub-card-header">
               <div>
@@ -1113,10 +1125,15 @@
                 <h3>Heatmap en direct (S&amp;P 500 &amp; Crypto)</h3>
                 <p class="sub-card-desc">Taille = capitalisation · Couleur = variation du jour</p>
               </div>
-              <div class="period-selector" id="heatmap-selector" role="group" aria-label="Choisir la Heatmap">
-                <button type="button" class="period-btn active" data-heatmap="stock">🇺🇸 S&amp;P 500</button>
-                <button type="button" class="period-btn" data-heatmap="etf">🌍 ETF</button>
-                <button type="button" class="period-btn" data-heatmap="crypto">₿ Crypto</button>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <div class="period-selector" id="heatmap-selector" role="group" aria-label="Choisir la Heatmap">
+                  <button type="button" class="period-btn active" data-heatmap="stock">🇺🇸 S&amp;P 500</button>
+                  <button type="button" class="period-btn" data-heatmap="etf">🌍 ETF</button>
+                  <button type="button" class="period-btn" data-heatmap="crypto">₿ Crypto</button>
+                </div>
+                <button type="button" id="heatmap-fs-btn" class="fs-toggle-btn" title="Ouvrir la Heatmap en plein écran" aria-label="Plein écran Heatmap">
+                  <i data-lucide="maximize-2"></i>
+                </button>
               </div>
             </div>
             <div id="tv-heatmap-widget" class="tv-widget-container" style="height: 420px;"></div>
@@ -1409,6 +1426,17 @@
                   <span id="pro-spread-badge" class="sub-card-badge">Calcul…</span>
                 </div>
                 <div id="pro-spread-chart" class="pro-chart-box" style="height:260px;"></div>
+              </div>
+
+              <!-- 8. Taux réels US 10 ans (Nominal − Inflation attendue) -->
+              <div id="pro-real-rate-card" class="card sub-card pro-lab-card pro-lab-wide">
+                <div class="sub-card-header">
+                  <div class="pro-title-row">
+                    <h4>⚖️ Taux réel US 10 ans (US10Y − Inflation attendue)</h4>
+                  </div>
+                  <span id="real-rate-badge" class="sub-card-badge">Calcul…</span>
+                </div>
+                <div id="real-rate-body" class="real-rate-body"></div>
               </div>
             </div>
           </div>

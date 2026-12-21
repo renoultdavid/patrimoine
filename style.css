@@ -4502,6 +4502,89 @@ html, body {
   50% { box-shadow: 0 0 0 2px rgba(248, 113, 113, 0.95), 0 0 22px rgba(239, 68, 68, 0.52); }
 }
 
+/* ==================== HEATMAP FULLSCREEN & REAL RATE & ANNUAL PERF ==================== */
+#indices-heatmap-anchor.card-fullscreen #tv-heatmap-widget {
+  height: calc(100dvh - 110px) !important;
+  min-height: 520px;
+}
+
+.real-rate-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.real-rate-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.real-rate-kpi {
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.real-rate-kpi .rr-lbl {
+  font-size: 10.5px;
+  color: #94A3B8;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.real-rate-kpi .rr-val {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 19px;
+  font-weight: 700;
+  color: #F8FAFC;
+}
+
+.real-rate-kpi .rr-val.up { color: #10B981; }
+.real-rate-kpi .rr-val.warn { color: #F59E0B; }
+.real-rate-kpi .rr-val.down { color: #EF4444; }
+
+.real-rate-sim {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: #CBD5E1;
+}
+
+.real-rate-sim input[type="range"] {
+  flex: 1 1 180px;
+  accent-color: #38BDF8;
+}
+
+.real-rate-verdict {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(56, 189, 248, 0.1);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  font-size: 12px;
+  line-height: 1.48;
+  color: #E2E8F0;
+}
+
+.annual-perf-table td.pos { color: #34D399; font-weight: 600; }
+.annual-perf-table td.neg { color: #F87171; font-weight: 600; }
+.annual-perf-table .yr-pill {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(56, 189, 248, 0.14);
+  color: #E0F2FE;
+  font-family: 'JetBrains Mono', monospace;
+  font-weight: 700;
+  font-size: 12px;
+}
+
 .live-tl-empty {
   grid-column: 1 / -1;
   padding: 14px;

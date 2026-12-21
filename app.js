@@ -5206,7 +5206,7 @@ function parseBilanPersoRows(rows) {
     // Pour Livret A / monétaire sans imposition PV, la valeur brute = valeur nette (hors provision prev.)
     if (current.tax === 0 && current.net !== null && current.name.toLowerCase().includes('livret')) {
       current.brut = current.net;
-    } else if (current.brut === 0 && current.net !== null) {
+    } else if (current.brut === 0 && current.net !== null && current.net > 0) {
       current.brut = current.net + current.tax;
     }
     if (current.net !== null && (current.net > 0 || current.brut > 0)) {
@@ -8786,18 +8786,53 @@ function renderLiveWall() {
     });
   }
 
-  // 2) Impact estimé du S&P 500 US après la clôture de Paris (17h30)
+  // 2) Impact estimé du S&P 500 US *après* la clôture de Paris (17h30) uniquement
   const ahEl = document.getElementById("live-wall-afterhours");
   if (ahEl) {
-    if (!isParisOpen && Number.isFinite(sp500Live.pct) && Math.abs(sp500Live.pct) >= 0.02) {
+    const getSpMoveSinceParisClose = () => {
+      const pts = state.relayCache?.["^GSPC_1d"] || state.macroHistoryCache?.["sp500_1J"] || [];
+      if (!Array.isArray(pts) || pts.length < 2) return NaN;
+      const last = Number(pts[pts.length - 1].value);
+      if (!Number.isFinite(last) || last <= 0) return NaN;
+      // Cherche le point le plus proche de 17h30 heure de Paris
+      const parisCloseMin = 17 * 60 + 30;
+      let closePt = null;
+      let bestDiff = Infinity;
+      for (const p of pts) {
+        const d = p.dateObj ? p.dateObj : (Number.isFinite(p.ts) ? new Date(p.ts > 1e12 ? p.ts : p.ts * 1000) : null);
+        if (!d || Number.isNaN(d.getTime())) continue;
+        try {
+          const parts = new Intl.DateTimeFormat("en-US", {
+            timeZone: "Europe/Paris",
+            hour: "2-digit",
+            minute: "2-digit",
+            hour12: false,
+          }).formatToParts(d);
+          const hh = Number(parts.find((x) => x.type === "hour")?.value || 0);
+          const mm = Number(parts.find((x) => x.type === "minute")?.value || 0);
+          const mins = (hh === 24 ? 0 : hh) * 60 + mm;
+          const diff = Math.abs(mins - parisCloseMin);
+          if (diff < bestDiff) {
+            bestDiff = diff;
+            closePt = p;
+          }
+        } catch (_e) {}
+      }
+      if (!closePt || bestDiff > 45 || !Number.isFinite(Number(closePt.value)) || Number(closePt.value) <= 0) {
+        return NaN;
+      }
+      return ((last - Number(closePt.value)) / Number(closePt.value)) * 100;
+    };
+
+    const afterParisPct = getSpMoveSinceParisClose();
+    if (!isParisOpen && !isWeekend && Number.isFinite(afterParisPct)) {
       const bourseBrut = Number(state.rawData?.kv?.BOURSE_DAVID_BRUT || 0);
-      const estEur = bourseBrut > 0 ? (bourseBrut * sp500Live.pct) / 100 : 0;
-      const cls = sp500Live.pct >= 0 ? "up" : "down";
-      const labelTitle = isWeekend ? "Indication d'après dernière séance US" : "Projection ouverture Paris demain";
+      const estEur = bourseBrut > 0 ? (bourseBrut * afterParisPct) / 100 : 0;
+      const cls = afterParisPct >= 0.02 ? "up" : afterParisPct <= -0.02 ? "down" : "";
       ahEl.className = `live-afterhours-banner ${cls}`;
       ahEl.innerHTML = `
-        <span>🔮 <strong>${labelTitle}</strong> — basé sur le S&amp;P 500 US (<strong style="font-family:'JetBrains Mono',monospace;">${formatPct(sp500Live.pct, 2)}</strong>)</span>
-        <span class="money-mask" style="font-family:'JetBrains Mono',monospace;font-weight:700;">≈ ${formatSignedEur(estEur, 0)} <span style="font-weight:400;font-size:10.5px;color:#94A3B8;">(indicatif)</span></span>
+        <span>🔮 <strong>Projection ouverture Paris demain</strong> — mouvement US <em>depuis 17h30</em> (<strong style="font-family:'JetBrains Mono',monospace;">${formatPct(afterParisPct, 2)}</strong>)</span>
+        <span class="money-mask" style="font-family:'JetBrains Mono',monospace;font-weight:700;">≈ ${formatSignedEur(estEur, 0)} <span style="font-weight:400;font-size:10.5px;color:#94A3B8;">(vs ${formatPct(sp500Live.pct, 2)} sur toute la séance US)</span></span>
       `;
     } else {
       ahEl.className = "live-afterhours-banner hidden";
@@ -8817,7 +8852,9 @@ function renderLiveWall() {
     const isAtAth = ath > 0 && ((refVal - ath) / ath) * 100 >= -0.5;
 
     const pGlobal = buildPortfolios(state.rawData).find((p) => p.id === "david_global");
-    const globalVal = Number(pGlobal?.brut || 0);
+    const globalVal = Number.isFinite(pGlobal?.net)
+      ? Number(pGlobal.net)
+      : Math.max(0, Number(pGlobal?.brut || 0) - Number(pGlobal?.tax || 0));
     const milestones = [350000, 400000, 450000, 500000, 600000, 750000, 1000000];
     const nextCap = milestones.find((m) => m > globalVal) || 1000000;
     const prevCap = [...milestones].reverse().find((m) => m <= globalVal) || 0;
@@ -12580,4 +12617,208 @@ function toggleChartReplay(targetDurationMs = 3200, holdEndMs = 1600) {
     bindOnce();
     renderAxis();
   }
+})();
+
+
+/* ==================== HEATMAP FULLSCREEN, REAL RATE & ANNUAL PERF TABLE ==================== */
+(() => {
+  // 1) Plein écran sur la Heatmap en direct (S&P 500 / ETF / Crypto)
+  function initHeatmapFullscreen() {
+    const btn = document.getElementById("heatmap-fs-btn");
+    const card = document.getElementById("indices-heatmap-anchor");
+    if (!btn || !card || btn.dataset.bound) return;
+    btn.dataset.bound = "1";
+    btn.addEventListener("click", () => {
+      const isFs = card.classList.toggle("card-fullscreen");
+      document.body.classList.toggle("has-card-fs", isFs);
+      const ic = btn.querySelector("i");
+      if (ic) ic.setAttribute("data-lucide", isFs ? "minimize-2" : "maximize-2");
+      if (window.lucide) window.lucide.createIcons();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && card.classList.contains("card-fullscreen")) {
+        card.classList.remove("card-fullscreen");
+        document.body.classList.remove("has-card-fs");
+      }
+    });
+  }
+
+  // 2) Taux réel US 10 ans (US10Y nominal − Inflation attendue / Breakeven 10 ans)
+  let simInflation = 2.35; // Référence breakeven 10Y US
+  function getNominalUs10y() {
+    const pts = state?.relayCache?.["^TNX_1d"] || state?.macroHistoryCache?.["us10y_1J"] || [];
+    const yMeta = state?.relayMeta?.["^TNX"] || {};
+    const v = Number(state?.macroPrices?.us10y?.price ?? state?.macroPrices?.us10y?.val ?? yMeta.regularMarketPrice ?? (pts.length ? pts[pts.length - 1].value : NaN));
+    return Number.isFinite(v) && v > 0 ? v : NaN;
+  }
+
+  function renderRealRateCard() {
+    const body = document.getElementById("real-rate-body");
+    const badge = document.getElementById("real-rate-badge");
+    if (!body) return;
+
+    const nominal = getNominalUs10y();
+    if (!Number.isFinite(nominal)) {
+      body.innerHTML = `<div style="font-size:12px;color:#94A3B8;">Taux US 10 ans (^TNX) en cours de chargement… Cliquez sur <strong>US 10Y</strong> dans le menu pour l'actualiser.</div>`;
+      if (badge) badge.textContent = "En attente";
+      return;
+    }
+    const real = nominal - simInflation;
+    const toneCls = real >= 2.0 ? "down" : real >= 0.8 ? "warn" : "up";
+    const statusTxt = real >= 2.0
+      ? "Restrictif (pression sur la Tech & l'Or)"
+      : real >= 0.8
+        ? "Équilibré (normalisation monétaire)"
+        : real >= 0
+          ? "Souple (soutien aux actions)"
+          : "Négatif (très favorable aux actions & à l'Or)";
+
+    const verdictDetail = real >= 2.0
+      ? `À <strong>${real.toFixed(2).replace(".", ",")} %</strong> réel, le cash et les obligations US redeviennent très rémunérateurs face aux actions chères (Nasdaq / croissance) et à l'Or (qui ne verse pas de coupon).`
+      : real >= 0.8
+        ? `À <strong>${real.toFixed(2).replace(".", ",")} %</strong> réel, l'environnement reste gérable : les bénéfices des entreprises (et non la baisse des taux) tirent le marché.`
+        : `À <strong>${real.toFixed(2).replace(".", ",")} %</strong> réel, l'inflation absorbe tout ou partie du rendement obligataire : historiquement favorable aux actifs réels (Actions, Or, Immobilier).`;
+
+    if (badge) {
+      badge.textContent = `Taux réel ${real >= 0 ? "+" : ""}${real.toFixed(2).replace(".", ",")} %`;
+    }
+
+    body.innerHTML = `
+      <div class="real-rate-kpis">
+        <div class="real-rate-kpi">
+          <span class="rr-lbl">US 10Y Nominal (^TNX)</span>
+          <span class="rr-val">${nominal.toFixed(2).replace(".", ",")} %</span>
+        </div>
+        <div class="real-rate-kpi">
+          <span class="rr-lbl">Inflation attendue (10 ans)</span>
+          <span class="rr-val" id="rr-inf-val">${simInflation.toFixed(2).replace(".", ",")} %</span>
+        </div>
+        <div class="real-rate-kpi">
+          <span class="rr-lbl">Taux réel (Nominal − Inflation)</span>
+          <span class="rr-val ${toneCls}">${real >= 0 ? "+" : ""}${real.toFixed(2).replace(".", ",")} %</span>
+        </div>
+      </div>
+      <div class="real-rate-sim">
+        <span>Simuler l'inflation attendue :</span>
+        <input type="range" id="rr-inf-slider" min="1.0" max="5.0" step="0.05" value="${simInflation.toFixed(2)}" />
+        <span style="font-family:'JetBrains Mono',monospace;font-size:11px;color:#94A3B8;">Défaut : 2,35 % (breakeven 10Y)</span>
+      </div>
+      <div class="real-rate-verdict">
+        <strong>Lecture : ${statusTxt}</strong> — ${verdictDetail}
+      </div>
+    `;
+
+    const slider = document.getElementById("rr-inf-slider");
+    slider?.addEventListener("input", () => {
+      simInflation = Number(slider.value);
+      renderRealRateCard();
+    });
+  }
+
+  // 3) Tableau de performance annuelle (style Portfolio Visualizer / Finary)
+  function renderAnnualPerfTable() {
+    const wrap = document.getElementById("annual-perf-table-wrap");
+    const badge = document.getElementById("annual-perf-badge");
+    if (!wrap) return;
+
+    const hist = state?.rawData?.history || [];
+    if (hist.length < 2) {
+      wrap.innerHTML = `<div style="padding:12px;color:#94A3B8;font-size:12px;">Historique insuffisant.</div>`;
+      return;
+    }
+
+    const portfolios = typeof buildPortfolios === "function" ? buildPortfolios(state.rawData) : [];
+    const cur = portfolios.find((p) => p.id === state.selectedPortfolioId) || portfolios[0];
+    const hKey = cur?.historyKey || "david";
+    if (badge && cur) badge.textContent = cur.shortName || cur.name;
+
+    const getVal = (row) => {
+      if (hKey === "david") return Number(row.david);
+      return Number(row.alloc?.[hKey] ?? row[hKey]);
+    };
+
+    const byYear = new Map();
+    hist.forEach((row) => {
+      const v = getVal(row);
+      if (!row.dateObj || !Number.isFinite(v) || v <= 0) return;
+      const y = row.dateObj.getFullYear();
+      if (!byYear.has(y)) byYear.set(y, []);
+      byYear.get(y).push({ dateObj: row.dateObj, label: row.label, val: v });
+    });
+
+    const years = [...byYear.keys()].sort((a, b) => b - a);
+    if (!years.length) {
+      wrap.innerHTML = `<div style="padding:12px;color:#94A3B8;font-size:12px;">Aucune donnée annuelle disponible pour ce portefeuille.</div>`;
+      return;
+    }
+
+    const rowsHtml = years
+      .map((y) => {
+        const arr = byYear.get(y).sort((a, b) => a.dateObj - b.dateObj);
+        const start = arr[0].val;
+        const end = arr[arr.length - 1].val;
+        const diff = end - start;
+        const pct = start > 0 ? (diff / start) * 100 : 0;
+
+        let best = null;
+        let worst = null;
+        let peak = arr[0].val;
+        let maxDd = 0;
+        for (let i = 0; i < arr.length; i++) {
+          if (arr[i].val > peak) peak = arr[i].val;
+          const dd = peak > 0 ? ((arr[i].val - peak) / peak) * 100 : 0;
+          if (dd < maxDd) maxDd = dd;
+          if (i > 0 && arr[i - 1].val > 0) {
+            const mPct = ((arr[i].val - arr[i - 1].val) / arr[i - 1].val) * 100;
+            if (!best || mPct > best.pct) best = { pct: mPct, label: arr[i].label };
+            if (!worst || mPct < worst.pct) worst = { pct: mPct, label: arr[i].label };
+          }
+        }
+        const cls = diff >= 0 ? "pos" : "neg";
+        return `
+          <tr>
+            <td><span class="yr-pill">${y}</span></td>
+            <td class="num money-mask tabular-nums">${formatEur(start, 0)} → ${formatEur(end, 0)}</td>
+            <td class="num money-mask tabular-nums ${cls}">${formatSignedEur(diff, 0)}</td>
+            <td class="num tabular-nums ${cls}">${formatPct(pct, 1)}</td>
+            <td class="num tabular-nums pos">${best ? `${formatPct(best.pct, 1)} <span style="color:#64748B;font-size:10px;">(${escapeHtml(best.label)})</span>` : "—"}</td>
+            <td class="num tabular-nums neg">${worst ? `${formatPct(worst.pct, 1)} <span style="color:#64748B;font-size:10px;">(${escapeHtml(worst.label)})</span>` : "—"}</td>
+            <td class="num tabular-nums neg">${maxDd < -0.05 ? formatPct(maxDd, 1) : "0,0 %"}</td>
+            <td class="num" style="color:#94A3B8;font-size:11px;">${arr.length} mois</td>
+          </tr>`;
+      })
+      .join("");
+
+    wrap.innerHTML = `
+      <table class="data-table annual-perf-table">
+        <thead>
+          <tr>
+            <th>Année</th>
+            <th class="num">Début → Fin</th>
+            <th class="num">Variation (€)</th>
+            <th class="num">Perf. (%)</th>
+            <th class="num">Meilleur mois</th>
+            <th class="num">Pire mois</th>
+            <th class="num">Drawdown max</th>
+            <th class="num">Relevés</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+    `;
+  }
+
+  function refreshAllNew() {
+    initHeatmapFullscreen();
+    renderRealRateCard();
+    renderAnnualPerfTable();
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", refreshAllNew);
+  } else {
+    refreshAllNew();
+  }
+  document.addEventListener("click", () => setTimeout(refreshAllNew, 140));
+  setInterval(renderRealRateCard, 15000);
 })();
