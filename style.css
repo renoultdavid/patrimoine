@@ -1818,16 +1818,30 @@ body {
 
 .card.card-fullscreen {
   position: fixed !important;
-  inset: 16px !important;
+  inset: 12px !important;
   z-index: 9995 !important;
   margin: 0 !important;
   display: flex;
   flex-direction: column;
-  height: calc(100vh - 32px) !important;
-  width: calc(100vw - 32px) !important;
+  height: calc(100dvh - 24px) !important;
+  max-height: calc(100dvh - 24px) !important;
+  width: calc(100vw - 24px) !important;
   max-width: none !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
   box-shadow: 0 24px 70px rgba(0, 0, 0, 0.78);
   border-color: var(--color-accent);
+}
+
+.chart-card.card-fullscreen #main-chart {
+  min-height: 380px;
+  flex: 1 0 380px;
+}
+
+.chart-card.card-fullscreen .ta-live-strip {
+  flex-shrink: 0;
 }
 
 .card.card-fullscreen .tv-widget-container {
