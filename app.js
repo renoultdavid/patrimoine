@@ -1150,7 +1150,7 @@ function renderMainChart(portfolio, data) {
         color: '#94A3B8',
         fontSize: 11,
         formatter: (val) =>
-          isCrypto1J || val < 10000
+          isCrypto1J || state.period === '1J' || state.period === '1S' || val < 10000
             ? `${Math.round(val).toLocaleString('fr-FR')} €`
             : `${Math.round(val / 1000)} k€`,
       },
@@ -3636,8 +3636,18 @@ async function loadIntradayPortfolioChart(portfolio) {
     const valid = seriesList.filter((s) => s.pts.length >= 2);
     if (!valid.length) return;
 
-    // Utiliser la timeline du premier ETF valide (ex: SP5.PA ou 500.PA)
-    const basePts = valid[0].pts;
+    // Utiliser l'UNION chronologique des timestamps de TOUS les ETF valides (bien plus de points !)
+    const tsSet = new Map();
+    valid.forEach((s) => {
+      s.pts.forEach((p) => {
+        if (Number.isFinite(p.ts) && !tsSet.has(p.ts)) {
+          tsSet.set(p.ts, p.dateObj);
+        }
+      });
+    });
+    const basePts = Array.from(tsSet.entries())
+      .sort((a, b) => a[0] - b[0])
+      .map(([ts, dateObj]) => ({ ts, dateObj }));
     const pointers = valid.map(() => 0);
 
     const rawTotals = basePts.map((bp) => {
@@ -11510,18 +11520,32 @@ function toggleChartReplay(targetDurationMs = 3200, holdEndMs = 1600) {
     if (ny.mins >= 9 * 60 + 30 && ny.mins < 16 * 60) return { cls: "open", label: "Ouvert (US)" };
     if (ny.mins >= 4 * 60 && ny.mins < 9 * 60 + 30) {
       const yMeta = state?.relayMeta?.[sym] || {};
-      const prePx = Number(yMeta.preMarketPrice ?? yMeta.regularMarketPrice);
+      const regPx = Number(yMeta.regularMarketPrice);
+      const yPre = Number(yMeta.preMarketPrice);
+      const fPre = state?.finnhubPreQuote?.[sym];
+      let prePx = NaN;
+      let prePct = NaN;
+      if (Number.isFinite(yPre) && yPre > 0 && (!Number.isFinite(regPx) || Math.abs(yPre - regPx) > 0.001)) {
+        prePx = yPre;
+        if (Number.isFinite(regPx) && regPx > 0) prePct = ((yPre - regPx) / regPx) * 100;
+      } else if (fPre && Number.isFinite(fPre.c) && fPre.c > 0 && Number.isFinite(fPre.pc) && fPre.pc > 0 && Math.abs(fPre.c - fPre.pc) > 0.001) {
+        prePx = fPre.c;
+        prePct = ((fPre.c - fPre.pc) / fPre.pc) * 100;
+      }
       const dec = meta.decimals ?? 2;
       const unit = meta.unit || " $";
-      const preStr = Number.isFinite(prePx) && prePx > 0
-        ? ` · ${prePx.toFixed(dec).replace(".", ",")}${unit}`
+      const pctStr = Number.isFinite(prePct)
+        ? ` (${prePct >= 0 ? "+" : ""}${prePct.toFixed(2).replace(".", ",")} %)`
         : "";
-      return { cls: "pre", label: `Pré-market${preStr}`, isPre: true };
+      const preStr = Number.isFinite(prePx)
+        ? ` · ${prePx.toFixed(dec).replace(".", ",")}${unit}${pctStr}`
+        : "";
+      return { cls: "pre", label: `Pré-market${preStr}`, isPre: true, sym };
     }
     return { cls: "closed", label: "Fermé (US)" };
   };
 
-  window.updateHeroMarketStatus = () => {
+  window.updateHeroMarketStatus = async () => {
     const pill = document.getElementById("hero-market-status");
     if (!pill) return;
     const mid = state?.selectedMacroId;
@@ -11529,10 +11553,30 @@ function toggleChartReplay(targetDurationMs = 3200, holdEndMs = 1600) {
       pill.classList.add("hidden");
       return;
     }
-    const st = window.getMarketStatus(mid);
+    let st = window.getMarketStatus(mid);
     pill.className = `market-status-pill ${st.cls}`;
     const prefix = st.cls === "pre" ? "🌅 " : "";
     pill.innerHTML = `<span class="mkt-dot ${st.cls}"></span><span>${prefix}${st.label}</span>`;
+
+    // En pré-market US, tente un vrai prix temps réel via Finnhub (si la clé est enregistrée)
+    if (st.isPre && st.sym) {
+      const fKey = (localStorage.getItem("patrimoine_finnhub_key_v1") || "").trim();
+      const cached = state?.finnhubPreQuote?.[st.sym];
+      const stale = !cached || Date.now() - cached.ts > 60000;
+      if (fKey && stale && !st.sym.startsWith("^") && !st.sym.includes("=")) {
+        try {
+          const cleanSym = st.sym.replace("-", ".");
+          const res = await fetch(`https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(cleanSym)}&token=${encodeURIComponent(fKey)}`);
+          if (res.ok) {
+            const q = await res.json();
+            if (!state.finnhubPreQuote) state.finnhubPreQuote = {};
+            state.finnhubPreQuote[st.sym] = { c: Number(q.c), pc: Number(q.pc), ts: Date.now() };
+            st = window.getMarketStatus(mid);
+            pill.innerHTML = `<span class="mkt-dot ${st.cls}"></span><span>🌅 ${st.label}</span>`;
+          }
+        } catch (_e) {}
+      }
+    }
   };
 
   document.addEventListener("click", () => {
