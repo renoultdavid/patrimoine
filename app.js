@@ -11441,7 +11441,12 @@ function toggleChartReplay(targetDurationMs = 3200, holdEndMs = 1600) {
     });
   };
 
-... [truncated for diff preview]
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", setup);
+  } else {
+    setup();
+  }
+})();
 
 // ==================== STATUTS DE MARCHÉ EN DIRECT (OUVERT / PRÉ-MARKET / FERMÉ) ====================
 (function initMarketStatusIndicators() {
