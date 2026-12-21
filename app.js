@@ -621,7 +621,7 @@ function renderMacroWidgets(kv) {
         <div class="macro-icon">${item.icon}</div>
         <div>
           <span class="macro-label">${item.label}</span>
-          <span class="macro-sub">${item.sub}</span>
+          <span class="macro-sub macro-sub-status"><span class="mkt-dot ${window.getMarketStatus ? window.getMarketStatus(item.id).cls : 'closed'}" title="${window.getMarketStatus ? window.getMarketStatus(item.id).label : ''}"></span>${item.sub}</span>
         </div>
       </div>
       ${sparkSvg}
@@ -689,7 +689,7 @@ function renderEtfSidebarWidgets() {
         <div class="macro-icon">${iconHtml}</div>
         <div>
           <span class="macro-label">${item.label}</span>
-          <span class="macro-sub">${item.sub}</span>
+          <span class="macro-sub macro-sub-status"><span class="mkt-dot ${window.getMarketStatus ? window.getMarketStatus(item.id).cls : 'closed'}" title="${window.getMarketStatus ? window.getMarketStatus(item.id).label : ''}"></span>${item.sub}</span>
         </div>
       </div>
       ${sparkSvg}
@@ -3402,6 +3402,10 @@ async function fetchRelayChart(ticker, range = '1d') {
   const lows = quote.low || [];
   const closes = quote.close || [];
   const prevClose = Number(result?.meta?.chartPreviousClose ?? result?.meta?.previousClose);
+  if (result?.meta) {
+    if (!state.relayMeta) state.relayMeta = {};
+    state.relayMeta[ticker] = result.meta;
+  }
   if (range === '1d' && Number.isFinite(prevClose) && prevClose > 0) {
     if (!state.relayPrevClose) state.relayPrevClose = {};
     state.relayPrevClose[ticker] = prevClose;
@@ -11437,9 +11441,97 @@ function toggleChartReplay(targetDurationMs = 3200, holdEndMs = 1600) {
     });
   };
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", setup);
-  } else {
-    setup();
-  }
+... [truncated for diff preview]
+
+// ==================== STATUTS DE MARCHÉ EN DIRECT (OUVERT / PRÉ-MARKET / FERMÉ) ====================
+(function initMarketStatusIndicators() {
+  const getTimeInTz = (tz) => {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: tz,
+      weekday: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).formatToParts(new Date());
+    const wd = parts.find((p) => p.type === "weekday")?.value || "Mon";
+    const h = Number(parts.find((p) => p.type === "hour")?.value || 0);
+    const m = Number(parts.find((p) => p.type === "minute")?.value || 0);
+    const isWknd = wd === "Sat" || wd === "Sun";
+    return { wd, mins: (h === 24 ? 0 : h) * 60 + m, isWknd };
+  };
+
+  window.getMarketStatus = (macroId) => {
+    if (!macroId) return { cls: "closed", label: "Fermé" };
+    const meta = MACRO_META?.[macroId] || {};
+    const sym = String(meta.yahooSymbol || "").toUpperCase();
+
+    // Crypto 24h/24 · 7j/7
+    if (macroId === "btc" || macroId === "eth" || sym === "BTC-EUR" || sym === "ETH-EUR") {
+      return { cls: "open", label: "Ouvert 24h/24" };
+    }
+
+    // Forex / Pétrole Brent (dimanche soir -> vendredi soir)
+    if (macroId === "eurusd" || macroId === "brent" || sym === "EURUSD=X" || sym === "BZ=F") {
+      const ny = getTimeInTz("America/New_York");
+      const open = !(ny.wd === "Sat" || (ny.wd === "Fri" && ny.mins >= 17 * 60) || (ny.wd === "Sun" && ny.mins < 18 * 60));
+      return open ? { cls: "open", label: "Ouvert (24h/5j)" } : { cls: "closed", label: "Fermé" };
+    }
+
+    // Tokyo (Nikkei 225) : 09h00-11h30 & 12h30-15h00 JST
+    if (macroId === "nikkei" || sym === "^N225" || sym.endsWith(".KS")) {
+      const jp = getTimeInTz("Asia/Tokyo");
+      if (jp.isWknd) return { cls: "closed", label: "Fermé" };
+      if ((jp.mins >= 9 * 60 && jp.mins < 11 * 60 + 30) || (jp.mins >= 12 * 60 + 30 && jp.mins < 15 * 60)) {
+        return { cls: "open", label: "Ouvert (Tokyo)" };
+      }
+      if (jp.mins >= 8 * 60 && jp.mins < 9 * 60) {
+        return { cls: "pre", label: "Pré-market (Tokyo)" };
+      }
+      return { cls: "closed", label: "Fermé (Tokyo)" };
+    }
+
+    // Europe (Euronext Paris / Milan / Francfort) : 09h00-17h30 CET, pré-open 08h00-09h00
+    if (sym.endsWith(".PA") || sym.endsWith(".MI") || sym.endsWith(".DE")) {
+      const par = getTimeInTz("Europe/Paris");
+      if (par.isWknd) return { cls: "closed", label: "Fermé" };
+      if (par.mins >= 9 * 60 && par.mins < 17 * 60 + 30) return { cls: "open", label: "Ouvert (Paris)" };
+      if (par.mins >= 8 * 60 && par.mins < 9 * 60) return { cls: "pre", label: "Pré-market (Paris)" };
+      return { cls: "closed", label: "Fermé (Paris)" };
+    }
+
+    // US (S&P 500, VIX, US10Y, actions US) : 09h30-16h00 ET, pré-market 04h00-09h30 ET
+    const ny = getTimeInTz("America/New_York");
+    if (ny.isWknd) return { cls: "closed", label: "Fermé (US)" };
+    if (ny.mins >= 9 * 60 + 30 && ny.mins < 16 * 60) return { cls: "open", label: "Ouvert (US)" };
+    if (ny.mins >= 4 * 60 && ny.mins < 9 * 60 + 30) {
+      const yMeta = state?.relayMeta?.[sym] || {};
+      const prePx = Number(yMeta.preMarketPrice ?? yMeta.regularMarketPrice);
+      const dec = meta.decimals ?? 2;
+      const unit = meta.unit || " $";
+      const preStr = Number.isFinite(prePx) && prePx > 0
+        ? ` · ${prePx.toFixed(dec).replace(".", ",")}${unit}`
+        : "";
+      return { cls: "pre", label: `Pré-market${preStr}`, isPre: true };
+    }
+    return { cls: "closed", label: "Fermé (US)" };
+  };
+
+  window.updateHeroMarketStatus = () => {
+    const pill = document.getElementById("hero-market-status");
+    if (!pill) return;
+    const mid = state?.selectedMacroId;
+    if (!mid) {
+      pill.classList.add("hidden");
+      return;
+    }
+    const st = window.getMarketStatus(mid);
+    pill.className = `market-status-pill ${st.cls}`;
+    const prefix = st.cls === "pre" ? "🌅 " : "";
+    pill.innerHTML = `<span class="mkt-dot ${st.cls}"></span><span>${prefix}${st.label}</span>`;
+  };
+
+  document.addEventListener("click", () => {
+    setTimeout(window.updateHeroMarketStatus, 80);
+  });
+  setInterval(window.updateHeroMarketStatus, 30000);
 })();

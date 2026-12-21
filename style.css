@@ -7276,3 +7276,69 @@ body.privacy-mode .theme-hero-val:hover {
   color: #94A3B8;
   font-size: 10px;
 }
+
+
+/* ==================== STATUT DE MARCHÉ (OUVERT / PRÉ-MARKET / FERMÉ) ==================== */
+.mkt-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+.mkt-dot.open {
+  background: #10B981;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2);
+}
+
+.mkt-dot.pre {
+  background: #F59E0B;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.22);
+}
+
+.mkt-dot.closed {
+  background: #EF4444;
+  opacity: 0.85;
+}
+
+.macro-sub-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.market-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  font-family: 'JetBrains Mono', monospace;
+  white-space: nowrap;
+}
+
+.market-status-pill.hidden {
+  display: none !important;
+}
+
+.market-status-pill.open {
+  background: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(16, 185, 129, 0.45);
+  color: #6EE7B7;
+}
+
+.market-status-pill.pre {
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(245, 158, 11, 0.5);
+  color: #FCD34D;
+}
+
+.market-status-pill.closed {
+  background: rgba(239, 68, 68, 0.14);
+  border: 1px solid rgba(239, 68, 68, 0.4);
+  color: #FCA5A5;
+}
