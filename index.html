@@ -24,7 +24,7 @@
     rel="stylesheet" />
 
   <!-- Stylesheet -->
-  <link rel="stylesheet" href="style.css?v=20261222z" />
+  <link rel="stylesheet" href="style.css?v=20261222zb" />
 
   <!-- CDN Libraries: Apache ECharts, PapaParse, Lucide Icons -->
   <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js" defer></script>
@@ -32,7 +32,7 @@
   <script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js" defer></script>
   <script src="company_profiles.js?v=20261222r" defer></script>
   <script src="ta_academy.js?v=20261222r" defer></script>
-  <script src="app.js?v=20261222zg" defer></script>
+  <script src="app.js?v=20261222zm" defer></script>
 </head>
 
 <body>
@@ -1544,6 +1544,33 @@
     <div id="live-wall-totals" class="live-totals-strip"></div>
     <div id="live-wall-momentum" class="live-momentum-strip"></div>
     <div id="live-wall-groups" class="live-groups-grid"></div>
+
+    <!-- Frise chronologique interactive de la journée (Macro, Earnings, Banques centrales, Actus FR) -->
+    <section id="live-day-timeline" class="live-timeline-card" aria-label="Frise chronologique de la journée">
+      <div class="live-timeline-head">
+        <div>
+          <h3 class="live-timeline-title">🕒 Fil &amp; Frise de la journée</h3>
+          <p class="live-timeline-sub">Repères horaires (Paris) · Macro, résultats (earnings), banques centrales &amp; actualités du jour</p>
+        </div>
+        <div class="live-timeline-controls">
+          <div id="live-tl-filters" class="live-tl-filters" role="group" aria-label="Filtrer par thème">
+            <button type="button" class="live-tl-chip active" data-tl-cat="all">Tout</button>
+            <button type="button" class="live-tl-chip" data-tl-cat="macro">📊 Macro</button>
+            <button type="button" class="live-tl-chip" data-tl-cat="earnings">💼 Earnings</button>
+            <button type="button" class="live-tl-chip" data-tl-cat="cb">🎤 Fed / BCE</button>
+            <button type="button" class="live-tl-chip" data-tl-cat="market">📰 Marchés</button>
+          </div>
+          <button type="button" id="live-tl-refresh-btn" class="theme-back-btn" title="Recharger le fil du jour">↻ Actus</button>
+        </div>
+      </div>
+
+      <div id="live-tl-summary" class="live-tl-summary hidden"></div>
+      <div id="live-tl-axis" class="live-tl-axis" aria-label="Axe horaire 08h-22h"></div>
+      <div id="live-tl-selected" class="live-tl-selected hidden"></div>
+      <div id="live-tl-feed" class="live-tl-feed">
+        <div class="live-tl-empty">Ouverture du fil de la journée…</div>
+      </div>
+    </section>
   </div>
 
   <!-- Floating Media Player (Radio & TV Direct) -->

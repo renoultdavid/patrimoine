@@ -8692,11 +8692,37 @@ function renderLiveWall() {
     </div>
   `;
 
+  const getLastClosedParisLabel = () => {
+    try {
+      const parts = new Intl.DateTimeFormat("en-US", {
+        timeZone: "Europe/Paris",
+        weekday: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      }).formatToParts(new Date());
+      const wd = parts.find((p) => p.type === "weekday")?.value || "Mon";
+      const h = Number(parts.find((p) => p.type === "hour")?.value || 0);
+      const m = Number(parts.find((p) => p.type === "minute")?.value || 0);
+      const mins = (h === 24 ? 0 : h) * 60 + m;
+      const frDay = { Mon: "lundi", Tue: "mardi", Wed: "mercredi", Thu: "jeudi", Fri: "vendredi" };
+      if (wd === "Sat" || wd === "Sun" || (wd === "Mon" && mins < 9 * 60)) {
+        return "Bourse fermée — clôture de vendredi";
+      }
+      if (mins >= 17 * 60 + 30 && frDay[wd]) {
+        return `Bourse fermée — clôture de ${frDay[wd]}`;
+      }
+      return "Bourse fermée — clôture d'hier";
+    } catch (_e) {
+      return "Bourse fermée — dernière clôture";
+    }
+  };
+
   totalsEl.innerHTML =
     totalCard(
       isParisOpen ? "TOTAL Actions & ETF (live)" : "TOTAL Actions & ETF (dernière séance)",
       totalEtfEur,
-      isParisOpen ? "Séance Paris en cours" : "Bourse fermée — clôture de vendredi"
+      isParisOpen ? "Séance Paris en cours" : getLastClosedParisLabel()
     ) +
     totalCard("TOTAL Crypto (24h/24)", totalCryptoEur, "BTC + ETH en direct") +
     totalCard(
@@ -8782,12 +8808,18 @@ async function refreshLiveWallData() {
     try { await fetchCryptoPrices(); } catch (_) {}
   }
   renderLiveWall();
+  if (typeof window.initAndLoadLiveTimeline === "function") {
+    window.initAndLoadLiveTimeline(true);
+  }
 }
 
 function openLiveWall() {
   const modal = document.getElementById("live-wall-modal");
   if (!modal) return;
   modal.classList.remove("hidden");
+  if (typeof window.initAndLoadLiveTimeline === "function") {
+    window.initAndLoadLiveTimeline();
+  }
   document.body.style.overflow = "hidden";
   renderLiveWall();
   refreshLiveWallData();
@@ -11455,11 +11487,6 @@ function toggleChartReplay(targetDurationMs = 3200, holdEndMs = 1600) {
   document.addEventListener("click", () => {
     setTimeout(() => {
       window.updateHeroStockTypewriter(state?.selectedMacroId || null);
-    }, 60);
-  });
-})();
-
-
 // ==================== WATCHLISTS REPLIABLES (TOP 50 S&P 500, 20 WORLD EX-US, 20 ÉMERGENTS) ====================
 (function initCollapsibleWatchlists() {
   const WATCH_DATA = {
@@ -12072,5 +12099,363 @@ function toggleChartReplay(targetDurationMs = 3200, holdEndMs = 1600) {
     document.addEventListener("DOMContentLoaded", initRuler);
   } else {
     initRuler();
+  }
+})();
+
+
+/* ==================== LIVE WALL: FRISE CHRONOLOGIQUE DE LA JOURNÉE ==================== */
+(() => {
+  const tl = {
+    inited: false,
+    items: [],
+    activeCat: "all",
+    selectedInfo: null,
+    lastFetchTs: 0,
+    windowLabel: "24h",
+  };
+
+  const START_MIN = 8 * 60;
+  const END_MIN = 22 * 60;
+  const MILESTONES = [
+    { h: 9, m: 0, label: "09h00", title: "Ouverture Euronext Paris", desc: "Début de la séance européenne (CAC 40, ETF CW8 / SP5 / EWLD / AEEM)." },
+    { h: 10, m: 0, label: "10h00", title: "Pré-market US", desc: "Début des échanges pré-ouverture sur les actions américaines (04h00 ET)." },
+    { h: 14, m: 30, label: "14h30", title: "Stats US majeures", desc: "Créneau habituel des publications macro américaines (CPI, NFP, ventes au détail, PIB)." },
+    { h: 15, m: 30, label: "15h30", title: "Ouverture Wall Street", desc: "Début de séance NYSE & Nasdaq (forte volatilité sur S&P 500 et valeurs tech)." },
+    { h: 17, m: 30, label: "17h30", title: "Clôture Paris", desc: "Fin de séance Euronext Paris (dernier cours officiel de vos ETF)." },
+    { h: 20, m: 0, label: "20h00", title: "Fed / FOMC", desc: "Créneau des décisions de taux et conférences de presse de la Fed." },
+    { h: 22, m: 0, label: "22h00", title: "Clôture US", desc: "Fin de séance régulière américaine (les résultats after-market tombent ensuite)." },
+  ];
+
+  const CAT_LABELS = {
+    macro: "📊 Macro",
+    earnings: "💼 Earnings",
+    cb: "🎤 Fed / BCE",
+    market: "📰 Marchés",
+  };
+
+  function getParisNowMins() {
+    try {
+      const parts = new Intl.DateTimeFormat("en-US", {
+        timeZone: "Europe/Paris",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      }).formatToParts(new Date());
+      const h = Number(parts.find((p) => p.type === "hour")?.value || 0);
+      const m = Number(parts.find((p) => p.type === "minute")?.value || 0);
+      return { h: h === 24 ? 0 : h, m, mins: (h === 24 ? 0 : h) * 60 + m };
+    } catch (_e) {
+      const d = new Date();
+      return { h: d.getHours(), m: d.getMinutes(), mins: d.getHours() * 60 + d.getMinutes() };
+    }
+  }
+
+  function classifyItem(title) {
+    const t = String(title || "").toLowerCase();
+    if (/(fed|bce|powell|lagarde|fomc|banque centrale|taux directeur|discours)/.test(t)) return "cb";
+    if (/(résultat|resultats|bénéfice|benefice|chiffre d'affaires|trimestr|earnings|prévision|prevision|guidance|dividende|nvidia|apple|microsoft|tesla|amazon|lvmh)/.test(t)) return "earnings";
+    if (/(inflation|cpi|pib|emploi|chômage|chomage|pmi|taux|obligat|macro|dette|déficit|deficit|croissance)/.test(t)) return "macro";
+    return "market";
+  }
+
+  function fmtHm(dateObj) {
+    try {
+      return new Intl.DateTimeFormat("fr-FR", {
+        timeZone: "Europe/Paris",
+        hour: "2-digit",
+        minute: "2-digit",
+      }).format(dateObj);
+    } catch (_e) {
+      return `${String(dateObj.getHours()).padStart(2, "0")}:${String(dateObj.getMinutes()).padStart(2, "0")}`;
+    }
+  }
+
+  function fmtRelativeAge(dateObj) {
+    if (!dateObj) return "—";
+    const diffMin = Math.max(0, Math.round((Date.now() - dateObj.getTime()) / 60000));
+    if (diffMin < 2) return "à l'instant";
+    if (diffMin < 60) return `il y a ${diffMin} min`;
+    const diffH = Math.round(diffMin / 60);
+    if (diffH < 24) return `il y a ${diffH}h · ${fmtHm(dateObj)}`;
+    return `hier · ${fmtHm(dateObj)}`;
+  }
+
+  function stripHtml(raw) {
+    if (!raw) return "";
+    const tmp = document.createElement("div");
+    tmp.innerHTML = raw;
+    return (tmp.textContent || tmp.innerText || "").replace(/\s+/g, " ").trim();
+  }
+
+  function pctPos(mins) {
+    const clamped = Math.max(START_MIN, Math.min(END_MIN, mins));
+    return ((clamped - START_MIN) / (END_MIN - START_MIN)) * 100;
+  }
+
+  function renderSummary() {
+    const el = document.getElementById("live-tl-summary");
+    if (!el) return;
+    if (!tl.items.length) {
+      el.classList.add("hidden");
+      return;
+    }
+    const counts = { macro: 0, earnings: 0, cb: 0, market: 0 };
+    tl.items.forEach((it) => { counts[it.cat] = (counts[it.cat] || 0) + 1; });
+
+    // Construit une vraie synthèse instantanée sans sortir de l'appli
+    const bullets = [];
+    const pick = (cat) => tl.items.find((i) => i.cat === cat);
+    const topCb = pick("cb");
+    const topMacro = pick("macro");
+    const topEarn = pick("earnings");
+    const topMkt = pick("market");
+
+    if (topMkt) bullets.push(`<strong>Marchés (${escapeHtml(topMkt.relAge)}) :</strong> ${escapeHtml(topMkt.title)}`);
+    if (topMacro) bullets.push(`<strong>Macro (${escapeHtml(topMacro.relAge)}) :</strong> ${escapeHtml(topMacro.title)}`);
+    if (topCb) bullets.push(`<strong>Fed / BCE (${escapeHtml(topCb.relAge)}) :</strong> ${escapeHtml(topCb.title)}`);
+    if (topEarn) bullets.push(`<strong>Entreprises (${escapeHtml(topEarn.relAge)}) :</strong> ${escapeHtml(topEarn.title)}`);
+
+    // Complète si une catégorie est vide
+    if (bullets.length < 3) {
+      tl.items.slice(0, 4).forEach((it) => {
+        const line = `<strong>${CAT_LABELS[it.cat]} (${escapeHtml(it.relAge)}) :</strong> ${escapeHtml(it.title)}`;
+        if (bullets.length < 4 && !bullets.includes(line)) bullets.push(line);
+      });
+    }
+
+    // Ajoute une ligne de contexte chiffré en direct (VIX / Brent / Crypto)
+    const vix = Number(state?.macroPrices?.vix?.val ?? state?.macroPrices?.vix?.price);
+    const brent = Number(state?.macroPrices?.brent?.val ?? state?.macroPrices?.brent?.price);
+    const btcChg = Number(state?.cryptoPrices?.btc?.changeToday ?? state?.cryptoPrices?.btc?.change24h);
+    const ctxParts = [];
+    if (Number.isFinite(vix)) ctxParts.push(`VIX ${vix.toFixed(1).replace(".", ",")} (${vix < 18 ? "calme" : vix <= 25 ? "tension" : "nerveux"})`);
+    if (Number.isFinite(brent)) ctxParts.push(`Brent ${brent.toFixed(2).replace(".", ",")} $`);
+    if (Number.isFinite(btcChg)) ctxParts.push(`BTC ${btcChg >= 0 ? "+" : ""}${btcChg.toFixed(2).replace(".", ",")} %`);
+    const ctxLine = ctxParts.length ? `<div style="margin-top:5px;font-size:11px;color:#94A3B8;">Contexte direct : ${ctxParts.join(" · ")}</div>` : "";
+
+    el.classList.remove("hidden");
+    el.innerHTML = `
+      <div class="live-tl-summary-head">🧠 Synthèse en bref — ${tl.items.length} dépêches fraîches (&lt; ${tl.windowLabel})</div>
+      <ul>${bullets.map((b) => `<li>${b}</li>`).join("")}</ul>
+      ${ctxLine}
+    `;
+  }
+
+  function renderAxis() {
+    const axisEl = document.getElementById("live-tl-axis");
+    if (!axisEl) return;
+    const now = getParisNowMins();
+    const nowLbl = `${String(now.h).padStart(2, "0")}h${String(now.m).padStart(2, "0")}`;
+
+    const msHtml = MILESTONES.map((ms, idx) => {
+      const mTotal = ms.h * 60 + ms.m;
+      const past = now.mins >= mTotal;
+      return `
+        <button type="button" class="live-tl-milestone ${past ? "past" : ""}" style="left:${pctPos(mTotal)}%;" data-tl-ms="${idx}" title="${escapeHtml(ms.title)} (${ms.label})">
+          <span class="live-tl-ms-dot"></span>
+          <span class="live-tl-ms-lbl">${ms.label}</span>
+        </button>`;
+    }).join("");
+
+    const filtered = tl.activeCat === "all" ? tl.items : tl.items.filter((i) => i.cat === tl.activeCat);
+    const todayStr = new Date().toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" });
+    const dotsHtml = filtered
+      .filter((it) => it.dateObj && it.dateObj.toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" }) === todayStr)
+      .slice(0, 24)
+      .map((it) => {
+        if (it.mins < START_MIN || it.mins > END_MIN) return "";
+        return `<button type="button" class="live-tl-news-dot ${it.cat}" style="left:${pctPos(it.mins)}%;" data-tl-news-title="${escapeHtml(it.title)}" data-tl-news-link="${escapeHtml(it.link)}" data-tl-news-hm="${escapeHtml(it.relAge)}" data-tl-news-snip="${escapeHtml(it.snippet || "")}" title="${escapeHtml(it.hm + " — " + it.title)}"></button>`;
+      })
+      .join("");
+
+    const nowHtml = now.mins >= START_MIN && now.mins <= END_MIN
+      ? `<div class="live-tl-now" style="left:${pctPos(now.mins)}%;"><span class="live-tl-now-lbl">${nowLbl}</span></div>`
+      : "";
+
+    axisEl.innerHTML = `<div class="live-tl-track"></div>${msHtml}${dotsHtml}${nowHtml}`;
+
+    axisEl.querySelectorAll("[data-tl-ms]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const ms = MILESTONES[Number(btn.dataset.tlMs)];
+        if (!ms) return;
+        tl.selectedInfo = { html: `<strong>${ms.label} — ${escapeHtml(ms.title)}</strong> : ${escapeHtml(ms.desc)}` };
+        renderSelected();
+      });
+    });
+
+    axisEl.querySelectorAll("[data-tl-news-title]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const t = btn.dataset.tlNewsTitle || "";
+        const l = btn.dataset.tlNewsLink || "#";
+        const hm = btn.dataset.tlNewsHm || "";
+        const snip = btn.dataset.tlNewsSnip || "";
+        tl.selectedInfo = {
+          html: `<strong>${escapeHtml(hm)}</strong> — ${escapeHtml(t)}${snip ? `<br><span style="color:#94A3B8;font-size:11px;">${escapeHtml(snip)}</span>` : ""} <a href="${escapeHtml(l)}" target="_blank" rel="noopener" style="color:#38BDF8;margin-left:6px;">Source ↗</a>`,
+        };
+        renderSelected();
+      });
+    });
+  }
+
+  function renderSelected() {
+    const el = document.getElementById("live-tl-selected");
+    if (!el) return;
+    if (!tl.selectedInfo) {
+      el.classList.add("hidden");
+      return;
+    }
+    el.classList.remove("hidden");
+    el.innerHTML = `<span>${tl.selectedInfo.html}</span><button type="button" class="ruler-mini-btn" id="live-tl-sel-close">✕</button>`;
+    document.getElementById("live-tl-sel-close")?.addEventListener("click", () => {
+      tl.selectedInfo = null;
+      renderSelected();
+    });
+  }
+
+  function renderFeed() {
+    const feedEl = document.getElementById("live-tl-feed");
+    if (!feedEl) return;
+    const filtered = tl.activeCat === "all" ? tl.items : tl.items.filter((i) => i.cat === tl.activeCat);
+    if (!filtered.length) {
+      feedEl.innerHTML = `<div class="live-tl-empty">Aucune dépêche fraîche (&lt; ${tl.windowLabel}) dans cette catégorie pour le moment.</div>`;
+      return;
+    }
+    feedEl.innerHTML = filtered
+      .slice(0, 18)
+      .map(
+        (it) => `
+        <a class="live-tl-item" href="${escapeHtml(it.link)}" target="_blank" rel="noopener">
+          <div class="live-tl-item-meta">
+            <span class="live-tl-badge ${it.cat}">${CAT_LABELS[it.cat] || "Actu"}</span>
+            <span>${escapeHtml(it.relAge)}${it.source ? " · " + escapeHtml(it.source) : ""}</span>
+          </div>
+          <div class="live-tl-item-title">${escapeHtml(it.title)}</div>
+          ${it.snippet && it.snippet.toLowerCase() !== it.title.toLowerCase() ? `<div class="live-tl-item-snippet">${escapeHtml(it.snippet)}</div>` : ""}
+        </a>`
+      )
+      .join("");
+  }
+
+  async function fetchRssQuery(query) {
+    if (typeof URL_RELAIS === "undefined" || !URL_RELAIS) return [];
+    try {
+      const res = await fetchWithTimeout(`${URL_RELAIS}?rss=${encodeURIComponent(query)}`, 8000);
+      if (!res.ok) return [];
+      const xmlText = await res.text();
+      const doc = new DOMParser().parseFromString(xmlText, "text/xml");
+      const nodes = [...doc.querySelectorAll("item")];
+      return nodes.slice(0, 14).map((n) => {
+        const rawTitle = n.querySelector("title")?.textContent?.trim() || "";
+        const link = n.querySelector("link")?.textContent?.trim() || "#";
+        const pubRaw = n.querySelector("pubDate")?.textContent?.trim() || "";
+        const srcTag = n.querySelector("source")?.textContent?.trim() || "";
+        const descRaw = n.querySelector("description")?.textContent?.trim() || "";
+        const dateObj = pubRaw ? new Date(pubRaw) : null;
+        const validDate = dateObj && !Number.isNaN(dateObj.getTime()) ? dateObj : null;
+        let mins = 0;
+        if (validDate) {
+          try {
+            const p = new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit", hour12: false }).formatToParts(validDate);
+            const hh = Number(p.find((x) => x.type === "hour")?.value || 0);
+            const mm = Number(p.find((x) => x.type === "minute")?.value || 0);
+            mins = (hh === 24 ? 0 : hh) * 60 + mm;
+          } catch (_e) {}
+        }
+        const cleanTitle = rawTitle.replace(/\s*-\s*[^-]+$/, "").trim() || rawTitle;
+        let snippet = stripHtml(descRaw);
+        if (snippet.startsWith(cleanTitle)) snippet = snippet.slice(cleanTitle.length).trim();
+        if (srcTag && snippet.endsWith(srcTag)) snippet = snippet.slice(0, -srcTag.length).trim();
+        snippet = snippet.replace(/^[-–—\s]+/, "").trim();
+        return {
+          title: cleanTitle,
+          snippet: snippet.length > 12 ? snippet : "",
+          source: srcTag,
+          link,
+          dateObj: validDate,
+          hm: validDate ? fmtHm(validDate) : "--:--",
+          relAge: fmtRelativeAge(validDate),
+          mins,
+          cat: classifyItem(rawTitle),
+        };
+      });
+    } catch (_e) {
+      return [];
+    }
+  }
+
+  async function loadTimeline(force = false) {
+    const feedEl = document.getElementById("live-tl-feed");
+    const stale = Date.now() - tl.lastFetchTs > 3 * 60 * 1000;
+    renderAxis();
+    if (!force && !stale && tl.items.length) {
+      renderSummary();
+      renderFeed();
+      return;
+    }
+    if (feedEl) feedEl.innerHTML = `<div class="live-tl-empty">Recherche des dépêches fraîches du jour (&lt; 24h)…</div>`;
+    // Force Google News FR à ne renvoyer QUE les infos des dernières 24h (when:1d)
+    const [a, b, c] = await Promise.all([
+      fetchRssQuery("bourse marchés CAC 40 Wall Street when:1d"),
+      fetchRssQuery("Fed BCE inflation taux économie when:1d"),
+      fetchRssQuery("résultats actions S&P 500 Nasdaq bitcoin when:1d"),
+    ]);
+    const seen = new Set();
+    let merged = [...a, ...b, ...c].filter((it) => {
+      const k = it.title.toLowerCase().slice(0, 48);
+      if (!k || seen.has(k) || !it.dateObj) return false;
+      seen.add(k);
+      return true;
+    });
+    merged.sort((x, y) => y.dateObj.getTime() - x.dateObj.getTime());
+
+    // Filtre strictement < 24h (ou < 48h le week-end / tôt le matin si moins de 4 dépêches)
+    const nowMs = Date.now();
+    const fresh24 = merged.filter((it) => nowMs - it.dateObj.getTime() <= 24 * 3600 * 1000);
+    if (fresh24.length >= 4) {
+      tl.items = fresh24;
+      tl.windowLabel = "24h";
+    } else {
+      const fresh48 = merged.filter((it) => nowMs - it.dateObj.getTime() <= 48 * 3600 * 1000);
+      tl.items = fresh48.length ? fresh48 : merged.slice(0, 12);
+      tl.windowLabel = fresh48.length ? "48h" : "dernières actus";
+    }
+
+    tl.lastFetchTs = Date.now();
+    renderSummary();
+    renderAxis();
+    renderFeed();
+  }
+
+  function bindOnce() {
+    if (tl.inited) return;
+    tl.inited = true;
+    document.querySelectorAll("[data-tl-cat]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        tl.activeCat = btn.dataset.tlCat || "all";
+        document.querySelectorAll("[data-tl-cat]").forEach((b) => b.classList.toggle("active", b === btn));
+        renderAxis();
+        renderFeed();
+      });
+    });
+    document.getElementById("live-tl-refresh-btn")?.addEventListener("click", () => loadTimeline(true));
+  }
+
+  window.initAndLoadLiveTimeline = (force = false) => {
+    bindOnce();
+    loadTimeline(Boolean(force));
+  };
+
+  setInterval(() => {
+    const modal = document.getElementById("live-wall-modal");
+    if (modal && !modal.classList.contains("hidden")) {
+      renderAxis();
+    }
+  }, 30000);
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => { bindOnce(); renderAxis(); });
+  } else {
+    bindOnce();
+    renderAxis();
   }
 })();
