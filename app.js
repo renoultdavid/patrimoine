@@ -8732,6 +8732,118 @@ function renderLiveWall() {
       `grand${grandTotalEur < 0 ? " neg" : ""}`
     );
 
+  // 1) Thermomètre Macro compact (S&P 500, VIX, US10Y, Brent, EUR/USD)
+  const macroStripEl = document.getElementById("live-wall-macro-strip");
+  const getMacroLive = (macroId, sym) => {
+    const pts = state.relayCache?.[`${sym}_1d`] || state.macroHistoryCache?.[`${macroId}_1J`] || [];
+    const yMeta = state.relayMeta?.[sym] || {};
+    let last = Number(state.macroPrices?.[macroId]?.price ?? state.macroPrices?.[macroId]?.val ?? yMeta.regularMarketPrice);
+    let prev = Number(yMeta.chartPreviousClose ?? yMeta.previousClose);
+    if ((!Number.isFinite(last) || last <= 0) && Array.isArray(pts) && pts.length) {
+      last = Number(pts[pts.length - 1].value);
+    }
+    if ((!Number.isFinite(prev) || prev <= 0) && Array.isArray(pts) && pts.length >= 2) {
+      prev = Number(pts[0].value);
+    }
+    const pct = Number.isFinite(last) && Number.isFinite(prev) && prev > 0 ? ((last - prev) / prev) * 100 : NaN;
+    return { last, pct };
+  };
+  const sp500Live = getMacroLive("sp500", "^GSPC");
+  if (macroStripEl) {
+    const macroDefs = [
+      { id: "sp500", sym: "^GSPC", name: "🇺🇸 S&P 500", dec: 0, unit: "" },
+      { id: "vix", sym: "^VIX", name: "😰 VIX", dec: 2, unit: "" },
+      { id: "us10y", sym: "^TNX", name: "🏦 US 10Y", dec: 2, unit: " %" },
+      { id: "brent", sym: "BZ=F", name: "🛢️ Brent", dec: 2, unit: " $" },
+      { id: "eurusd", sym: "EURUSD=X", name: "💶 EUR/USD", dec: 4, unit: "" },
+    ];
+    macroStripEl.innerHTML = macroDefs
+      .map((d) => {
+        const { last, pct } = d.id === "sp500" ? sp500Live : getMacroLive(d.id, d.sym);
+        const valStr = Number.isFinite(last) ? `${last.toFixed(d.dec).replace(".", ",")}${d.unit}` : "—";
+        const pctCls = Number.isFinite(pct) ? (pct > 0 ? "up" : pct < 0 ? "down" : "flat") : "flat";
+        const pctStr = Number.isFinite(pct) ? formatPct(pct, 2) : "—";
+        return `
+          <button type="button" class="live-macro-pill" data-live-macro-jump="${d.id}" title="Ouvrir la courbe ${d.name}">
+            <span class="lm-name">${d.name}</span>
+            <span class="lm-vals">
+              <span class="lm-price">${valStr}</span>
+              <span class="lm-pct ${pctCls}">${pctStr}</span>
+            </span>
+          </button>`;
+      })
+      .join("");
+    macroStripEl.querySelectorAll("[data-live-macro-jump]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const mid = btn.dataset.liveMacroJump;
+        if (!mid) return;
+        closeLiveWall();
+        state.selectedMacroId = mid;
+        setDefaultPeriod("1J");
+        renderAll();
+        loadMacroChart(mid);
+      });
+    });
+  }
+
+  // 2) Impact estimé du S&P 500 US après la clôture de Paris (17h30)
+  const ahEl = document.getElementById("live-wall-afterhours");
+  if (ahEl) {
+    if (!isParisOpen && Number.isFinite(sp500Live.pct) && Math.abs(sp500Live.pct) >= 0.02) {
+      const bourseBrut = Number(state.rawData?.kv?.BOURSE_DAVID_BRUT || 0);
+      const estEur = bourseBrut > 0 ? (bourseBrut * sp500Live.pct) / 100 : 0;
+      const cls = sp500Live.pct >= 0 ? "up" : "down";
+      const labelTitle = isWeekend ? "Indication d'après dernière séance US" : "Projection ouverture Paris demain";
+      ahEl.className = `live-afterhours-banner ${cls}`;
+      ahEl.innerHTML = `
+        <span>🔮 <strong>${labelTitle}</strong> — basé sur le S&amp;P 500 US (<strong style="font-family:'JetBrains Mono',monospace;">${formatPct(sp500Live.pct, 2)}</strong>)</span>
+        <span class="money-mask" style="font-family:'JetBrains Mono',monospace;font-weight:700;">≈ ${formatSignedEur(estEur, 0)} <span style="font-weight:400;font-size:10.5px;color:#94A3B8;">(indicatif)</span></span>
+      `;
+    } else {
+      ahEl.className = "live-afterhours-banner hidden";
+    }
+  }
+
+  // 3) Compteurs ATH Bourse & Prochain cap Patrimoine
+  const athStripEl = document.getElementById("live-wall-ath-bar");
+  if (athStripEl && state.rawData?.kv) {
+    const kv = state.rawData.kv;
+    const ath = Number(kv.BOURSE_DAVID_ATH || 0);
+    const curPv = Number(kv.BOURSE_DAVID_PV || 0);
+    const curBrut = Number(kv.BOURSE_DAVID_BRUT || 0);
+    const refVal = ath > 0 && ath < curBrut * 0.7 ? curPv : curBrut;
+    const athPct = ath > 0 ? Math.min(100, Math.max(0, (refVal / ath) * 100)) : 0;
+    const athGap = ath > 0 ? refVal - ath : 0;
+    const isAtAth = ath > 0 && ((refVal - ath) / ath) * 100 >= -0.5;
+
+    const pGlobal = buildPortfolios(state.rawData).find((p) => p.id === "david_global");
+    const globalVal = Number(pGlobal?.brut || 0);
+    const milestones = [350000, 400000, 450000, 500000, 600000, 750000, 1000000];
+    const nextCap = milestones.find((m) => m > globalVal) || 1000000;
+    const prevCap = [...milestones].reverse().find((m) => m <= globalVal) || 0;
+    const capPct = nextCap > prevCap ? Math.min(100, Math.max(0, ((globalVal - prevCap) / (nextCap - prevCap)) * 100)) : 100;
+    const capLbl = nextCap >= 1000000 ? "1 M€" : `${Math.round(nextCap / 1000)} k€`;
+
+    athStripEl.innerHTML = `
+      ${ath > 0 ? `
+      <div class="live-ath-card${isAtAth ? " at-ath" : ""}">
+        <div class="live-ath-head">
+          <span>${isAtAth ? "🏆 NOUVEL ATH Bourse" : "🏆 Distance à l'ATH Bourse"}</span>
+          <strong class="money-mask">${isAtAth ? formatEur(refVal, 0) : `${formatSignedEur(athGap, 0)} (${athPct.toFixed(1).replace(".", ",")} %)`}</strong>
+        </div>
+        <div class="live-ath-track"><div class="live-ath-fill" style="width:${athPct.toFixed(1)}%;"></div></div>
+      </div>` : ""}
+      ${globalVal > 0 ? `
+      <div class="live-ath-card">
+        <div class="live-ath-head">
+          <span>🎯 Cap Patrimoine (${capLbl})</span>
+          <strong class="money-mask">${formatEur(globalVal, 0)} / ${capLbl} · reste ${formatEur(Math.max(0, nextCap - globalVal), 0)}</strong>
+        </div>
+        <div class="live-ath-track"><div class="live-ath-fill" style="width:${capPct.toFixed(1)}%;"></div></div>
+      </div>` : ""}
+    `;
+  }
+
   groupsEl.innerHTML = groups
     .map((g) => {
       const grpEur = g.bars.reduce((s, b) => s + (Number.isFinite(b.eur) ? b.eur : 0), 0);
@@ -8740,6 +8852,11 @@ function renderLiveWall() {
         .map((b) => {
           const hasPct = Number.isFinite(b.pct);
           const absP = hasPct ? Math.abs(b.pct) : 0;
+          // 4) Alerte de mouvement fort (±2 % ETF/Or, ±5 % Crypto)
+          const alertThreshold = b.isCrypto ? 5 : 2;
+          const isAlert = hasPct && absP >= alertThreshold;
+          const alertCls = isAlert ? (b.pct >= 0 ? " live-bar-alert-up" : " live-bar-alert-down") : "";
+          const alertBadge = isAlert ? `<span class="live-alert-badge ${b.pct >= 0 ? "up" : "down"}">⚡</span>` : "";
           // Échelle verticale individuelle OU commune
           const scaleMax = useCommonScale
             ? commonScaleMax
@@ -8750,7 +8867,8 @@ function renderLiveWall() {
           const glow = hasPct && !g.closed ? `box-shadow:0 0 18px ${fillCol}77;` : "";
           const priceStr = Number.isFinite(b.last) ? formatEur(b.last, b.last >= 1000 ? 0 : 2) : "";
           return `
-            <div class="live-bar-col" data-live-macro="${b.macroId || ""}" title="Cliquer pour ouvrir la courbe 1J de ${b.label}">
+            <div class="live-bar-col${alertCls}" data-live-macro="${b.macroId || ""}" title="Cliquer pour ouvrir la courbe 1J de ${b.label}">
+              ${alertBadge}
               ${b.icon ? `<img src="${b.icon}" alt="${b.label}" class="live-bar-logo" loading="lazy" />` : ""}
               <div class="live-bar-ticker">${b.label}</div>
               <div style="font-size:10px;color:#64748B;">${b.sub}</div>
@@ -8797,7 +8915,7 @@ function renderLiveWall() {
 }
 
 async function refreshLiveWallData() {
-  const tickers = ["CW8.PA", "EWLD.PA", "DCAM.PA", "SP5.PA", "AEEM.PA", "GOLD.MI"];
+  const tickers = ["CW8.PA", "EWLD.PA", "DCAM.PA", "SP5.PA", "AEEM.PA", "GOLD.MI", "^GSPC", "^VIX", "^TNX", "BZ=F", "EURUSD=X"];
   await Promise.allSettled(
     tickers.map((tk) => {
       delete state.relayCache[`${tk}_1d`];
@@ -11487,6 +11605,10 @@ function toggleChartReplay(targetDurationMs = 3200, holdEndMs = 1600) {
   document.addEventListener("click", () => {
     setTimeout(() => {
       window.updateHeroStockTypewriter(state?.selectedMacroId || null);
+    }, 60);
+  });
+})();
+
 // ==================== WATCHLISTS REPLIABLES (TOP 50 S&P 500, 20 WORLD EX-US, 20 ÉMERGENTS) ====================
 (function initCollapsibleWatchlists() {
   const WATCH_DATA = {
