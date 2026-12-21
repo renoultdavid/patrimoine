@@ -32,7 +32,12 @@
   <script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js" defer></script>
   <script src="company_profiles.js?v=20261222r" defer></script>
   <script src="ta_academy.js?v=20261222s" defer></script>
-  <script src="app.js?v=20261222zw" defer></script>
+  <script src="app.js?v=20261223a" defer></script>
+  <script src="js/live_wall.js?v=20261222zx" defer></script>
+  <script src="js/media_hub.js?v=20261222zx" defer></script>
+  <script src="js/macro_pro.js?v=20261222zx" defer></script>
+  <script src="js/stocks_finnhub.js?v=20261222zx" defer></script>
+  <script src="js/ui_tools.js?v=20261222zx" defer></script>
 </head>
 
 <body>
@@ -77,10 +82,12 @@
 
         <!-- Section: Indices & Macro (repliable) -->
         <section class="sidebar-section" aria-labelledby="macro-heading">
-          <button type="button" id="macro-toggle-btn" class="collapsible-section-btn" aria-expanded="false" aria-controls="macro-list">
+          <button type="button" id="macro-toggle-btn" class="collapsible-section-btn" aria-expanded="false"
+            aria-controls="macro-list">
             <span class="section-label-row" style="width:100%;margin:0;">
               <span id="macro-heading" class="section-label" style="display:inline-flex;align-items:center;gap:5px;">
-                <i data-lucide="chevron-right" class="collapse-chev" style="width:13px;height:13px;transition:transform 0.2s ease;"></i>
+                <i data-lucide="chevron-right" class="collapse-chev"
+                  style="width:13px;height:13px;transition:transform 0.2s ease;"></i>
                 Indices &amp; Macro
               </span>
             </span>
@@ -92,10 +99,12 @@
 
         <!-- Section: Mes ETFs (15 min) (repliable, au-dessus du Top 10 US) -->
         <section class="sidebar-section" aria-labelledby="etfs-heading">
-          <button type="button" id="etfs-toggle-btn" class="collapsible-section-btn" aria-expanded="false" aria-controls="etf-sidebar-list">
+          <button type="button" id="etfs-toggle-btn" class="collapsible-section-btn" aria-expanded="false"
+            aria-controls="etf-sidebar-list">
             <span class="section-label-row" style="width:100%;margin:0;">
               <span id="etfs-heading" class="section-label" style="display:inline-flex;align-items:center;gap:5px;">
-                <i data-lucide="chevron-right" class="collapse-chev" style="width:13px;height:13px;transition:transform 0.2s ease;"></i>
+                <i data-lucide="chevron-right" class="collapse-chev"
+                  style="width:13px;height:13px;transition:transform 0.2s ease;"></i>
                 Mes actifs (15 min)
               </span>
               <span class="pill-count">8</span>
@@ -108,10 +117,12 @@
 
         <!-- Section: Top 10 Actions US (repliable) -->
         <section class="sidebar-section" aria-labelledby="top10-heading">
-          <button type="button" id="top10-toggle-btn" class="collapsible-section-btn" aria-expanded="false" aria-controls="top10-sidebar-list">
+          <button type="button" id="top10-toggle-btn" class="collapsible-section-btn" aria-expanded="false"
+            aria-controls="top10-sidebar-list">
             <span class="section-label-row" style="width:100%;margin:0;">
               <span id="top10-heading" class="section-label" style="display:inline-flex;align-items:center;gap:5px;">
-                <i data-lucide="chevron-right" class="collapse-chev" id="top10-chevron" style="width:13px;height:13px;transition:transform 0.2s ease;"></i>
+                <i data-lucide="chevron-right" class="collapse-chev" id="top10-chevron"
+                  style="width:13px;height:13px;transition:transform 0.2s ease;"></i>
                 Top 10 US (15 min)
               </span>
               <span class="pill-count">10</span>
@@ -124,49 +135,58 @@
 
         <!-- Sections repliables à la demande : Top 50 S&P 500 / Top 20 World ex-US / Top 20 Émergents -->
         <section class="sidebar-section" aria-label="Top 50 S&P 500">
-          <button type="button" class="collapsible-section-btn watch-toggle-btn" data-watch-group="sp50" aria-expanded="false">
+          <button type="button" class="collapsible-section-btn watch-toggle-btn" data-watch-group="sp50"
+            aria-expanded="false">
             <span class="section-label-row" style="width:100%;margin:0;">
               <span class="section-label" style="display:inline-flex;align-items:center;gap:5px;">
-                <i data-lucide="chevron-right" class="collapse-chev" style="width:13px;height:13px;transition:transform 0.2s ease;"></i>
+                <i data-lucide="chevron-right" class="collapse-chev"
+                  style="width:13px;height:13px;transition:transform 0.2s ease;"></i>
                 🇺🇸 Top 50 S&amp;P 500
               </span>
               <span class="pill-count">50</span>
             </span>
           </button>
           <div id="watch-panel-sp50" class="watch-panel hidden">
-            <input type="search" class="watch-filter-input" data-watch-filter="sp50" placeholder="Filtrer S&amp;P 500…" aria-label="Filtrer Top 50 S&amp;P 500" />
+            <input type="search" class="watch-filter-input" data-watch-filter="sp50" placeholder="Filtrer S&amp;P 500…"
+              aria-label="Filtrer Top 50 S&amp;P 500" />
             <div id="watch-list-sp50" class="watch-compact-list"></div>
           </div>
         </section>
 
         <section class="sidebar-section" aria-label="Top 20 MSCI World hors US">
-          <button type="button" class="collapsible-section-btn watch-toggle-btn" data-watch-group="world_exus" aria-expanded="false">
+          <button type="button" class="collapsible-section-btn watch-toggle-btn" data-watch-group="world_exus"
+            aria-expanded="false">
             <span class="section-label-row" style="width:100%;margin:0;">
               <span class="section-label" style="display:inline-flex;align-items:center;gap:5px;">
-                <i data-lucide="chevron-right" class="collapse-chev" style="width:13px;height:13px;transition:transform 0.2s ease;"></i>
+                <i data-lucide="chevron-right" class="collapse-chev"
+                  style="width:13px;height:13px;transition:transform 0.2s ease;"></i>
                 🌍 Top 20 World (hors US)
               </span>
               <span class="pill-count">20</span>
             </span>
           </button>
           <div id="watch-panel-world_exus" class="watch-panel hidden">
-            <input type="search" class="watch-filter-input" data-watch-filter="world_exus" placeholder="Filtrer World ex-US…" aria-label="Filtrer Top 20 World hors US" />
+            <input type="search" class="watch-filter-input" data-watch-filter="world_exus"
+              placeholder="Filtrer World ex-US…" aria-label="Filtrer Top 20 World hors US" />
             <div id="watch-list-world_exus" class="watch-compact-list"></div>
           </div>
         </section>
 
         <section class="sidebar-section" aria-label="Top 20 Émergents">
-          <button type="button" class="collapsible-section-btn watch-toggle-btn" data-watch-group="em20" aria-expanded="false">
+          <button type="button" class="collapsible-section-btn watch-toggle-btn" data-watch-group="em20"
+            aria-expanded="false">
             <span class="section-label-row" style="width:100%;margin:0;">
               <span class="section-label" style="display:inline-flex;align-items:center;gap:5px;">
-                <i data-lucide="chevron-right" class="collapse-chev" style="width:13px;height:13px;transition:transform 0.2s ease;"></i>
+                <i data-lucide="chevron-right" class="collapse-chev"
+                  style="width:13px;height:13px;transition:transform 0.2s ease;"></i>
                 🌏 Top 20 Émergents
               </span>
               <span class="pill-count">20</span>
             </span>
           </button>
           <div id="watch-panel-em20" class="watch-panel hidden">
-            <input type="search" class="watch-filter-input" data-watch-filter="em20" placeholder="Filtrer Émergents…" aria-label="Filtrer Top 20 Émergents" />
+            <input type="search" class="watch-filter-input" data-watch-filter="em20" placeholder="Filtrer Émergents…"
+              aria-label="Filtrer Top 20 Émergents" />
             <div id="watch-list-em20" class="watch-compact-list"></div>
           </div>
         </section>
@@ -192,7 +212,8 @@
       <!-- Morning Brief (1-line live summary + pulsing LIVE Wall button) -->
       <div class="morning-brief-row">
         <div id="morning-brief-bar" class="morning-brief-bar" aria-label="Résumé quotidien en direct"></div>
-        <button id="live-wall-open-btn" class="live-pulse-btn" type="button" title="Ouvrir le tableau de bord LIVE plein écran">
+        <button id="live-wall-open-btn" class="live-pulse-btn" type="button"
+          title="Ouvrir le tableau de bord LIVE plein écran">
           <span class="live-pulse-dot"></span>
           <span>LIVE</span>
         </button>
@@ -330,7 +351,8 @@
         <!-- Marques & filiales : petit triangle centré sur la ligne inférieure du bandeau -->
         <div id="hero-brands-drawer" class="hero-brands-drawer hidden">
           <div id="hero-brands-grid" class="nsd-brands-grid hidden"></div>
-          <button type="button" id="hero-brands-chev-btn" class="hero-brands-chev-btn" aria-expanded="false" title="Afficher les marques et filiales">
+          <button type="button" id="hero-brands-chev-btn" class="hero-brands-chev-btn" aria-expanded="false"
+            title="Afficher les marques et filiales">
             <span class="hero-brands-chev-ico">▾</span>
           </button>
         </div>
@@ -452,7 +474,8 @@
           <div class="sub-card-header">
             <div>
               <h3>🏢 Fiche d'identité &amp; Fondamentaux</h3>
-              <p class="sub-card-desc">Design natif — valorisation, rentabilité, range 52 semaines et résultats trimestriels (Finnhub)</p>
+              <p class="sub-card-desc">Design natif — valorisation, rentabilité, range 52 semaines et résultats
+                trimestriels (Finnhub)</p>
             </div>
             <span id="profile-symbol-badge" class="sub-card-badge">Entreprise</span>
           </div>
@@ -463,7 +486,8 @@
           <div class="sub-card-header">
             <div>
               <h3>📊 EPS Attendu vs Réalisé (4 derniers trimestres)</h3>
-              <p class="sub-card-desc">Gris = estimation analystes · Vert = Beat (au-dessus) · Rouge = Miss (en dessous)</p>
+              <p class="sub-card-desc">Gris = estimation analystes · Vert = Beat (au-dessus) · Rouge = Miss (en dessous)
+              </p>
             </div>
             <span id="financials-symbol-badge" class="sub-card-badge">Trimestriel</span>
           </div>
@@ -693,7 +717,8 @@
             <div class="sub-card-header">
               <div>
                 <h3>Évolution des Plus-Values (Brut &amp; Net d'impôts)</h3>
-                <p class="sub-card-desc">Historique mensuel exact des plus-values et des impôts à déduire (depuis votre Google Sheets)</p>
+                <p class="sub-card-desc">Historique mensuel exact des plus-values et des impôts à déduire (depuis votre
+                  Google Sheets)</p>
               </div>
               <div class="select-wrapper">
                 <i data-lucide="layers" class="select-icon"></i>
@@ -1011,7 +1036,8 @@
             <div class="sub-card-header">
               <div>
                 <h3>📅 Performance annuelle (année par année)</h3>
-                <p class="sub-card-desc">Variation nette, meilleur/pire mois et drawdown max — portefeuille sélectionné</p>
+                <p class="sub-card-desc">Variation nette, meilleur/pire mois et drawdown max — portefeuille sélectionné
+                </p>
               </div>
               <span id="annual-perf-badge" class="sub-card-badge">Calcul…</span>
             </div>
@@ -1140,7 +1166,8 @@
                   <button type="button" class="period-btn" data-heatmap="crypto">₿ Crypto</button>
                   <button type="button" class="period-btn" data-heatmap="forex">💱 Forex</button>
                 </div>
-                <button type="button" id="heatmap-fs-btn" class="fs-toggle-btn" title="Ouvrir la Heatmap en plein écran" aria-label="Plein écran Heatmap">
+                <button type="button" id="heatmap-fs-btn" class="fs-toggle-btn" title="Ouvrir la Heatmap en plein écran"
+                  aria-label="Plein écran Heatmap">
                   <i data-lucide="maximize-2"></i>
                 </button>
               </div>
@@ -1188,15 +1215,22 @@
             <div class="sub-card-header">
               <div>
                 <h3 style="margin:0;">📊 Earnings Calendar — Résultats trimestriels (Attendu vs Réalisé)</h3>
-                <p class="sub-card-desc">Données officielles via l'API gratuite Finnhub (votre clé reste stockée localement dans votre navigateur)</p>
+                <p class="sub-card-desc">Données officielles via l'API gratuite Finnhub (votre clé reste stockée
+                  localement dans votre navigateur)</p>
               </div>
               <div class="earn-key-wrap">
-                <input type="text" id="finnhub-key-input" class="earn-key-input earn-key-masked" placeholder="Clé Finnhub (4 trim.)…" aria-label="Clé API Finnhub" autocomplete="off" data-lpignore="true" spellcheck="false" />
+                <input type="text" id="finnhub-key-input" class="earn-key-input earn-key-masked"
+                  placeholder="Clé Finnhub (4 trim.)…" aria-label="Clé API Finnhub" autocomplete="off"
+                  data-lpignore="true" spellcheck="false" />
                 <button type="button" id="finnhub-key-save-btn" class="earn-key-btn">OK</button>
-                <a href="https://finnhub.io/register" target="_blank" rel="noopener noreferrer" class="earn-key-link">Finnhub ↗</a>
-                <input type="text" id="av-key-input" class="earn-key-input earn-key-masked" placeholder="Clé Alpha Vantage (calendrier 3m)…" aria-label="Clé API Alpha Vantage" autocomplete="off" data-lpignore="true" spellcheck="false" />
+                <a href="https://finnhub.io/register" target="_blank" rel="noopener noreferrer"
+                  class="earn-key-link">Finnhub ↗</a>
+                <input type="text" id="av-key-input" class="earn-key-input earn-key-masked"
+                  placeholder="Clé Alpha Vantage (calendrier 3m)…" aria-label="Clé API Alpha Vantage" autocomplete="off"
+                  data-lpignore="true" spellcheck="false" />
                 <button type="button" id="av-key-save-btn" class="earn-key-btn">OK</button>
-                <a href="https://www.alphavantage.co/support/#api-key" target="_blank" rel="noopener noreferrer" class="earn-key-link">Alpha Vantage ↗</a>
+                <a href="https://www.alphavantage.co/support/#api-key" target="_blank" rel="noopener noreferrer"
+                  class="earn-key-link">Alpha Vantage ↗</a>
               </div>
             </div>
 
@@ -1208,7 +1242,8 @@
                 <button type="button" class="period-btn" data-earn-range="month">Ce mois</button>
                 <button type="button" class="period-btn" data-earn-range="top10">Mes 10 US</button>
               </div>
-              <input type="search" id="earn-search-input" class="macro-glossary-search" placeholder="Filtrer ticker (ex. AAPL, NVDA…)" aria-label="Rechercher un ticker" />
+              <input type="search" id="earn-search-input" class="macro-glossary-search"
+                placeholder="Filtrer ticker (ex. AAPL, NVDA…)" aria-label="Rechercher un ticker" />
             </div>
 
             <div id="earn-status-msg" class="earn-status-msg"></div>
@@ -1229,7 +1264,10 @@
                     </tr>
                   </thead>
                   <tbody id="earn-tbody">
-                    <tr><td colspan="8" style="text-align:center;color:#94A3B8;padding:24px;">Collez votre clé gratuite Finnhub ci-dessus pour charger le calendrier en direct.</td></tr>
+                    <tr>
+                      <td colspan="8" style="text-align:center;color:#94A3B8;padding:24px;">Collez votre clé gratuite
+                        Finnhub ci-dessus pour charger le calendrier en direct.</td>
+                    </tr>
                   </tbody>
                 </table>
               </div>
@@ -1248,7 +1286,8 @@
               <div class="macro-sub-head">
                 <div>
                   <h4 id="earn-detail-title">📈 Historique EPS Attendu vs Réalisé — 4 derniers trimestres</h4>
-                  <p class="sub-card-desc" style="margin:2px 0 0;">Cliquez sur une ligne du tableau ou choisissez une de vos 10 actions US</p>
+                  <p class="sub-card-desc" style="margin:2px 0 0;">Cliquez sur une ligne du tableau ou choisissez une de
+                    vos 10 actions US</p>
                 </div>
                 <select id="earn-stock-select" class="pro-select" aria-label="Choisir une action US">
                   <option value="AAPL">Apple (AAPL)</option>
@@ -1273,11 +1312,15 @@
               <div>
                 <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
                   <h3 style="margin:0;">Macro &amp; Banques Centrales — Fed &amp; BCE</h3>
-                  <span id="market-regime-badge" class="regime-badge" title="Score calculé à partir du VIX, du Taux US 10 ans, du S&P 500 et du Fear &amp; Greed Crypto">Régime : calcul…</span>
+                  <span id="market-regime-badge" class="regime-badge"
+                    title="Score calculé à partir du VIX, du Taux US 10 ans, du S&P 500 et du Fear &amp; Greed Crypto">Régime
+                    : calcul…</span>
                 </div>
-                <p class="sub-card-desc">Historique des taux directeurs (2022–2026), corrélations, échéances clés et décodeur de l'actu</p>
+                <p class="sub-card-desc">Historique des taux directeurs (2022–2026), corrélations, échéances clés et
+                  décodeur de l'actu</p>
               </div>
-              <button type="button" id="toggle-tv-calendar-btn" class="period-btn" title="Afficher le calendrier économique TradingView en direct">📅 Calendrier éco live</button>
+              <button type="button" id="toggle-tv-calendar-btn" class="period-btn"
+                title="Afficher le calendrier économique TradingView en direct">📅 Calendrier éco live</button>
             </div>
 
             <div id="cb-cards-grid" class="cb-cards-grid"></div>
@@ -1297,7 +1340,8 @@
               <div class="macro-sub-head">
                 <div>
                   <h4>🔗 Comparateur de corrélations (Base 100)</h4>
-                  <p class="sub-card-desc" style="margin:2px 0 0;">Compare S&amp;P 500, Taux US 10 ans, Brent, Or et Bitcoin sur la même base de départ</p>
+                  <p class="sub-card-desc" style="margin:2px 0 0;">Compare S&amp;P 500, Taux US 10 ans, Brent, Or et
+                    Bitcoin sur la même base de départ</p>
                 </div>
                 <div class="period-selector" id="corr-period-selector" role="group" aria-label="Période de corrélation">
                   <button type="button" class="period-btn" data-corr-period="1M">1M</button>
@@ -1314,7 +1358,8 @@
             <div class="macro-subsection">
               <div class="macro-sub-head">
                 <h4>📖 Décodeur « Jargon des actus »</h4>
-                <input type="search" id="macro-glossary-search" class="macro-glossary-search" placeholder="Filtrer (ex. hawkish, CPI, PER…)" aria-label="Filtrer le lexique" />
+                <input type="search" id="macro-glossary-search" class="macro-glossary-search"
+                  placeholder="Filtrer (ex. hawkish, CPI, PER…)" aria-label="Filtrer le lexique" />
               </div>
               <div id="macro-glossary-grid" class="macro-glossary-grid"></div>
             </div>
@@ -1329,10 +1374,12 @@
             <div class="pro-lab-banner">
               <div>
                 <h3>🔬 Laboratoire d'analyse Pro</h3>
-                <p class="sub-card-desc">7 outils inspirés de TradingView, Koyfin &amp; Morningstar — cliquez sur <strong>?</strong> sur chaque bloc pour savoir exactement comment le lire</p>
+                <p class="sub-card-desc">7 outils inspirés de TradingView, Koyfin &amp; Morningstar — cliquez sur
+                  <strong>?</strong> sur chaque bloc pour savoir exactement comment le lire</p>
               </div>
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                <button type="button" id="pro-lab-collapse-all-btn" class="period-btn" title="Replier ou déplier tous les graphiques">▾ Tout replier</button>
+                <button type="button" id="pro-lab-collapse-all-btn" class="period-btn"
+                  title="Replier ou déplier tous les graphiques">▾ Tout replier</button>
                 <span class="sub-card-badge">Données réelles</span>
               </div>
             </div>
@@ -1343,7 +1390,8 @@
                 <div class="sub-card-header">
                   <div class="pro-title-row">
                     <h4>📉 Courbe de Drawdown (chutes depuis l'ATH)</h4>
-                    <button type="button" class="pro-info-btn" data-info-key="drawdown" aria-label="Explication Drawdown">?</button>
+                    <button type="button" class="pro-info-btn" data-info-key="drawdown"
+                      aria-label="Explication Drawdown">?</button>
                   </div>
                   <select id="pro-dd-select" class="pro-select" aria-label="Actif Drawdown">
                     <option value="^GSPC">S&amp;P 500</option>
@@ -1361,7 +1409,8 @@
                 <div class="sub-card-header">
                   <div class="pro-title-row">
                     <h4>📆 Saisonnalité mensuelle (moyenne 5 ans)</h4>
-                    <button type="button" class="pro-info-btn" data-info-key="seasonality" aria-label="Explication Saisonnalité">?</button>
+                    <button type="button" class="pro-info-btn" data-info-key="seasonality"
+                      aria-label="Explication Saisonnalité">?</button>
                   </div>
                   <select id="pro-seas-select" class="pro-select" aria-label="Actif Saisonnalité">
                     <option value="^GSPC">S&amp;P 500</option>
@@ -1378,7 +1427,8 @@
                 <div class="sub-card-header">
                   <div class="pro-title-row">
                     <h4>🧮 Matrice de corrélation (-1 à +1)</h4>
-                    <button type="button" class="pro-info-btn" data-info-key="matrix" aria-label="Explication Matrice">?</button>
+                    <button type="button" class="pro-info-btn" data-info-key="matrix"
+                      aria-label="Explication Matrice">?</button>
                   </div>
                   <span class="sub-card-badge">1 an glissant</span>
                 </div>
@@ -1390,7 +1440,8 @@
                 <div class="sub-card-header">
                   <div class="pro-title-row">
                     <h4>📏 Distance à la moyenne mobile 200 j (MM200)</h4>
-                    <button type="button" class="pro-info-btn" data-info-key="mm200" aria-label="Explication MM200">?</button>
+                    <button type="button" class="pro-info-btn" data-info-key="mm200"
+                      aria-label="Explication MM200">?</button>
                   </div>
                   <span class="sub-card-badge">Tendance de fond</span>
                 </div>
@@ -1402,7 +1453,8 @@
                 <div class="sub-card-header">
                   <div class="pro-title-row">
                     <h4>⚔️ Ratio de force relative</h4>
-                    <button type="button" class="pro-info-btn" data-info-key="ratio" aria-label="Explication Ratio">?</button>
+                    <button type="button" class="pro-info-btn" data-info-key="ratio"
+                      aria-label="Explication Ratio">?</button>
                   </div>
                   <select id="pro-ratio-select" class="pro-select" aria-label="Ratio de force">
                     <option value="gold_sp">Or / S&amp;P 500</option>
@@ -1418,7 +1470,8 @@
                 <div class="sub-card-header">
                   <div class="pro-title-row">
                     <h4>🧩 X-Ray Sectoriel de vos ETF</h4>
-                    <button type="button" class="pro-info-btn" data-info-key="sector" aria-label="Explication X-Ray Sectoriel">?</button>
+                    <button type="button" class="pro-info-btn" data-info-key="sector"
+                      aria-label="Explication X-Ray Sectoriel">?</button>
                   </div>
                   <span class="sub-card-badge">Pondération réelle</span>
                 </div>
@@ -1430,7 +1483,8 @@
                 <div class="sub-card-header">
                   <div class="pro-title-row">
                     <h4>🌡️ Pente des taux US (10 ans − 3 mois : ^TNX − ^IRX)</h4>
-                    <button type="button" class="pro-info-btn" data-info-key="spread" aria-label="Explication Pente des taux">?</button>
+                    <button type="button" class="pro-info-btn" data-info-key="spread"
+                      aria-label="Explication Pente des taux">?</button>
                   </div>
                   <span id="pro-spread-badge" class="sub-card-badge">Calcul…</span>
                 </div>
@@ -1442,7 +1496,8 @@
                 <div class="sub-card-header">
                   <div class="pro-title-row">
                     <h4>⚖️ Taux réel US 10 ans (US10Y − Inflation attendue)</h4>
-                    <button type="button" class="pro-info-btn" data-info-key="realrate" aria-label="Explication Taux réel">?</button>
+                    <button type="button" class="pro-info-btn" data-info-key="realrate"
+                      aria-label="Explication Taux réel">?</button>
                   </div>
                   <span id="real-rate-badge" class="sub-card-badge">Calcul…</span>
                 </div>
@@ -1541,13 +1596,15 @@
     </div>
   </div>
   <!-- Full-Screen LIVE Pulse Wall Modal -->
-  <div id="live-wall-modal" class="live-wall-modal hidden" role="dialog" aria-modal="true" aria-label="Fluctuations en temps réel ETF et Crypto">
+  <div id="live-wall-modal" class="live-wall-modal hidden" role="dialog" aria-modal="true"
+    aria-label="Fluctuations en temps réel ETF et Crypto">
     <div class="live-wall-header">
       <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
         <span class="live-wall-badge"><span class="live-pulse-dot"></span> LIVE WALL</span>
         <div>
           <h2 style="margin:0;font-size:18px;color:#F8FAFC;">Fluctuations temps réel — ETF &amp; Crypto</h2>
-          <p style="margin:2px 0 0;font-size:11.5px;color:#94A3B8;">Ligne zéro = clôture veille (minuit heure de Paris pour BTC/ETH) · Échelle individuelle par barre</p>
+          <p style="margin:2px 0 0;font-size:11.5px;color:#94A3B8;">Ligne zéro = clôture veille (minuit heure de Paris
+            pour BTC/ETH) · Échelle individuelle par barre</p>
         </div>
       </div>
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
@@ -1555,10 +1612,14 @@
           <button type="button" class="bench-btn active" data-live-scale="individual">Échelle indiv.</button>
           <button type="button" class="bench-btn" data-live-scale="common">Échelle commune</button>
         </div>
-        <span id="live-wall-updated" style="font-size:11px;color:#94A3B8;font-family:'JetBrains Mono',monospace;"></span>
-        <button type="button" id="live-wall-media-btn" class="theme-back-btn" title="Ouvrir le lecteur BFM Business Radio & TV">📻 Médias</button>
-        <button type="button" id="live-wall-refresh-btn" class="theme-back-btn" title="Rafraîchir maintenant">↻ Actualiser</button>
-        <button type="button" id="live-wall-close-btn" class="fs-toggle-btn" title="Fermer le LIVE Wall" aria-label="Fermer">
+        <span id="live-wall-updated"
+          style="font-size:11px;color:#94A3B8;font-family:'JetBrains Mono',monospace;"></span>
+        <button type="button" id="live-wall-media-btn" class="theme-back-btn"
+          title="Ouvrir le lecteur BFM Business Radio & TV">📻 Médias</button>
+        <button type="button" id="live-wall-refresh-btn" class="theme-back-btn" title="Rafraîchir maintenant">↻
+          Actualiser</button>
+        <button type="button" id="live-wall-close-btn" class="fs-toggle-btn" title="Fermer le LIVE Wall"
+          aria-label="Fermer">
           <i data-lucide="x"></i>
         </button>
       </div>
@@ -1591,7 +1652,8 @@
       <div class="live-timeline-head">
         <div>
           <h3 class="live-timeline-title">🕒 Fil &amp; Frise de la journée</h3>
-          <p class="live-timeline-sub">Repères horaires (Paris) · Macro, résultats (earnings), banques centrales &amp; actualités du jour</p>
+          <p class="live-timeline-sub">Repères horaires (Paris) · Macro, résultats (earnings), banques centrales &amp;
+            actualités du jour</p>
         </div>
         <div class="live-timeline-controls">
           <div id="live-tl-filters" class="live-tl-filters" role="group" aria-label="Filtrer par thème">
@@ -1601,7 +1663,8 @@
             <button type="button" class="live-tl-chip" data-tl-cat="cb">🎤 Fed / BCE</button>
             <button type="button" class="live-tl-chip" data-tl-cat="market">📰 Marchés</button>
           </div>
-          <button type="button" id="live-tl-refresh-btn" class="theme-back-btn" title="Recharger le fil du jour">↻ Actus</button>
+          <button type="button" id="live-tl-refresh-btn" class="theme-back-btn" title="Recharger le fil du jour">↻
+            Actus</button>
         </div>
       </div>
 
@@ -1620,22 +1683,28 @@
     <span id="media-mini-label">BFM Business</span>
   </button>
 
-  <aside id="media-player-widget" class="media-player-widget hidden" role="region" aria-label="Zone Médias Direct Radio et TV">
+  <aside id="media-player-widget" class="media-player-widget hidden" role="region"
+    aria-label="Zone Médias Direct Radio et TV">
     <div class="media-header">
       <div class="media-header-left">
         <span id="media-live-dot" class="media-live-dot"></span>
         <span class="media-header-title">Médias Direct</span>
       </div>
       <div class="media-header-actions">
-        <button type="button" id="media-expand-btn" class="media-icon-btn" title="Agrandir / Plein écran" aria-label="Agrandir">⤢</button>
-        <button type="button" id="media-min-btn" class="media-icon-btn" title="Réduire en mini-barre (garde l'audio actif)" aria-label="Réduire">—</button>
-        <button type="button" id="media-close-btn" class="media-icon-btn" title="Arrêter et fermer" aria-label="Fermer">×</button>
+        <button type="button" id="media-expand-btn" class="media-icon-btn" title="Agrandir / Plein écran"
+          aria-label="Agrandir">⤢</button>
+        <button type="button" id="media-min-btn" class="media-icon-btn"
+          title="Réduire en mini-barre (garde l'audio actif)" aria-label="Réduire">—</button>
+        <button type="button" id="media-close-btn" class="media-icon-btn" title="Arrêter et fermer"
+          aria-label="Fermer">×</button>
       </div>
     </div>
 
     <div class="media-tabs media-tabs-3" role="tablist">
-      <button type="button" class="media-tab active" data-media-tab="radio" role="tab" aria-selected="true">🎧 Radio</button>
-      <button type="button" class="media-tab" data-media-tab="news" role="tab" aria-selected="false">📰 Actus FR</button>
+      <button type="button" class="media-tab active" data-media-tab="radio" role="tab" aria-selected="true">🎧
+        Radio</button>
+      <button type="button" class="media-tab" data-media-tab="news" role="tab" aria-selected="false">📰 Actus
+        FR</button>
       <button type="button" class="media-tab" data-media-tab="tv" role="tab" aria-selected="false">📺 YouTube</button>
     </div>
 
@@ -1652,7 +1721,8 @@
       </div>
 
       <div class="media-audio-controls">
-        <button type="button" id="media-audio-play-btn" class="media-play-btn" aria-label="Lire ou mettre en pause">▶ Écouter</button>
+        <button type="button" id="media-audio-play-btn" class="media-play-btn" aria-label="Lire ou mettre en pause">▶
+          Écouter</button>
         <div class="media-vol-wrap">
           <span style="font-size:12px;">🔊</span>
           <input type="range" id="media-volume-slider" min="0" max="1" step="0.05" value="0.8" aria-label="Volume" />
@@ -1665,9 +1735,12 @@
       <div class="media-podcasts-block">
         <span class="media-mini-heading">🎙️ Podcasts FR quotidiens</span>
         <div class="media-chip-grid">
-          <a href="https://www.bfmtv.com/economie/replay-emissions/bfm-bourse/" target="_blank" rel="noopener noreferrer">BFM Bourse ↗</a>
-          <a href="https://www.bfmtv.com/economie/replay-emissions/les-experts/" target="_blank" rel="noopener noreferrer">Les Experts ↗</a>
-          <a href="https://www.bfmtv.com/economie/replay-emissions/c-est-votre-argent/" target="_blank" rel="noopener noreferrer">C'est votre argent ↗</a>
+          <a href="https://www.bfmtv.com/economie/replay-emissions/bfm-bourse/" target="_blank"
+            rel="noopener noreferrer">BFM Bourse ↗</a>
+          <a href="https://www.bfmtv.com/economie/replay-emissions/les-experts/" target="_blank"
+            rel="noopener noreferrer">Les Experts ↗</a>
+          <a href="https://www.bfmtv.com/economie/replay-emissions/c-est-votre-argent/" target="_blank"
+            rel="noopener noreferrer">C'est votre argent ↗</a>
           <a href="https://www.zonebourse.com/podcasts/" target="_blank" rel="noopener noreferrer">Zonebourse ↗</a>
           <a href="https://cryptoast.fr/podcast/" target="_blank" rel="noopener noreferrer">Cryptoast ↗</a>
         </div>
@@ -1678,7 +1751,8 @@
     <div id="media-panel-news" class="media-panel hidden">
       <div class="media-news-sources">
         <a href="https://www.lesechos.fr/economie-france" target="_blank" rel="noopener noreferrer">Les Échos ↗</a>
-        <a href="https://www.zonebourse.com/actualite-bourse/" target="_blank" rel="noopener noreferrer">Zonebourse ↗</a>
+        <a href="https://www.zonebourse.com/actualite-bourse/" target="_blank" rel="noopener noreferrer">Zonebourse
+          ↗</a>
         <a href="https://cryptoast.fr/" target="_blank" rel="noopener noreferrer">Cryptoast ↗</a>
         <a href="https://journalducoin.com/" target="_blank" rel="noopener noreferrer">Journal du Coin ↗</a>
       </div>
@@ -1689,11 +1763,14 @@
     <div id="media-panel-tv" class="media-panel hidden">
       <div id="media-yt-switcher" class="media-yt-switcher" role="group" aria-label="Chaînes YouTube"></div>
       <div class="media-yt-custom-row">
-        <input type="url" id="media-yt-input" class="media-yt-input" placeholder="Coller un lien YouTube (vidéo ou live)…" aria-label="Lien YouTube personnalisé" />
+        <input type="url" id="media-yt-input" class="media-yt-input"
+          placeholder="Coller un lien YouTube (vidéo ou live)…" aria-label="Lien YouTube personnalisé" />
         <button type="button" id="media-yt-add-btn" class="media-yt-add-btn">+ Lire</button>
       </div>
       <div class="media-video-wrap">
-        <iframe id="media-tv-iframe" class="media-tv-iframe hidden" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" title="TV Live YouTube"></iframe>
+        <iframe id="media-tv-iframe" class="media-tv-iframe hidden"
+          allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen
+          referrerpolicy="strict-origin-when-cross-origin" title="TV Live YouTube"></iframe>
         <div id="media-tv-overlay" class="media-tv-overlay">
           <button type="button" id="media-tv-load-btn" class="media-play-btn">▶ Lancer Bloomberg TV</button>
           <span class="media-tv-hint">Collez n'importe quel lien YouTube au-dessus pour le lire ici.</span>
@@ -1723,7 +1800,8 @@
   </aside>
 
   <!-- Floating Back-to-Top Button -->
-  <button type="button" id="scroll-top-btn" class="scroll-top-btn hidden" aria-label="Retour en haut" title="Retour en haut">↑</button>
+  <button type="button" id="scroll-top-btn" class="scroll-top-btn hidden" aria-label="Retour en haut"
+    title="Retour en haut">↑</button>
 
   <!-- Mobile Bottom Navigation Bar (Smartphone ≤ 680px) -->
   <nav id="mobile-bottom-nav" class="mobile-bottom-nav" aria-label="Navigation rapide mobile">
