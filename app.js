@@ -8067,18 +8067,22 @@ function renderPvEvolutionChart() {
   const netVals = series.map((p) => Math.round(p.brut - p.tax));
 
   // Ajoute le point en direct "Aujourd'hui" pour ALL_BOURSE afin d'aligner le graphique avec le bandeau du haut
-  if (scope === "ALL_BOURSE") {
-    const pBourse = computePortfolios().find((p) => p.id === "david_bourse");
-    if (pBourse && Number.isFinite(pBourse.pvBrut)) {
-      const liveBrut = Math.round(pBourse.pvBrut);
+  let usedLivePoint = false;
+  if (scope === "ALL_BOURSE" && state.rawData) {
+    const pBourse = buildPortfolios(state.rawData).find((p) => p.id === "david_bourse");
+    if (pBourse && Number.isFinite(pBourse.pv)) {
+      const liveBrut = Math.round(pBourse.pv);
       const lastHBrut = brutVals[brutVals.length - 1] || 1;
       const lastHTax = taxVals[taxVals.length - 1] || 0;
-      const effRate = lastHBrut > 0 ? Math.min(0.32, Math.max(0.15, lastHTax / lastHBrut)) : 0.172;
-      const liveTax = Math.round(Math.max(0, liveBrut * effRate));
+      const effRate = lastHBrut > 0 ? Math.min(0.32, Math.max(0.15, lastHTax / lastHBrut)) : PS_AV_RATE;
+      const liveTax = Number.isFinite(pBourse.tax)
+        ? Math.round(pBourse.tax)
+        : Math.round(Math.max(0, liveBrut * effRate));
       labels.push("Aujourd'hui");
       brutVals.push(liveBrut);
       taxVals.push(liveTax);
       netVals.push(liveBrut - liveTax);
+      usedLivePoint = true;
     }
   }
 
@@ -8095,7 +8099,7 @@ function renderPvEvolutionChart() {
     <div class="pro-kpi-card">
       <span class="k-label">Impôts latents à déduire</span>
       <span class="k-val down money-mask tabular-nums">-${formatEur(Math.abs(lastTax), 0)}</span>
-      <span class="k-sub">Données exactes de votre Sheets</span>
+      <span class="k-sub">${usedLivePoint ? "Aligné en direct sur le bandeau (17,2 % PS)" : "Données exactes de votre Sheets"}</span>
     </div>
     <div class="pro-kpi-card">
       <span class="k-label">Plus-value nette estimée</span>
