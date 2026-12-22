@@ -544,6 +544,16 @@ function renderSidebarPortfolios(portfolios) {
   const badge = document.getElementById('portfolio-count-badge');
   if (badge) badge.textContent = String(portfolios.length);
 
+  // Met à jour la somme totale Foyer (David + Véro) tout en haut à gauche
+  const hhEl = document.getElementById('brand-household-total');
+  if (hhEl) {
+    const pD = portfolios.find((p) => p.id === 'david_global');
+    const pV = portfolios.find((p) => p.id === 'vero_global');
+    const hhTot = (Number(pD?.displayVal) || 0) + (Number(pV?.displayVal) || 0);
+    hhEl.textContent = hhTot > 0 ? `Foyer : ${formatEur(hhTot, 0)}` : 'David + Véro';
+    hhEl.classList.add('money-mask', 'tabular-nums');
+  }
+
   // État d'ouverture des groupes David / Véro (mémorisé en localStorage)
   const getOpen = (key, def) => {
     try {
@@ -1131,6 +1141,86 @@ function renderMainChart(portfolio, data) {
     state.charts.main = echarts.init(el);
   }
 
+  // Sécurité d'isolation stricte : ne JAMAIS replier sur p.david quand un portefeuille Véro n'a pas d'historique dédié
+  if (portfolio.owner === 'vero' && !portfolio.historyKey && state.assetFilter === 'ALL' && state.period !== '1J') {
+    const veroScpiRows = (data.scpi || []).filter((s) => /v[eé]ro/i.test(s.titulaire || ''));
+    if (portfolio.id === 'vero_immo' && veroScpiRows.length > 0) {
+      const invested = veroScpiRows.reduce((s, r) => s + (Number(r.investi) || 0), 0);
+      const netVal = veroScpiRows.reduce((s, r) => s + (Number(r.netAvoir) || 0), 0);
+      const loyers = veroScpiRows.reduce((s, r) => s + (Number(r.hausse) || 0), 0);
+      state.charts.main.setOption(
+        {
+          backgroundColor: 'transparent',
+          animationDuration: 350,
+          grid: { top: 44, left: 64, right: 24, bottom: 48 },
+          title: {
+            text: 'Véro — Immobilier SCPI (synthèse actuelle)',
+            subtext: 'Historique mensuel dédié non encore connecté (ajoutez l\'onglet CSV "Immo Vero")',
+            left: 'center',
+            top: 4,
+            textStyle: { color: '#E2E8F0', fontSize: 13, fontWeight: 600 },
+            subtextStyle: { color: '#94A3B8', fontSize: 11 },
+          },
+          tooltip: {
+            trigger: 'axis',
+            axisPointer: { type: 'shadow' },
+            valueFormatter: (v) => formatEur(v, 0),
+          },
+          xAxis: {
+            type: 'category',
+            data: ['Capital investi', 'Valeur nette actuelle', 'Loyers / hausse cumulés'],
+            axisLabel: { color: '#94A3B8', fontSize: 11 },
+            axisLine: { lineStyle: { color: 'rgba(148,163,184,0.2)' } },
+          },
+          yAxis: {
+            type: 'value',
+            axisLabel: { color: '#94A3B8', fontSize: 11, formatter: (v) => `${Math.round(v / 1000)} k€` },
+            splitLine: { lineStyle: { color: 'rgba(148,163,184,0.08)' } },
+          },
+          series: [
+            {
+              type: 'bar',
+              barMaxWidth: 64,
+              data: [
+                { value: Math.round(invested), itemStyle: { color: '#64748B', borderRadius: [6, 6, 0, 0] } },
+                { value: Math.round(netVal), itemStyle: { color: '#10B981', borderRadius: [6, 6, 0, 0] } },
+                { value: Math.round(loyers), itemStyle: { color: '#38BDF8', borderRadius: [6, 6, 0, 0] } },
+              ],
+              label: {
+                show: true,
+                position: 'top',
+                color: '#E2E8F0',
+                fontSize: 11,
+                formatter: (p) => formatEur(p.value, 0),
+              },
+            },
+          ],
+        },
+        true
+      );
+      return;
+    }
+
+    state.charts.main.setOption(
+      {
+        backgroundColor: 'transparent',
+        title: {
+          text: `${portfolio.name} — Historique mensuel dédié non connecté`,
+          subtext: 'Aucune donnée de David n\'est affichée ici (isolation 100 %). Connectez le CSV publié de cet onglet Véro pour tracer sa courbe.',
+          left: 'center',
+          top: 'middle',
+          textStyle: { color: '#CBD5E1', fontSize: 14, fontWeight: 600 },
+          subtextStyle: { color: '#64748B', fontSize: 12 },
+        },
+        xAxis: { show: false },
+        yAxis: { show: false },
+        series: [],
+      },
+      true
+    );
+    return;
+  }
+
   let dates = [];
   let seriesName = portfolio.shortName;
   let values = [];
@@ -1169,9 +1259,11 @@ function renderMainChart(portfolio, data) {
             ? p.david
             : portfolio.historyKey === 'vero'
               ? p.vero
-              : p.alloc[portfolio.historyKey] ?? p.david
+              : portfolio.historyKey
+                ? (p.alloc[portfolio.historyKey] ?? null)
+                : null
       );
-      if (state.assetFilter === 'ALL' && portfolio.id !== 'immo_scpi') {
+      if (state.assetFilter === 'ALL' && portfolio.id !== 'immo_scpi' && portfolio.id !== 'vero_immo') {
         dates.push("Aujourd'hui");
         values.push(Math.round(portfolio.displayVal));
       }
@@ -1202,11 +1294,13 @@ function renderMainChart(portfolio, data) {
       values = slicePts.map((p) => p.david);
     } else if (portfolio.historyKey === 'vero') {
       values = slicePts.map((p) => p.vero);
+    } else if (portfolio.historyKey) {
+      values = slicePts.map((p) => p.alloc[portfolio.historyKey] ?? null);
     } else {
-      values = slicePts.map((p) => p.alloc[portfolio.historyKey] ?? p.david);
+      values = [];
     }
 
-    if ((state.period === '1M' || state.period === '1S') && state.assetFilter === 'ALL' && portfolio.id !== 'immo_scpi') {
+    if ((state.period === '1M' || state.period === '1S') && state.assetFilter === 'ALL' && portfolio.id !== 'immo_scpi' && portfolio.id !== 'vero_immo') {
       dates.push("Aujourd'hui");
       values.push(Math.round(portfolio.displayVal));
     }
@@ -2531,7 +2625,190 @@ function renderEnvelopesTab(data) {
   const immoInvesti = scpi.reduce((s, r) => s + r.investi, 0);
   const immoNet = scpi.reduce((s, r) => s + r.netAvoir, 0);
 
-  // ==================== VÉRO — BOURSE & ETF (ENVELOPPES 100 % SÉPARÉES DE DAVID) ====================
+  // ==================== VÉRO — IMMOBILIER SCPI (100 % ISOLÉ) ====================
+  if (state.selectedPortfolioId === 'vero_immo') {
+    window.__veroEnvsOverride = null;
+    const veroScpi = (scpi || []).filter((r) => /v[eé]ro/i.test(r.titulaire || ''));
+    if (veroScpi.length === 0) {
+      container.innerHTML = `
+        <article class="envelope-card" style="grid-column: 1 / -1;">
+          <div class="envelope-header">
+            <div class="envelope-id">
+              <div class="envelope-logo"><span>🏢</span></div>
+              <div>
+                <span class="envelope-name">Véro — Immobilier SCPI</span>
+                <span class="envelope-provider">Aucune ligne SCPI Véro trouvée dans _DATA_API</span>
+              </div>
+            </div>
+            <span class="envelope-badge">SCPI Véro</span>
+          </div>
+          <p class="sub-card-subtitle" style="margin-top:8px;">Partagez le lien CSV publié (<code>gid</code>) de l'onglet <strong>Immo Vero</strong> pour afficher le détail complet de ses SCPI et loyers.</p>
+        </article>`;
+      return;
+    }
+
+    const totalNetVero = veroScpi.reduce((s, r) => s + (Number(r.netAvoir) || 0), 0) || 1;
+    container.innerHTML =
+      veroScpi
+        .map((r) => {
+          const investi = Number(r.investi) || 0;
+          const netAvoir = Number(r.netAvoir) || 0;
+          const baisse = Number(r.baisse) || 0;
+          const hausse = Number(r.hausse) || 0;
+          const pv = netAvoir - investi;
+          const pvPct = investi > 0 ? (pv / investi) * 100 : 0;
+          const pvClass = pv >= 0 ? 'up' : 'down';
+          const share = (netAvoir / totalNetVero) * 100;
+          return `
+          <article class="envelope-card">
+            <div class="envelope-header">
+              <div class="envelope-id">
+                <div class="envelope-logo"><span>🏢</span></div>
+                <div>
+                  <span class="envelope-name">SCPI — Véro</span>
+                  <span class="envelope-provider">Titulaire : ${r.titulaire || 'Véro'} (source : _DATA_API)</span>
+                </div>
+              </div>
+              <span class="envelope-badge">SCPI Véro</span>
+            </div>
+            <div class="envelope-metrics">
+              <div>
+                <span class="env-metric-label">Valeur nette</span>
+                <span class="env-metric-val tabular-nums">${formatEur(netAvoir, 2)}</span>
+              </div>
+              <div>
+                <span class="env-metric-label">Écart net / investi</span>
+                <span class="env-metric-val ${pvClass} tabular-nums">${formatSignedEur(pv, 2)} (${formatPct(pvPct, 2)})</span>
+              </div>
+              <div>
+                <span class="env-metric-label">Capital investi</span>
+                <span class="env-metric-val tabular-nums">${formatEur(investi, 2)}</span>
+              </div>
+              <div>
+                <span class="env-metric-label">Loyers / hausse</span>
+                <span class="env-metric-val up tabular-nums">${formatSignedEur(hausse, 2)}</span>
+              </div>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" style="width:${Math.min(100, Math.max(4, share))}%"></div>
+            </div>
+            <div class="envelope-footer">
+              <span>Frais / baisse : ${formatSignedEur(baisse, 0)}</span>
+              <span>${share.toFixed(1).replace('.', ',')} %</span>
+            </div>
+          </article>`;
+        })
+        .join('') +
+      `<article class="envelope-card" style="opacity:0.9;">
+        <div class="envelope-header">
+          <div class="envelope-id">
+            <div class="envelope-logo"><span>🔗</span></div>
+            <div>
+              <span class="envelope-name">Détail par SCPI &amp; loyers mensuels</span>
+              <span class="envelope-provider">Onglet Google Sheets "Immo Vero" non encore relié</span>
+            </div>
+          </div>
+          <span class="envelope-badge">En attente</span>
+        </div>
+        <p class="sub-card-subtitle" style="margin-top:8px;">Aucune donnée de David n'est affichée ici. Envoyez l'URL CSV publiée (<code>gid</code>) de l'onglet <strong>Immo Vero</strong> pour brancher ses lignes SCPI individuelles et ses loyers mois par mois.</p>
+      </article>`;
+    return;
+  }
+
+  // ==================== VÉRO — PATRIMOINE GLOBAL (100 % ISOLÉ) ====================
+  if (state.selectedPortfolioId === 'vero_global') {
+    window.__veroEnvsOverride = null;
+    const vBourse = Number(kv.BOURSE_VERO_BRUT || 0);
+    const vBoursePru = Number(kv.BOURSE_VERO_PRU || 0);
+    const veroScpi = (scpi || []).filter((r) => /v[eé]ro/i.test(r.titulaire || ''));
+    const vImmoNet = veroScpi.reduce((s, r) => s + (Number(r.netAvoir) || 0), 0);
+    const vImmoInv = veroScpi.reduce((s, r) => s + (Number(r.investi) || 0), 0);
+    const vTot = Math.max(1, vBourse + vImmoNet);
+
+    const vGlobalEnvs = [
+      {
+        name: 'Bourse & ETF — Véro',
+        provider: 'AV Spirit 2 · PER Suravenir · PEA Fortuneo',
+        badge: 'Bourse',
+        emoji: '📈',
+        val: vBourse,
+        pru: vBoursePru,
+        footerLeft: 'Détail exact connecté (gid=1198709616)',
+      },
+      {
+        name: 'Immobilier SCPI — Véro',
+        provider: 'Titulaire : Véro (_DATA_API)',
+        badge: 'SCPI',
+        emoji: '🏢',
+        val: vImmoNet,
+        pru: vImmoInv,
+        footerLeft: 'Onglet "Immo Vero" en attente pour détail loyers',
+      },
+    ];
+
+    container.innerHTML =
+      vGlobalEnvs
+        .map((env) => {
+          const pv = env.val - env.pru;
+          const pvPct = env.pru > 0 ? (pv / env.pru) * 100 : 0;
+          const pvClass = pv >= 0 ? 'up' : 'down';
+          const share = (env.val / vTot) * 100;
+          return `
+          <article class="envelope-card">
+            <div class="envelope-header">
+              <div class="envelope-id">
+                <div class="envelope-logo"><span>${env.emoji}</span></div>
+                <div>
+                  <span class="envelope-name">${env.name}</span>
+                  <span class="envelope-provider">${env.provider}</span>
+                </div>
+              </div>
+              <span class="envelope-badge">${env.badge}</span>
+            </div>
+            <div class="envelope-metrics">
+              <div>
+                <span class="env-metric-label">Valorisation</span>
+                <span class="env-metric-val tabular-nums">${formatEur(env.val, 0)}</span>
+              </div>
+              <div>
+                <span class="env-metric-label">Plus-value</span>
+                <span class="env-metric-val ${pvClass} tabular-nums">${formatSignedEur(pv, 0)} (${formatPct(pvPct, 1)})</span>
+              </div>
+              <div>
+                <span class="env-metric-label">Capital investi</span>
+                <span class="env-metric-val tabular-nums">${formatEur(env.pru, 0)}</span>
+              </div>
+              <div>
+                <span class="env-metric-label">Part affichée</span>
+                <span class="env-metric-val tabular-nums">${share.toFixed(1).replace('.', ',')} %</span>
+              </div>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" style="width:${Math.min(100, Math.max(4, share))}%"></div>
+            </div>
+            <div class="envelope-footer">
+              <span>${env.footerLeft}</span>
+            </div>
+          </article>`;
+        })
+        .join('') +
+      `<article class="envelope-card" style="opacity:0.9;">
+        <div class="envelope-header">
+          <div class="envelope-id">
+            <div class="envelope-logo"><span>🔗</span></div>
+            <div>
+              <span class="envelope-name">Épargne, Livrets &amp; Fonds € — Véro</span>
+              <span class="envelope-provider">Onglet Google Sheets "Vero" non encore relié</span>
+            </div>
+          </div>
+          <span class="envelope-badge">En attente</span>
+        </div>
+        <p class="sub-card-subtitle" style="margin-top:8px;">Aucune donnée de David n'est affichée ici. Envoyez l'URL CSV publiée (<code>gid</code>) de l'onglet <strong>Vero</strong> pour afficher toutes ses enveloppes (livrets, comptes, fonds euros).</p>
+      </article>`;
+    return;
+  }
+
+  // ==================== VÉRO — BOURSE & ETF (EXACTEMENT LE MÊME FORMAT QUE DAVID) ====================
   if (state.selectedPortfolioId === 'vero_bourse') {
     const vSum = state.veroEtfSummary || {};
     const vTot = Number(kv.BOURSE_VERO_BRUT || 0) || 1;
@@ -2545,6 +2822,7 @@ function renderEnvelopesTab(data) {
         pru: Number(vSum.sp500?.pru || 0),
         pv: Number(vSum.sp500?.pv || 0),
         taxRate: PS_AV_RATE,
+        share: vTot > 0 ? (Number(vSum.sp500?.total || 0) / vTot) * 100 : 0,
         footerLeft: 'Prélèvements sociaux 17,2 % (hors crypto/or)',
       },
       {
@@ -2556,6 +2834,7 @@ function renderEnvelopesTab(data) {
         pru: Number(vSum.msciSur?.pru || 0) + Number(vSum.comgest?.pru || 0),
         pv: Number(vSum.msciSur?.pv || 0) + Number(vSum.comgest?.pv || 0),
         taxRate: PS_AV_RATE,
+        share: vTot > 0 ? ((Number(vSum.msciSur?.total || 0) + Number(vSum.comgest?.total || 0)) / vTot) * 100 : 0,
         footerLeft: `WLD.PA ${formatEur(Number(vSum.msciSur?.total || 0), 0)} · Comgest ${formatEur(Number(vSum.comgest?.total || 0), 0)}`,
       },
       {
@@ -2567,43 +2846,13 @@ function renderEnvelopesTab(data) {
         pru: Number(vSum.ewld?.pru || 0) + Number(vSum.dcam?.pru || 0),
         pv: Number(vSum.ewld?.pv || 0) + Number(vSum.dcam?.pv || 0),
         taxRate: 0.184,
+        share: vTot > 0 ? ((Number(vSum.ewld?.total || 0) + Number(vSum.dcam?.total || 0)) / vTot) * 100 : 0,
         footerLeft: 'Prélèvements sociaux 18,4 % (exonéré IR > 5 ans)',
       },
     ].filter((e) => e.val > 0);
-
-    container.innerHTML = vEnvs
-      .map((env) => {
-        const rawPv = env.pv;
-        const taxDeduction = state.taxModeNet ? getTaxDeduction(rawPv, env.taxRate) : 0;
-        const displayVal = env.val - taxDeduction;
-        const pv = rawPv - taxDeduction;
-        const pvPct = env.pru > 0 ? (pv / env.pru) * 100 : 0;
-        const pvClass = pv >= 0 ? 'up' : 'down';
-        const share = vTot > 0 ? (env.val / vTot) * 100 : 0;
-        return `
-        <article class="envelope-card">
-          <div class="envelope-head">
-            <div class="envelope-title-group">
-              <div class="envelope-logo"><img src="${env.favicon}" alt="" loading="lazy" /></div>
-              <div>
-                <div class="envelope-name">${env.name}</div>
-                <div class="envelope-provider">${env.provider}</div>
-              </div>
-            </div>
-            <span class="envelope-badge">${env.badge}</span>
-          </div>
-          <div class="envelope-stats">
-            <div class="stat-item"><span class="stat-label">Valorisation</span><span class="stat-val money-mask tabular-nums">${formatEur(displayVal, 0)}</span></div>
-            <div class="stat-item"><span class="stat-label">Plus-value latente</span><span class="stat-val ${pvClass} money-mask tabular-nums">${formatSignedEur(pv, 0)} (${formatPct(pvPct, 1)})</span></div>
-            <div class="stat-item"><span class="stat-label">Capital investi (PRU)</span><span class="stat-val money-mask tabular-nums">${formatEur(env.pru, 0)}</span></div>
-            <div class="stat-item"><span class="stat-label">Poids / Ratio</span><span class="stat-val tabular-nums">${share.toFixed(1).replace('.', ',')} %</span></div>
-          </div>
-          <div class="envelope-progress"><div class="envelope-progress-fill" style="width:${Math.min(100, share).toFixed(1)}%;"></div></div>
-          <div class="envelope-footer"><span>${env.footerLeft}</span></div>
-        </article>`;
-      })
-      .join('');
-    return;
+    window.__veroEnvsOverride = vEnvs;
+  } else {
+    window.__veroEnvsOverride = null;
   }
 
   // Ventilation exacte depuis state.etfSummary (MSCI World en PEA, AEEM en Spirit 2, Or en CTO)
@@ -2684,7 +2933,8 @@ function renderEnvelopesTab(data) {
     },
   ];
 
-  container.innerHTML = envelopes
+  const finalEnvelopes = window.__veroEnvsOverride || envelopes;
+  container.innerHTML = finalEnvelopes
     .map((env) => {
       const rawPv = Number.isFinite(env.pv) ? env.pv : env.val - env.pru;
       const taxDeduction = state.taxModeNet ? getTaxDeduction(rawPv, env.taxRate) : 0;
@@ -5085,6 +5335,7 @@ function syncInsightsCardsForPortfolio(portfolioId) {
     { id: 'pp-heatmap-grid', scopes: ['david_global', 'david_bourse', 'david_crypto', 'immo_scpi'] },
     { id: 'pro-rebalance-card', scopes: ['david_global'] },
     { id: 'pro-fees-card', scopes: ['david_global'] },
+    { id: 'pro-arbitrage-card', scopes: ['david_global'] },
     { id: 'pro-projection-card', scopes: ['david_global'] },
     { id: 'pp-positions-donut', scopes: ['david_global'] },
     { id: 'allocation-bar-chart', scopes: ['david_global'] },
@@ -5123,10 +5374,110 @@ function syncInsightsCardsForPortfolio(portfolioId) {
     }
   });
 
-  // Tableau détaillé des ETF : uniquement dans David — Bourse & ETF
+  // Tableau détaillé des ETF : uniquement dans David — Bourse & ETF (jamais mélangé avec Véro)
   const etfDetail = document.getElementById('etf-detail-card');
   if (etfDetail) {
     etfDetail.classList.toggle('hidden', portfolioId !== 'david_bourse');
+  }
+
+  // Panneau dédié et 100 % isolé dans "Analyses / Loyers" pour Véro (jamais les cartes de David)
+  const insightsPanel = document.getElementById('tab-insights');
+  let veroNotice = document.getElementById('vero-insights-notice');
+  const isVero = typeof portfolioId === 'string' && portfolioId.startsWith('vero_');
+  if (insightsPanel && isVero) {
+    if (!veroNotice) {
+      veroNotice = document.createElement('div');
+      veroNotice.id = 'vero-insights-notice';
+      veroNotice.className = 'card sub-card';
+      veroNotice.style.marginBottom = '16px';
+      insightsPanel.prepend(veroNotice);
+    }
+    veroNotice.classList.remove('hidden');
+    const kv = state.rawData?.kv || {};
+    const scpiVero = (state.rawData?.scpi || []).filter((r) => /v[eé]ro/i.test(r.titulaire || ''));
+
+    if (portfolioId === 'vero_immo') {
+      const inv = scpiVero.reduce((s, r) => s + (Number(r.investi) || 0), 0);
+      const net = scpiVero.reduce((s, r) => s + (Number(r.netAvoir) || 0), 0);
+      const hausse = scpiVero.reduce((s, r) => s + (Number(r.hausse) || 0), 0);
+      const baisse = scpiVero.reduce((s, r) => s + (Number(r.baisse) || 0), 0);
+      const pv = net - inv;
+      veroNotice.innerHTML = `
+        <div class="sub-card-header">
+          <div>
+            <h3>🏢 Loyers &amp; Détail SCPI — Véro (100 % isolé)</h3>
+            <p class="sub-card-subtitle">Chiffres issus exclusivement des lignes <strong>Véro</strong> de <code>_DATA_API</code> — aucune donnée de David affichée.</p>
+          </div>
+          <span class="sub-card-badge">VÉRO</span>
+        </div>
+        <div class="pro-kpi-grid" style="margin-top:12px;">
+          <div class="pro-kpi-box"><span>Capital investi</span><strong class="tabular-nums">${formatEur(inv, 2)}</strong></div>
+          <div class="pro-kpi-box"><span>Valeur nette actuelle</span><strong class="tabular-nums">${formatEur(net, 2)}</strong></div>
+          <div class="pro-kpi-box"><span>Loyers / hausse cumulés</span><strong class="up tabular-nums">${formatSignedEur(hausse, 2)}</strong></div>
+          <div class="pro-kpi-box"><span>Frais / baisse / écart net</span><strong class="${pv >= 0 ? 'up' : 'down'} tabular-nums">${formatSignedEur(baisse, 0)} (${formatSignedEur(pv, 0)})</strong></div>
+        </div>
+        <p class="sub-card-subtitle" style="margin-top:12px;">Pour afficher la <strong>heatmap mensuelle des loyers de Véro</strong> et le détail par SCPI comme chez David, partagez simplement le lien CSV publié (<code>gid</code>) de son onglet <strong>Immo Vero</strong>.</p>`;
+    } else if (portfolioId === 'vero_bourse') {
+      const vSum = state.veroEtfSummary || {};
+      const rows = [
+        { label: 'AV Linxea Spirit 2 (500.PA)', obj: vSum.sp500 },
+        { label: 'PER Suravenir (WLD.PA)', obj: vSum.msciSur },
+        { label: 'PER Suravenir (Comgest Monde C)', obj: vSum.comgest },
+        { label: 'PEA Fortuneo (EWLD)', obj: vSum.ewld },
+        { label: 'PEA Fortuneo (DCAM)', obj: vSum.dcam },
+      ].filter((r) => r.obj && Number(r.obj.total) > 0);
+      const tot = rows.reduce((s, r) => s + Number(r.obj.total || 0), 0) || 1;
+      veroNotice.innerHTML = `
+        <div class="sub-card-header">
+          <div>
+            <h3>📊 Analyses Bourse &amp; ETF — Véro (100 % isolé)</h3>
+            <p class="sub-card-subtitle">Répartition exacte depuis l'onglet <strong>Bourse Vero</strong> (<code>gid=1198709616</code>) — aucune carte ni courbe de David affichée.</p>
+          </div>
+          <span class="sub-card-badge">VÉRO</span>
+        </div>
+        <div class="table-responsive" style="margin-top:12px;">
+          <table class="data-table">
+            <thead>
+              <tr><th>Support / Enveloppe</th><th style="text-align:right;">Valorisation</th><th style="text-align:right;">PRU</th><th style="text-align:right;">Plus-value</th><th style="text-align:right;">Poids</th></tr>
+            </thead>
+            <tbody>
+              ${rows
+                .map((r) => {
+                  const val = Number(r.obj.total || 0);
+                  const pru = Number(r.obj.pru || 0);
+                  const pv = Number(r.obj.pv || 0);
+                  const pvPct = pru > 0 ? (pv / pru) * 100 : 0;
+                  return `<tr>
+                    <td><strong>${r.label}</strong></td>
+                    <td style="text-align:right;" class="tabular-nums">${formatEur(val, 2)}</td>
+                    <td style="text-align:right;" class="tabular-nums">${formatEur(pru, 2)}</td>
+                    <td style="text-align:right;" class="tabular-nums ${pv >= 0 ? 'up' : 'down'}">${formatSignedEur(pv, 2)} (${formatPct(pvPct, 1)})</td>
+                    <td style="text-align:right;" class="tabular-nums">${((val / tot) * 100).toFixed(1).replace('.', ',')} %</td>
+                  </tr>`;
+                })
+                .join('')}
+            </tbody>
+          </table>
+        </div>`;
+    } else {
+      const vBourse = Number(kv.BOURSE_VERO_BRUT || 0);
+      const vImmo = scpiVero.reduce((s, r) => s + (Number(r.netAvoir) || 0), 0);
+      veroNotice.innerHTML = `
+        <div class="sub-card-header">
+          <div>
+            <h3>🧭 Vision &amp; Stratégie — Véro (100 % isolé)</h3>
+            <p class="sub-card-subtitle">Synthèse strictement réservée à Véro — aucune carte ni simulateur de David affiché.</p>
+          </div>
+          <span class="sub-card-badge">VÉRO</span>
+        </div>
+        <div class="pro-kpi-grid" style="margin-top:12px;">
+          <div class="pro-kpi-box"><span>Bourse &amp; ETF (Véro)</span><strong class="tabular-nums">${formatEur(vBourse, 0)}</strong></div>
+          <div class="pro-kpi-box"><span>Immobilier SCPI net (Véro)</span><strong class="tabular-nums">${formatEur(vImmo, 0)}</strong></div>
+        </div>
+        <p class="sub-card-subtitle" style="margin-top:12px;">Partagez le lien CSV publié (<code>gid</code>) de l'onglet <strong>Vero</strong> pour activer ici ses enveloppes complètes (Livrets, Fonds €, cash), son analyse de risque et son simulateur dédié.</p>`;
+    }
+  } else if (veroNotice) {
+    veroNotice.classList.add('hidden');
   }
 
   // Redimensionner proprement les graphiques visibles
@@ -5147,6 +5498,10 @@ function updateVisibleTabsForPortfolio(portfolioId) {
     david_bourse: ['avoirs', 'insights', 'transactions', 'indices'],
     david_crypto: ['avoirs', 'transactions', 'crypto-onchain'],
     immo_scpi: ['avoirs', 'insights'],
+    // Véro : exactement la même structure d'onglets que David (100 % isolée)
+    vero_global: ['avoirs', 'insights', 'history'],
+    vero_bourse: ['avoirs', 'insights', 'transactions', 'indices'],
+    vero_immo: ['avoirs', 'insights'],
   };
   const allowed = rules[portfolioId] || rules.david_global;
 
@@ -5161,14 +5516,14 @@ function updateVisibleTabsForPortfolio(portfolioId) {
         labelSpan.textContent =
           portfolioId === 'david_crypto'
             ? 'Avoirs Crypto (BTC & ETH)'
-            : portfolioId === 'immo_scpi'
+            : (portfolioId === 'immo_scpi' || portfolioId === 'vero_immo')
               ? 'SCPI Active'
               : 'Avoirs & Enveloppes';
       } else if (tabId === 'insights') {
         labelSpan.textContent =
-          portfolioId === 'david_bourse'
+          (portfolioId === 'david_bourse' || portfolioId === 'vero_bourse')
             ? 'Analyses Bourse & ETF'
-            : portfolioId === 'immo_scpi'
+            : (portfolioId === 'immo_scpi' || portfolioId === 'vero_immo')
               ? 'Loyers & Détail SCPI'
               : 'Vision & Stratégie';
       } else if (tabId === 'transactions') {
@@ -5202,13 +5557,13 @@ function applyHeroBannerBg() {
     } else {
       img = 'icons/themes/hero_markets.jpg?v=1';
     }
-  } else if (state.selectedPortfolioId === 'david_global') {
+  } else if (state.selectedPortfolioId === 'david_global' || state.selectedPortfolioId === 'vero_global') {
     img = 'icons/themes/hero_patrimoine.jpg?v=1';
-  } else if (state.selectedPortfolioId === 'david_bourse') {
+  } else if (state.selectedPortfolioId === 'david_bourse' || state.selectedPortfolioId === 'vero_bourse') {
     img = 'icons/themes/hero_bourse.jpg?v=1';
   } else if (state.selectedPortfolioId === 'david_crypto') {
     img = 'icons/themes/hero_crypto.jpg?v=1';
-  } else if (state.selectedPortfolioId === 'immo_scpi') {
+  } else if (state.selectedPortfolioId === 'immo_scpi' || state.selectedPortfolioId === 'vero_immo') {
     img = 'icons/themes/hero_scpi.jpg?v=1';
   }
   heroEl.classList.add('has-banner-bg');
