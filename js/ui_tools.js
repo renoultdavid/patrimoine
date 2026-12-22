@@ -644,6 +644,70 @@
     initHeatmapFullscreen();
     renderRealRateCard();
     renderAnnualPerfTable();
+    renderCryptoMonthlyHeatmap();
+  }
+
+  function renderCryptoMonthlyHeatmap() {
+    const el = document.getElementById("crypto-heatmap-grid");
+    if (!el) return;
+    const hist = (state?.rawData?.history || [])
+      .map((h) => ({ dateObj: h.dateObj, value: Number(h.alloc?.crypto ?? h.crypto) }))
+      .filter((p) => p.dateObj && Number.isFinite(p.value) && p.value > 0)
+      .sort((a, b) => a.dateObj - b.dateObj);
+    if (hist.length < 2) {
+      el.innerHTML = `<div style="padding:12px;color:#94A3B8;font-size:12px;">Historique Crypto insuffisant.</div>`;
+      return;
+    }
+
+    const monthsLabels = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"];
+    const byYear = {};
+    for (let i = 1; i < hist.length; i++) {
+      const prev = hist[i - 1].value;
+      const cur = hist[i].value;
+      if (prev <= 0) continue;
+      const pct = ((cur - prev) / prev) * 100;
+      const yr = hist[i].dateObj.getFullYear();
+      const mo = hist[i].dateObj.getMonth();
+      if (!byYear[yr]) byYear[yr] = {};
+      byYear[yr][mo] = pct;
+    }
+
+    const heatBg = (v) => {
+      if (!Number.isFinite(v)) return "background:rgba(30,41,59,0.35);color:#64748B;";
+      const clamped = Math.max(-25, Math.min(25, v));
+      const a = 0.14 + (Math.abs(clamped) / 25) * 0.56;
+      return v >= 0
+        ? `background:rgba(16,185,129,${a.toFixed(2)});color:#ECFDF5;font-weight:600;`
+        : `background:rgba(239,68,68,${a.toFixed(2)});color:#FEF2F2;font-weight:600;`;
+    };
+
+    const yearsList = Object.keys(byYear).sort((a, b) => b - a);
+    const badge = document.getElementById("crypto-hm-badge");
+    if (badge && yearsList.length) {
+      badge.textContent = `${yearsList[yearsList.length - 1]} – ${yearsList[0]}`;
+    }
+
+    const rowsHtml = yearsList
+      .map((yr) => {
+        let compound = 1;
+        let hasAny = false;
+        const cells = monthsLabels
+          .map((_, mIdx) => {
+            const val = byYear[yr][mIdx];
+            if (Number.isFinite(val)) {
+              compound *= 1 + val / 100;
+              hasAny = true;
+              return `<td style="${heatBg(val)}">${val > 0 ? "+" : ""}${val.toFixed(1).replace(".", ",")}</td>`;
+            }
+            return `<td style="${heatBg(NaN)}">—</td>`;
+          })
+          .join("");
+        const yrTot = hasAny ? (compound - 1) * 100 : NaN;
+        return `<tr><td class="yr-col">${yr}</td>${cells}<td class="tot-col" style="${heatBg(yrTot)}">${Number.isFinite(yrTot) ? `${yrTot > 0 ? "+" : ""}${yrTot.toFixed(1).replace(".", ",")} %` : "—"}</td></tr>`;
+      })
+      .join("");
+
+    el.innerHTML = `<table class="pp-hm-table"><thead><tr><th style="text-align:left;padding-left:8px;">Année</th>${monthsLabels.map((m) => `<th>${m}</th>`).join("")}<th>Total</th></tr></thead><tbody>${rowsHtml}</tbody></table>`;
   }
 
   if (document.readyState === "loading") {

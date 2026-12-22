@@ -32,12 +32,12 @@
   <script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js" defer></script>
   <script src="company_profiles.js?v=20261222r" defer></script>
   <script src="ta_academy.js?v=20261222s" defer></script>
-  <script src="app.js?v=20261223c" defer></script>
+  <script src="app.js?v=20261223d" defer></script>
   <script src="js/live_wall.js?v=20261222zx" defer></script>
   <script src="js/media_hub.js?v=20261222zx" defer></script>
   <script src="js/macro_pro.js?v=20261222zx" defer></script>
   <script src="js/stocks_finnhub.js?v=20261222zx" defer></script>
-  <script src="js/ui_tools.js?v=20261222zx" defer></script>
+  <script src="js/ui_tools.js?v=20261223d" defer></script>
 </head>
 
 <body>
@@ -1375,7 +1375,8 @@
               <div>
                 <h3>🔬 Laboratoire d'analyse Pro</h3>
                 <p class="sub-card-desc">7 outils inspirés de TradingView, Koyfin &amp; Morningstar — cliquez sur
-                  <strong>?</strong> sur chaque bloc pour savoir exactement comment le lire</p>
+                  <strong>?</strong> sur chaque bloc pour savoir exactement comment le lire
+                </p>
               </div>
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                 <button type="button" id="pro-lab-collapse-all-btn" class="period-btn"
@@ -1511,6 +1512,17 @@
 
         <!-- Tab: Fondamentaux & On-Chain (David — Crypto uniquement) -->
         <div id="tab-crypto-onchain" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-crypto-onchain">
+          <div class="card sub-card" style="margin-bottom: 16px;">
+            <div class="sub-card-header">
+              <div>
+                <h3>📅 Carte de chaleur des rendements mensuels Crypto (%)</h3>
+                <p class="sub-card-desc">Variation mois par mois de votre poche Crypto (BTC &amp; ETH) + bilan annuel cumulé</p>
+              </div>
+              <span id="crypto-hm-badge" class="sub-card-badge">2023 – 2026</span>
+            </div>
+            <div id="crypto-heatmap-grid" class="table-responsive"></div>
+          </div>
+
           <div class="card sub-card" style="margin-bottom: 16px;">
             <div class="sub-card-header">
               <div>

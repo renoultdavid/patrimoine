@@ -2725,6 +2725,10 @@ function renderPortfolioPerformanceWidgets(data) {
   // 4. Carte de chaleur des rendements mensuels & annuels
   const hmEl = document.getElementById("pp-heatmap-grid");
   if (hmEl) {
+    const hmDesc = hmEl.closest(".sub-card")?.querySelector(".sub-card-desc");
+    if (hmDesc) {
+      hmDesc.textContent = `Variation mois par mois — ${scopeLabel} (vert = hausse, rouge = baisse)`;
+    }
     const monthsLabels = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"];
     const byYear = {};
     monthlyReturns.forEach((r) => {
