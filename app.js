@@ -2821,11 +2821,63 @@ function renderEnvelopesTab(data) {
     window.__veroEnvsOverride = null;
     const vpEnvs = (state.veroPerso?.envelopes || []).filter((e) => e.latestNet > 0 || e.latestBrut > 0);
     if (vpEnvs.length > 0) {
+      const getVeroInstitution = (name) => {
+        const n = String(name || '').toLowerCase();
+        if (n.includes('quintessa') || n.includes('livret') || n.includes('chèque') || n.includes('cheque') || n.includes('parts soci') || (n.includes('per') && !n.includes('suravenir'))) {
+          return {
+            key: 'bp',
+            order: 1,
+            label: 'Banque Populaire',
+            logo: 'icons/banquepopulaire.jpg',
+            border: 'rgba(0, 119, 200, 0.72)',
+            badgeBg: 'rgba(0, 119, 200, 0.16)',
+            badgeColor: '#60A5FA',
+          };
+        }
+        if (n.includes('spirit') || n.includes('suravenir')) {
+          return {
+            key: 'linxea',
+            order: 2,
+            label: 'Linxea',
+            logo: 'https://www.google.com/s2/favicons?domain=linxea.com&sz=64',
+            border: 'rgba(249, 115, 22, 0.72)',
+            badgeBg: 'rgba(249, 115, 22, 0.16)',
+            badgeColor: '#FB923C',
+          };
+        }
+        if (n.includes('pea') || n.includes('mastercard') || n.includes('gold')) {
+          return {
+            key: 'fortuneo',
+            order: 3,
+            label: 'Fortuneo',
+            logo: 'icons/Fortuneo.jpg',
+            border: 'rgba(16, 185, 129, 0.72)',
+            badgeBg: 'rgba(16, 185, 129, 0.16)',
+            badgeColor: '#34D399',
+          };
+        }
+        return {
+          key: 'autre',
+          order: 4,
+          label: 'Véro',
+          logo: null,
+          border: 'rgba(148, 163, 184, 0.25)',
+          badgeBg: 'rgba(148, 163, 184, 0.14)',
+          badgeColor: '#CBD5E1',
+        };
+      };
+
       const totalVero = vpEnvs.reduce((s, e) => s + (state.taxModeNet ? e.latestNet : e.latestBrut), 0) || 1;
       container.innerHTML = vpEnvs
         .slice()
-        .sort((a, b) => (state.taxModeNet ? b.latestNet - a.latestNet : b.latestBrut - a.latestBrut))
+        .sort((a, b) => {
+          const ia = getVeroInstitution(a.name).order;
+          const ib = getVeroInstitution(b.name).order;
+          if (ia !== ib) return ia - ib;
+          return state.taxModeNet ? b.latestNet - a.latestNet : b.latestBrut - a.latestBrut;
+        })
         .map((env) => {
+          const inst = getVeroInstitution(env.name);
           const val = state.taxModeNet ? env.latestNet : env.latestBrut;
           const ben = Number(env.latestBen || 0);
           const tax = Number(env.latestTax || 0);
@@ -2838,17 +2890,20 @@ function renderEnvelopesTab(data) {
             .slice(0, 3)
             .map((s) => `${s.label} (${formatEur(s.latestVal, 0)})`)
             .join(' · ');
+          const logoHtml = inst.logo
+            ? `<img src="${inst.logo}" alt="${inst.label}" loading="lazy" style="width:100%;height:100%;object-fit:contain;border-radius:8px;" />`
+            : `<span>${env.emoji || '💼'}</span>`;
           return `
-          <article class="envelope-card">
+          <article class="envelope-card" style="border-color:${inst.border};box-shadow:inset 0 0 0 1px ${inst.border}33;">
             <div class="envelope-header">
               <div class="envelope-id">
-                <div class="envelope-logo"><span>${env.emoji || '💼'}</span></div>
+                <div class="envelope-logo" style="background:#fff;padding:2px;overflow:hidden;">${logoHtml}</div>
                 <div>
                   <span class="envelope-name">${env.name}</span>
-                  <span class="envelope-provider">${subSummary || env.category || 'Véro'}</span>
+                  <span class="envelope-provider"><strong style="color:${inst.badgeColor};">${inst.label}</strong>${subSummary ? ` · ${subSummary}` : ''}</span>
                 </div>
               </div>
-              <span class="envelope-badge">${env.badge || 'Véro'}</span>
+              <span class="envelope-badge" style="background:${inst.badgeBg};color:${inst.badgeColor};border:1px solid ${inst.border}55;">${inst.label}</span>
             </div>
             <div class="envelope-metrics">
               <div>
@@ -2869,10 +2924,10 @@ function renderEnvelopesTab(data) {
               </div>
             </div>
             <div class="progress-track">
-              <div class="progress-fill" style="width:${Math.min(100, Math.max(4, share))}%"></div>
+              <div class="progress-fill" style="width:${Math.min(100, Math.max(4, share))}%;background:${inst.badgeColor};"></div>
             </div>
             <div class="envelope-footer">
-              <span>${env.taxLabel || 'Source : onglet Vero (gid=1094575991)'}</span>
+              <span>${env.taxLabel || `Source : onglet Vero (gid=1094575991)`}</span>
               <span>${share.toFixed(1).replace('.', ',')} %</span>
             </div>
           </article>`;
