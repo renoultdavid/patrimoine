@@ -647,67 +647,117 @@
     renderCryptoMonthlyHeatmap();
   }
 
-  function renderCryptoMonthlyHeatmap() {
+  let cryptoHmLoaded = false;
+  let cryptoHmBusy = false;
+  async function renderCryptoMonthlyHeatmap() {
     const el = document.getElementById("crypto-heatmap-grid");
-    if (!el) return;
-    const hist = (state?.rawData?.history || [])
-      .map((h) => ({ dateObj: h.dateObj, value: Number(h.alloc?.crypto ?? h.crypto) }))
-      .filter((p) => p.dateObj && Number.isFinite(p.value) && p.value > 0)
-      .sort((a, b) => a.dateObj - b.dateObj);
-    if (hist.length < 2) {
-      el.innerHTML = `<div style="padding:12px;color:#94A3B8;font-size:12px;">Historique Crypto insuffisant.</div>`;
-      return;
+    if (!el || cryptoHmLoaded || cryptoHmBusy) return;
+    if (typeof fetchRelayChart !== "function") return;
+    cryptoHmBusy = true;
+    el.innerHTML = `<div style="padding:12px;color:#94A3B8;font-size:12px;">Calcul des vrais rendements mensuels marché BTC/ETH (hors dépôts)…</div>`;
+
+    try {
+      const [btcPts, ethPts] = await Promise.all([
+        fetchRelayChart("BTC-EUR", "5y"),
+        fetchRelayChart("ETH-EUR", "5y"),
+      ]);
+      if (!btcPts.length || !ethPts.length) {
+        el.innerHTML = `<div style="padding:12px;color:#94A3B8;font-size:12px;">Historique BTC/ETH indisponible pour le moment.</div>`;
+        cryptoHmBusy = false;
+        return;
+      }
+
+      // Pondération réelle actuelle du portefeuille Crypto (par défaut 65 % BTC / 35 % ETH)
+      let wBtc = 0.65;
+      let wEth = 0.35;
+      if (typeof getCryptoCoinStats === "function") {
+        const b = getCryptoCoinStats("btc");
+        const e = getCryptoCoinStats("eth");
+        const tot = (Number(b?.val) || 0) + (Number(e?.val) || 0);
+        if (tot > 0) {
+          wBtc = (Number(b?.val) || 0) / tot;
+          wEth = (Number(e?.val) || 0) / tot;
+        }
+      }
+
+      // Dernier cours de clôture de chaque mois (YYYY-MM)
+      const toMonthlyCloses = (pts) => {
+        const m = new Map();
+        pts.forEach((p) => {
+          const d = p.dateObj;
+          if (!d || !Number.isFinite(p.value) || p.value <= 0) return;
+          const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+          m.set(k, p.value);
+        });
+        return m;
+      };
+
+      const btcM = toMonthlyCloses(btcPts);
+      const ethM = toMonthlyCloses(ethPts);
+      const keys = [...btcM.keys()].filter((k) => ethM.has(k)).sort();
+
+      const byYear = {};
+      for (let i = 1; i < keys.length; i++) {
+        const kPrev = keys[i - 1];
+        const kCur = keys[i];
+        const rBtc = ((btcM.get(kCur) - btcM.get(kPrev)) / btcM.get(kPrev)) * 100;
+        const rEth = ((ethM.get(kCur) - ethM.get(kPrev)) / ethM.get(kPrev)) * 100;
+        const pct = wBtc * rBtc + wEth * rEth;
+        const [yr, moStr] = kCur.split("-");
+        const yrNum = Number(yr);
+        const moIdx = Number(moStr) - 1;
+        if (yrNum < 2023) continue;
+        if (!byYear[yrNum]) byYear[yrNum] = {};
+        byYear[yrNum][moIdx] = pct;
+      }
+
+      const monthsLabels = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"];
+      const heatBg = (v) => {
+        if (!Number.isFinite(v)) return "background:rgba(30,41,59,0.35);color:#64748B;";
+        const clamped = Math.max(-25, Math.min(25, v));
+        const a = 0.14 + (Math.abs(clamped) / 25) * 0.56;
+        return v >= 0
+          ? `background:rgba(16,185,129,${a.toFixed(2)});color:#ECFDF5;font-weight:600;`
+          : `background:rgba(239,68,68,${a.toFixed(2)});color:#FEF2F2;font-weight:600;`;
+      };
+
+      const yearsList = Object.keys(byYear).sort((a, b) => b - a);
+      const badge = document.getElementById("crypto-hm-badge");
+      if (badge && yearsList.length) {
+        badge.textContent = `${Math.round(wBtc * 100)}% BTC · ${Math.round(wEth * 100)}% ETH`;
+      }
+      const desc = el.closest(".sub-card")?.querySelector(".sub-card-desc");
+      if (desc) {
+        desc.textContent = "Performance réelle du marché (hors vos dépôts/achats) — pondérée sur votre mix BTC/ETH actuel";
+      }
+
+      const rowsHtml = yearsList
+        .map((yr) => {
+          let compound = 1;
+          let hasAny = false;
+          const cells = monthsLabels
+            .map((_, mIdx) => {
+              const val = byYear[yr][mIdx];
+              if (Number.isFinite(val)) {
+                compound *= 1 + val / 100;
+                hasAny = true;
+                return `<td style="${heatBg(val)}">${val > 0 ? "+" : ""}${val.toFixed(1).replace(".", ",")}</td>`;
+              }
+              return `<td style="${heatBg(NaN)}">—</td>`;
+            })
+            .join("");
+          const yrTot = hasAny ? (compound - 1) * 100 : NaN;
+          return `<tr><td class="yr-col">${yr}</td>${cells}<td class="tot-col" style="${heatBg(yrTot)}">${Number.isFinite(yrTot) ? `${yrTot > 0 ? "+" : ""}${yrTot.toFixed(1).replace(".", ",")} %` : "—"}</td></tr>`;
+        })
+        .join("");
+
+      el.innerHTML = `<table class="pp-hm-table"><thead><tr><th style="text-align:left;padding-left:8px;">Année</th>${monthsLabels.map((m) => `<th>${m}</th>`).join("")}<th>Total</th></tr></thead><tbody>${rowsHtml}</tbody></table>`;
+      cryptoHmLoaded = true;
+    } catch (_e) {
+      el.innerHTML = `<div style="padding:12px;color:#94A3B8;font-size:12px;">Impossible de charger l'historique BTC/ETH.</div>`;
+    } finally {
+      cryptoHmBusy = false;
     }
-
-    const monthsLabels = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"];
-    const byYear = {};
-    for (let i = 1; i < hist.length; i++) {
-      const prev = hist[i - 1].value;
-      const cur = hist[i].value;
-      if (prev <= 0) continue;
-      const pct = ((cur - prev) / prev) * 100;
-      const yr = hist[i].dateObj.getFullYear();
-      const mo = hist[i].dateObj.getMonth();
-      if (!byYear[yr]) byYear[yr] = {};
-      byYear[yr][mo] = pct;
-    }
-
-    const heatBg = (v) => {
-      if (!Number.isFinite(v)) return "background:rgba(30,41,59,0.35);color:#64748B;";
-      const clamped = Math.max(-25, Math.min(25, v));
-      const a = 0.14 + (Math.abs(clamped) / 25) * 0.56;
-      return v >= 0
-        ? `background:rgba(16,185,129,${a.toFixed(2)});color:#ECFDF5;font-weight:600;`
-        : `background:rgba(239,68,68,${a.toFixed(2)});color:#FEF2F2;font-weight:600;`;
-    };
-
-    const yearsList = Object.keys(byYear).sort((a, b) => b - a);
-    const badge = document.getElementById("crypto-hm-badge");
-    if (badge && yearsList.length) {
-      badge.textContent = `${yearsList[yearsList.length - 1]} – ${yearsList[0]}`;
-    }
-
-    const rowsHtml = yearsList
-      .map((yr) => {
-        let compound = 1;
-        let hasAny = false;
-        const cells = monthsLabels
-          .map((_, mIdx) => {
-            const val = byYear[yr][mIdx];
-            if (Number.isFinite(val)) {
-              compound *= 1 + val / 100;
-              hasAny = true;
-              return `<td style="${heatBg(val)}">${val > 0 ? "+" : ""}${val.toFixed(1).replace(".", ",")}</td>`;
-            }
-            return `<td style="${heatBg(NaN)}">—</td>`;
-          })
-          .join("");
-        const yrTot = hasAny ? (compound - 1) * 100 : NaN;
-        return `<tr><td class="yr-col">${yr}</td>${cells}<td class="tot-col" style="${heatBg(yrTot)}">${Number.isFinite(yrTot) ? `${yrTot > 0 ? "+" : ""}${yrTot.toFixed(1).replace(".", ",")} %` : "—"}</td></tr>`;
-      })
-      .join("");
-
-    el.innerHTML = `<table class="pp-hm-table"><thead><tr><th style="text-align:left;padding-left:8px;">Année</th>${monthsLabels.map((m) => `<th>${m}</th>`).join("")}<th>Total</th></tr></thead><tbody>${rowsHtml}</tbody></table>`;
   }
 
   if (document.readyState === "loading") {
