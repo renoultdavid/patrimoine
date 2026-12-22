@@ -103,7 +103,7 @@
     };
   }
 
-  function renderChart(years, keepRateNetPct, targetNetPct, amount) {
+  function renderChart(years, keepRateNetPct, targetNetPct, amount, taxRate) {
     const chartEl = document.getElementById("arb-compare-chart");
     if (!chartEl || typeof echarts === "undefined") return;
     // Important : ré-attache ECharts si body.innerHTML a recréé le div #arb-compare-chart
@@ -119,7 +119,9 @@
     for (let y = 0; y <= years; y++) {
       labels.push(y === 0 ? "Auj." : `An ${y}`);
       keepSeries.push(Math.round(amount * Math.pow(1 + keepRateNetPct / 100, y)));
-      moveSeries.push(Math.round(amount * Math.pow(1 + targetNetPct / 100, y)));
+      const grossAtY = amount * Math.pow(1 + targetNetPct / 100, y);
+      const gainAtY = Math.max(0, grossAtY - amount);
+      moveSeries.push(Math.round(grossAtY - gainAtY * taxRate));
     }
 
     arbChart.setOption({
@@ -160,7 +162,7 @@
           itemStyle: { color: "#94A3B8" },
         },
         {
-          name: "Arbitrer (cible nette de frais)",
+          name: "Arbitrer (net frais + impôts sortie)",
           type: "line",
           smooth: true,
           symbol: "none",
@@ -223,11 +225,11 @@
       fe_avenir: { label: `Fonds € Avenir 2 (${fmtEurLocal(b.feAvenir, 0)} · ${prefs.feAvenirRate.toFixed(2).replace(".", ",")} %)`, rate: prefs.feAvenirRate, max: b.feAvenir },
     };
     const targets = {
-      dcam: { label: "DCAM (PEA · frais 0,20 %)", fee: 0.20 },
-      cw8: { label: "CW8 / EWLD (PEA · frais 0,38 %)", fee: 0.38 },
-      sp5: { label: "S&P 500 (AV/PER · frais 0,65 %)", fee: 0.65 },
-      aeem: { label: "AEEM (Spirit 2 · frais 0,70 %)", fee: 0.70 },
-      gold: { label: "Or ETC (frais 0,12 %)", fee: 0.12 },
+      dcam: { label: "DCAM (PEA · frais 0,20 % · PS 17,2 %)", fee: 0.20, taxRate: 0.172, taxLabel: "17,2 % PS (PEA > 5 ans)" },
+      cw8: { label: "CW8 / EWLD (PEA · frais 0,38 % · PS 17,2 %)", fee: 0.38, taxRate: 0.172, taxLabel: "17,2 % PS (PEA > 5 ans)" },
+      sp5: { label: "S&P 500 (AV/PER · frais 0,65 % · PS 17,2 %)", fee: 0.65, taxRate: 0.172, taxLabel: "17,2 % PS (AV > 8 ans)" },
+      aeem: { label: "AEEM (Spirit 2 · frais 0,70 % · PS 17,2 %)", fee: 0.70, taxRate: 0.172, taxLabel: "17,2 % PS (AV > 8 ans)" },
+      gold: { label: "Or ETC (CTO · frais 0,12 % · PFU 31,4 %)", fee: 0.12, taxRate: 0.314, taxLabel: "31,4 % PFU (CTO)" },
     };
 
     const src = sources[prefs.simSource] || sources.livret_plus;
@@ -238,7 +240,10 @@
     const targetNetPct = Math.max(0, (Number(prefs.simReturnPct) || 7.0) - tgt.fee);
 
     const endKeep = amt * Math.pow(1 + src.rate / 100, years);
-    const endMove = amt * Math.pow(1 + targetNetPct / 100, years);
+    const endMoveGross = amt * Math.pow(1 + targetNetPct / 100, years);
+    const moveGrossGain = Math.max(0, endMoveGross - amt);
+    const exitTax = moveGrossGain * tgt.taxRate;
+    const endMove = endMoveGross - exitTax;
     const delta = endMove - endKeep;
     const deltaPerMonth = delta / (years * 12);
 
@@ -329,16 +334,18 @@
 
         <div class="arb-sim-results">
           <div class="arb-res"><span>En restant (${src.rate.toFixed(2).replace(".", ",")} % net)</span><strong class="money-mask">${fmtEurLocal(endKeep, 0)}</strong></div>
-          <div class="arb-res"><span>En arbitrant (${targetNetPct.toFixed(2).replace(".", ",")} % net)</span><strong class="money-mask" style="color:#34D399;">${fmtEurLocal(endMove, 0)}</strong></div>
-          <div class="arb-res highlight"><span>Gain net supplémentaire</span><strong class="money-mask" style="color:${delta >= 0 ? "#34D399" : "#F87171"};">${delta >= 0 ? "+" : ""}${fmtEurLocal(delta, 0)}</strong></div>
+          <div class="arb-res"><span>En arbitrant (net frais + impôts)</span><strong class="money-mask" style="color:#34D399;">${fmtEurLocal(endMove, 0)}</strong></div>
+          <div class="arb-res"><span>Impôts de sortie déduits</span><strong class="money-mask" style="color:#F87171;">-${fmtEurLocal(exitTax, 0)}</strong></div>
+          <div class="arb-res highlight"><span>Gain net réel en poche</span><strong class="money-mask" style="color:${delta >= 0 ? "#34D399" : "#F87171"};">${delta >= 0 ? "+" : ""}${fmtEurLocal(delta, 0)}</strong></div>
           <div class="arb-res"><span>Soit par mois d'horizon</span><strong class="money-mask">${delta >= 0 ? "+" : ""}${fmtEurLocal(deltaPerMonth, 0)} / mois</strong></div>
         </div>
+        <div style="margin-top:6px;font-size:10.5px;color:#94A3B8;">Fiscalité appliquée sur la plus-value à la sortie : <strong>${tgt.taxLabel}</strong> (avant fiscalité : ${fmtEurLocal(endMoveGross, 0)}). Les livrets A/LDDS (0 %), Livret + (PFU 31,4 %) et Fonds € sont déjà exprimés en net annuel.</div>
 
         <div id="arb-compare-chart" style="width:100%;height:240px;margin-top:10px;"></div>
       </div>
     `;
 
-    renderChart(years, src.rate, targetNetPct, amt);
+    renderChart(years, src.rate, targetNetPct, amt, tgt.taxRate);
 
     const bindNum = (id, key) => {
       document.getElementById(id)?.addEventListener("change", (e) => {
