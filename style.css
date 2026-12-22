@@ -1168,6 +1168,14 @@ body {
   margin-bottom: 16px;
 }
 
+.insights-stack-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-bottom: 16px;
+  width: 100%;
+}
+
 .sub-card {
   padding: 18px 20px;
 }
@@ -4652,6 +4660,133 @@ html, body {
 @keyframes ptrSpin {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
+}
+
+/* ==================== INTÉRÊTS EN COURS & SIMULATEUR D'ARBITRAGE ==================== */
+.arb-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.arb-kpi {
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.arb-kpi .ak-lbl { font-size: 10.5px; color: #94A3B8; }
+.arb-kpi .ak-val { font-family: 'JetBrains Mono', monospace; font-size: 18px; font-weight: 700; color: #F8FAFC; }
+.arb-kpi .ak-val.up { color: #34D399; }
+.arb-kpi .ak-val.warn { color: #FBBF24; }
+.arb-kpi .ak-val.down { color: #F87171; }
+.arb-kpi .ak-sub { font-size: 10px; color: #64748B; }
+
+.arb-rates-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.arb-rates-row label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: #CBD5E1;
+}
+
+.arb-rates-row input {
+  width: 78px;
+  padding: 4px 7px;
+  border-radius: 7px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: #0B0F17;
+  color: #F8FAFC;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11.5px;
+}
+
+.arb-sim-box {
+  margin-top: 14px;
+  padding: 14px;
+  border-radius: 12px;
+  background: rgba(11, 15, 23, 0.72);
+  border: 1px solid rgba(56, 189, 248, 0.26);
+}
+
+.arb-sim-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #E0F2FE;
+  margin-bottom: 10px;
+}
+
+.arb-sim-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 10px 14px;
+  margin-bottom: 12px;
+  font-size: 11.5px;
+  color: #CBD5E1;
+}
+
+.arb-sim-controls label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.arb-sim-controls select {
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: #0F172A;
+  color: #F8FAFC;
+  font-size: 11.5px;
+}
+
+.arb-sim-controls input[type="range"] {
+  accent-color: #38BDF8;
+}
+
+.arb-sim-results {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.arb-res {
+  padding: 9px 11px;
+  border-radius: 9px;
+  background: rgba(15, 23, 42, 0.8);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 10.5px;
+  color: #94A3B8;
+}
+
+.arb-res.highlight {
+  border-color: rgba(16, 185, 129, 0.45);
+  background: rgba(16, 185, 129, 0.09);
+}
+
+.arb-res strong {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 15px;
+  color: #F8FAFC;
 }
 
 .live-tl-empty {

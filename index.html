@@ -24,7 +24,7 @@
     rel="stylesheet" />
 
   <!-- Stylesheet -->
-  <link rel="stylesheet" href="style.css?v=20261222ze" />
+  <link rel="stylesheet" href="style.css?v=20261223i" />
 
   <!-- CDN Libraries: Apache ECharts, PapaParse, Lucide Icons -->
   <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js" defer></script>
@@ -38,6 +38,7 @@
   <script src="js/macro_pro.js?v=20261222zx" defer></script>
   <script src="js/stocks_finnhub.js?v=20261222zx" defer></script>
   <script src="js/ui_tools.js?v=20261223g" defer></script>
+  <script src="js/arbitrage_sim.js?v=20261223k" defer></script>
 </head>
 
 <body>
@@ -749,8 +750,8 @@
             <div id="pro-benchmark-summary" class="proj-milestones-row"></div>
           </div>
 
-          <!-- 3 & 5. Rééquilibrage + Frais annuels (pleine largeur pour zéro colonne coupée et zéro vide) -->
-          <div class="insights-charts-grid" style="grid-template-columns: 1fr; gap: 16px;">
+          <!-- 3 & 5. Rééquilibrage + Frais annuels (empilés en pleine largeur) -->
+          <div class="insights-stack-grid" style="display:flex;flex-direction:column;gap:16px;margin-bottom:16px;">
             <div id="pro-rebalance-card" class="card sub-card">
               <div class="sub-card-header">
                 <div>
@@ -779,6 +780,18 @@
               </div>
               <div id="pro-fees-summary"></div>
               <div id="pro-fees-table" class="table-responsive"></div>
+            </div>
+
+            <!-- Intérêts en cours, Cash qui dort & Simulateur d'arbitrage -->
+            <div id="pro-arbitrage-card" class="card sub-card">
+              <div class="sub-card-header">
+                <div>
+                  <h3>💸 Intérêts en cours, Cash qui dort &amp; Simulateur d'arbitrage</h3>
+                  <p class="sub-card-desc">Livrets Fortuneo (A, LDDS, Livret +), Fonds Euros (Suravenir 3,00 %, Avenir 3,08 %) et coût d'opportunité</p>
+                </div>
+                <span class="pro-tag">Optimisation</span>
+              </div>
+              <div id="pro-arbitrage-body"></div>
             </div>
           </div>
 
