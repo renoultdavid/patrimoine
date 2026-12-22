@@ -2878,21 +2878,38 @@ function renderEnvelopesTab(data) {
         })
         .map((env) => {
           const inst = getVeroInstitution(env.name);
-          const val = state.taxModeNet ? env.latestNet : env.latestBrut;
           const ben = Number(env.latestBen || 0);
           const tax = Number(env.latestTax || 0);
-          const pv = state.taxModeNet ? ben + tax : ben;
-          const hasPv = Math.abs(pv) > 0.01;
-          const pvClass = pv >= 0 ? 'up' : 'down';
+          const hasTax = Math.abs(tax) > 0.01;
+          const pvBrut = ben;
+          const pvNet = ben + tax;
+          const pvDisplay = state.taxModeNet && hasTax ? pvNet : pvBrut;
+          const hasPv = Math.abs(ben) > 0.01 || hasTax;
+          const pvClass = pvDisplay >= 0 ? 'up' : 'down';
+          const missingFromNetSum =
+            Math.abs(ben) < 0.01 &&
+            Math.abs(tax) < 0.01 &&
+            env.latestBrut > env.latestNet + 10;
+          const val = missingFromNetSum
+            ? env.latestBrut
+            : state.taxModeNet
+              ? env.latestNet
+              : env.latestBrut;
           const share = (val / totalVero) * 100;
           const subSummary = (env.subLines || [])
             .filter((s) => s.latestVal > 0)
-            .slice(0, 3)
+            .slice(0, 4)
             .map((s) => `${s.label} (${formatEur(s.latestVal, 0)})`)
             .join(' · ');
           const logoHtml = inst.logo
             ? `<img src="${inst.logo}" alt="${inst.label}" loading="lazy" style="width:100%;height:100%;object-fit:contain;border-radius:8px;" />`
             : `<span>${env.emoji || '💼'}</span>`;
+          const pvDetailSub = hasTax
+            ? `<span style="display:block;font-size:10px;color:#94A3B8;margin-top:2px;">Brut ${formatSignedEur(pvBrut, 0)} · Impôts ${formatSignedEur(tax, 0)} · Net ${formatSignedEur(pvNet, 0)}</span>`
+            : '';
+          const footerText = missingFromNetSum
+            ? `⚠️ Somme NET Sheets : ${formatEur(env.latestNet, 0)} (n'inclut pas la ligne ajoutée → total réel ${formatEur(env.latestBrut, 0)})`
+            : env.taxLabel || `Source : onglet Vero (gid=1094575991)`;
           return `
           <article class="envelope-card" style="border-color:${inst.border};box-shadow:inset 0 0 0 1px ${inst.border}33;">
             <div class="envelope-header">
@@ -2911,8 +2928,9 @@ function renderEnvelopesTab(data) {
                 <span class="env-metric-val tabular-nums">${formatEur(val, 0)}</span>
               </div>
               <div>
-                <span class="env-metric-label">${hasPv ? 'Plus-value' : 'Part du patrimoine'}</span>
-                <span class="env-metric-val ${hasPv ? pvClass : ''} tabular-nums">${hasPv ? formatSignedEur(pv, 0) : `${share.toFixed(1).replace('.', ',')} %`}</span>
+                <span class="env-metric-label">${hasPv ? (state.taxModeNet && hasTax ? 'Plus-value nette' : 'Plus-value brute') : 'Part du patrimoine'}</span>
+                <span class="env-metric-val ${hasPv ? pvClass : ''} tabular-nums">${hasPv ? formatSignedEur(pvDisplay, 0) : `${share.toFixed(1).replace('.', ',')} %`}</span>
+                ${pvDetailSub}
               </div>
               <div>
                 <span class="env-metric-label">Relevé</span>
@@ -2927,7 +2945,7 @@ function renderEnvelopesTab(data) {
               <div class="progress-fill" style="width:${Math.min(100, Math.max(4, share))}%;background:${inst.badgeColor};"></div>
             </div>
             <div class="envelope-footer">
-              <span>${env.taxLabel || `Source : onglet Vero (gid=1094575991)`}</span>
+              <span>${footerText}</span>
               <span>${share.toFixed(1).replace('.', ',')} %</span>
             </div>
           </article>`;
@@ -6473,7 +6491,8 @@ function parseVeroPersoRows(rows) {
     if (!current) continue;
 
     if (valTypeLow === 'brut') {
-      const vLatest = firstVal(row, 0);
+      // Lire STRICTEMENT la colonne la plus récente (dateCols[0]) pour ne jamais ressusciter une ligne vendue (0 ou vide)
+      const vLatest = dateCols[0] ? parseFrenchNumber(row[dateCols[0].col]) : NaN;
       const valNum = Number.isFinite(vLatest) ? vLatest : 0;
       current.latestBrut += valNum;
       const shortLabel = caract.split(',')[0].slice(0, 32) || alloc || current.name;
