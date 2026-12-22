@@ -684,6 +684,231 @@
     renderRealRateCard();
     renderAnnualPerfTable();
     renderCryptoMonthlyHeatmap();
+    updateHeroEtfIsinButton();
+  }
+
+  /* ==================== FICHE ETF / ETC (BOUTON ISIN CLIQUABLE) ==================== */
+  const ETF_SHEETS = {
+    etf_gold: {
+      name: "Amundi Physical Gold ETC (C)",
+      isin: "FR0013416716",
+      ticker: "GOLD.MI",
+      enveloppe: "CTO (Fortuneo) · PFU 31,4 %",
+      ter: "0,12 % / an",
+      aum: "10 408,93 M USD",
+      emission: "21/05/2019",
+      domicile: "Irlande",
+      structure: "ETC (titre de créance)",
+      replication: "Directe (physique)",
+      distribution: "Capitalisant (C)",
+      currency: "USD (coté EUR sur Milan)",
+      horizon: "5 ans min.",
+      index: "LBMA Gold Price PM USD (GOLDLNPM)",
+      sri: 4,
+      objective: "Reproduire fidèlement la valeur de l'or physique au comptant (London Bullion Market Association), déduction faite des frais de gestion (0,12 %/an). Chaque part est adossée à des lingots d'or stockés en coffre.",
+      url: "https://www.amundietf.fr/fr/particuliers/produits/commodities/amundi-physical-gold-etc-c/fr0013416716",
+    },
+    etf_cw8: {
+      name: "Amundi MSCI World UCITS ETF — EUR (C)",
+      isin: "LU1681043599",
+      ticker: "CW8.PA",
+      enveloppe: "PEA (Fortuneo) · PS 18,4 %",
+      ter: "0,38 % / an",
+      aum: "≈ 3,5 Mrd EUR",
+      emission: "18/04/2018",
+      domicile: "Luxembourg",
+      structure: "ETF UCITS",
+      replication: "Synthétique (swap)",
+      distribution: "Capitalisant (C)",
+      currency: "EUR (non couvert)",
+      horizon: "5 ans min.",
+      index: "MSCI World Net Total Return (≈ 1 400 actions, 23 pays développés)",
+      sri: 4,
+      objective: "Exposer le PEA aux grandes et moyennes capitalisations des marchés développés mondiaux (~70 % États-Unis). Les dividendes sont automatiquement réinvestis dans l'ETF.",
+      url: "https://www.amundietf.fr/fr/particuliers/produits/equity/amundi-msci-world-ucits-etf-eur-c/lu1681043599",
+    },
+    etf_ewld: {
+      name: "Amundi MSCI World Swap UCITS ETF EUR Dist",
+      isin: "LU2655993207",
+      ticker: "EWLD.PA",
+      enveloppe: "PEA (Fortuneo) · PS 18,4 %",
+      ter: "0,38 % / an",
+      aum: "≈ 450 M EUR",
+      emission: "15/02/2024",
+      domicile: "Luxembourg",
+      structure: "ETF UCITS",
+      replication: "Synthétique (swap)",
+      distribution: "Distribuant (D)",
+      currency: "EUR (non couvert)",
+      horizon: "5 ans min.",
+      index: "MSCI World Net Total Return",
+      sri: 4,
+      objective: "Même indice que CW8 mais à prix de part plus faible et en version distribuante (dividendes versés sur le compte espèces du PEA). En cours de consolidation vers DCAM (0,20 %).",
+      url: "https://www.amundietf.fr/fr/particuliers/produits/equity/amundi-msci-world-swap-ucits-etf-eur-dist/lu2655993207",
+    },
+    etf_dcam: {
+      name: "Amundi PEA Monde (MSCI World) UCITS ETF",
+      isin: "FR001400U5Q4",
+      ticker: "DCAM.PA",
+      enveloppe: "PEA (Fortuneo) · PS 18,4 %",
+      ter: "0,20 % / an",
+      aum: "Nouvelle gamme PEA",
+      emission: "2025",
+      domicile: "France",
+      structure: "ETF UCITS éligible PEA",
+      replication: "Synthétique (swap)",
+      distribution: "Capitalisant (C)",
+      currency: "EUR (non couvert)",
+      horizon: "5 ans min.",
+      index: "MSCI World Net Total Return",
+      sri: 4,
+      objective: "Alternative Amundi plus récente et nettement moins chère (0,20 % vs 0,38 % sur CW8/EWLD) pour répliquer le MSCI World dans un PEA avec un prix de part très accessible (~5–6 €).",
+      url: "https://www.amundietf.fr/fr/particuliers/produits/equity/amundi-pea-monde-msci-world-ucits-etf/fr001400u5q4",
+    },
+    etf_sp5: {
+      name: "Amundi S&P 500 UCITS ETF — EUR (C)",
+      isin: "LU0496786574",
+      ticker: "SP5.PA",
+      enveloppe: "AV Avenir 2 / PER Suravenir (0,60 % env. + 0,05 % ETF)",
+      ter: "0,05 % / an",
+      aum: "≈ 3 Mrd EUR",
+      emission: "22/03/2010",
+      domicile: "Luxembourg",
+      structure: "ETF UCITS",
+      replication: "Synthétique (swap)",
+      distribution: "Capitalisant (C)",
+      currency: "EUR (non couvert)",
+      horizon: "5 ans min.",
+      index: "S&P 500 Net Total Return (500 plus grandes entreprises US)",
+      sri: 5,
+      objective: "Suivre les 500 plus grandes sociétés américaines (Apple, Nvidia, Microsoft, Amazon, Alphabet…) en réinvestissant automatiquement les dividendes.",
+      url: "https://www.amundietf.fr/fr/particuliers/produits/equity/amundi-sp-500-ucits-etf-eur-c/lu0496786574",
+    },
+    etf_aeem: {
+      name: "Amundi MSCI Emerging Markets Swap UCITS ETF EUR",
+      isin: "LU1681045370",
+      ticker: "AEEM.PA",
+      enveloppe: "AV Linxea Spirit 2 (0,50 % env. + 0,20 % ETF)",
+      ter: "0,20 % / an",
+      aum: "≈ 3,5 Mrd EUR",
+      emission: "18/04/2018",
+      domicile: "Luxembourg",
+      structure: "ETF UCITS",
+      replication: "Synthétique (swap)",
+      distribution: "Capitalisant (C)",
+      currency: "EUR (non couvert)",
+      horizon: "5 ans min.",
+      index: "MSCI Emerging Markets (Chine, Inde, Taïwan, Corée, Brésil…)",
+      sri: 5,
+      objective: "Exposer le portefeuille aux marchés émergents (TSMC, Tencent, Samsung, Alibaba, HDFC Bank…) en complément du MSCI World et du S&P 500.",
+      url: "https://www.amundietf.fr/fr/particuliers/produits/equity/amundi-msci-emerging-markets-swap-ucits-etf-eur-c/lu1681045370",
+    },
+  };
+
+  function ensureEtfModal() {
+    let modal = document.getElementById("etf-isin-modal");
+    if (modal) return modal;
+    modal = document.createElement("div");
+    modal.id = "etf-isin-modal";
+    modal.className = "etf-isin-modal hidden";
+    modal.innerHTML = `<div class="etf-isin-backdrop" data-etf-close="1"></div><div class="etf-isin-panel" role="dialog" aria-modal="true" aria-label="Fiche ETF"></div>`;
+    document.body.appendChild(modal);
+    modal.addEventListener("click", (e) => {
+      if (e.target.closest?.("[data-etf-close]")) modal.classList.add("hidden");
+      const cp = e.target.closest?.("[data-copy-isin]");
+      if (cp) {
+        const val = cp.dataset.copyIsin;
+        navigator.clipboard?.writeText(val).catch(() => {});
+        cp.textContent = "✓ Copié !";
+        setTimeout(() => { cp.textContent = "📋 Copier ISIN"; }, 1400);
+      }
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") modal.classList.add("hidden");
+    });
+    return modal;
+  }
+
+  function openEtfModal(macroId) {
+    const info = ETF_SHEETS[macroId];
+    if (!info) return;
+    const modal = ensureEtfModal();
+    const panel = modal.querySelector(".etf-isin-panel");
+    const sriHtml = [1, 2, 3, 4, 5, 6, 7]
+      .map((n) => `<span class="sri-dot${n === info.sri ? " active" : ""}">${n}</span>`)
+      .join("");
+    panel.innerHTML = `
+      <div class="etf-isin-head">
+        <div>
+          <span class="etf-isin-kicker">FICHE OFFICIELLE · ${escapeHtml(info.ticker)}</span>
+          <h3>${escapeHtml(info.name)}</h3>
+        </div>
+        <button type="button" class="fs-toggle-btn" data-etf-close="1" aria-label="Fermer">✕</button>
+      </div>
+      <div class="etf-isin-top">
+        <div class="etf-isin-code-box">
+          <span class="lbl">Code ISIN</span>
+          <strong>${escapeHtml(info.isin)}</strong>
+          <button type="button" class="ruler-mini-btn" data-copy-isin="${escapeHtml(info.isin)}">📋 Copier ISIN</button>
+        </div>
+        <div class="etf-isin-ter-box">
+          <span class="lbl">Frais (TER)</span>
+          <strong>${escapeHtml(info.ter)}</strong>
+        </div>
+        <div class="etf-isin-ter-box">
+          <span class="lbl">Encours</span>
+          <strong>${escapeHtml(info.aum)}</strong>
+        </div>
+      </div>
+      <div class="etf-isin-obj">
+        <strong>Objectif</strong>
+        <p>${escapeHtml(info.objective)}</p>
+      </div>
+      <div class="etf-isin-grid">
+        <div><span>Enveloppe &amp; Fiscalité</span><strong>${escapeHtml(info.enveloppe)}</strong></div>
+        <div><span>Indice de référence</span><strong>${escapeHtml(info.index)}</strong></div>
+        <div><span>Structure juridique</span><strong>${escapeHtml(info.structure)}</strong></div>
+        <div><span>Réplication</span><strong>${escapeHtml(info.replication)}</strong></div>
+        <div><span>Politique de distribution</span><strong>${escapeHtml(info.distribution)}</strong></div>
+        <div><span>Devise</span><strong>${escapeHtml(info.currency)}</strong></div>
+        <div><span>Domiciliation</span><strong>${escapeHtml(info.domicile)}</strong></div>
+        <div><span>Émission · Horizon</span><strong>${escapeHtml(info.emission)} · ${escapeHtml(info.horizon)}</strong></div>
+      </div>
+      <div class="etf-isin-foot">
+        <div class="etf-sri-wrap">
+          <span style="font-size:11px;color:#94A3B8;">Indicateur de risque (SRI) :</span>
+          <div class="sri-row">${sriHtml}</div>
+        </div>
+        <a href="${escapeHtml(info.url)}" target="_blank" rel="noopener" class="etf-amundi-link">Page Amundi ↗</a>
+      </div>
+    `;
+    modal.classList.remove("hidden");
+  }
+
+  function updateHeroEtfIsinButton() {
+    const titleRow = document.querySelector(".hero-title-row");
+    if (!titleRow) return;
+    let btn = document.getElementById("hero-etf-isin-btn");
+    const mid = state?.selectedMacroId;
+    const info = mid ? ETF_SHEETS[mid] : null;
+    if (!info) {
+      if (btn) btn.classList.add("hidden");
+      return;
+    }
+    if (!btn) {
+      btn = document.createElement("button");
+      btn.type = "button";
+      btn.id = "hero-etf-isin-btn";
+      btn.className = "hero-etf-isin-btn";
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (state?.selectedMacroId) openEtfModal(state.selectedMacroId);
+      });
+      titleRow.appendChild(btn);
+    }
+    btn.classList.remove("hidden");
+    btn.innerHTML = `ISIN <strong>${escapeHtml(info.isin)}</strong> · Fiche ↗`;
+    btn.title = `Ouvrir la fiche détaillée de ${info.name}`;
   }
 
   let cryptoHmLoaded = false;

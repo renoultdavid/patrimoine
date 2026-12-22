@@ -113,14 +113,16 @@ const state = {
  */
 function parseFrenchNumber(val) {
   if (val === null || val === undefined) return NaN;
-  if (typeof val === 'number') return val;
-  const cleaned = String(val)
+  if (typeof val === 'number') return Number.isFinite(val) ? val : NaN;
+  const raw = String(val).trim();
+  if (!raw || /^#(DIV\/0!|VALUE!|N\/A|REF!|ERROR!|NAME\?|NUM!)/i.test(raw)) return NaN;
+  const cleaned = raw
     .replace(/[\u00A0\u202F\s]/g, '')
     .replace(/€/g, '')
     .replace(/%/g, '')
     .replace(/,/g, '.')
     .trim();
-  if (!cleaned || cleaned === '-' || cleaned === '—') return NaN;
+  if (!cleaned || cleaned === '-' || cleaned === '—' || cleaned === '--') return NaN;
   const num = parseFloat(cleaned);
   return Number.isFinite(num) ? num : NaN;
 }
@@ -283,12 +285,17 @@ function buildPortfolios(data) {
   const latestHist = history.length ? history[history.length - 1] : null;
   const latestTotalRow = [...history].reverse().find((h) => h.total !== null) || latestHist;
 
-  const bourseDavidBrut = kv.BOURSE_DAVID_BRUT || 0;
-  const bourseDavidPru = kv.BOURSE_DAVID_PRU || 0;
+  const etfSumBrut = (state.etfSummary || [])
+    .filter((e) => !e.isTotal && Number.isFinite(e.total) && e.total > 0)
+    .reduce((s, e) => s + e.total, 0);
+  const bourseDavidBrut = (Number.isFinite(kv.BOURSE_DAVID_BRUT) && kv.BOURSE_DAVID_BRUT > 0)
+    ? kv.BOURSE_DAVID_BRUT
+    : (etfSumBrut > 0 ? etfSumBrut : 0);
+  const bourseDavidPru = Number.isFinite(kv.BOURSE_DAVID_PRU) ? kv.BOURSE_DAVID_PRU : 0;
   const bourseDavidPv = Number.isFinite(kv.BOURSE_DAVID_PV)
     ? kv.BOURSE_DAVID_PV
     : bourseDavidBrut - bourseDavidPru;
-  const bourseDavidJour = kv.BOURSE_DAVID_JOUR || 0;
+  const bourseDavidJour = Number.isFinite(kv.BOURSE_DAVID_JOUR) ? kv.BOURSE_DAVID_JOUR : 0;
 
   const cryptoDavidBrut = kv.CRYPTO_DAVID_BRUT || 0;
   const cryptoDavidPru = kv.CRYPTO_DAVID_PRU || 0;
@@ -378,6 +385,7 @@ function buildPortfolios(data) {
   const rawList = [
     {
       id: 'david_global',
+      owner: 'david',
       name: 'David — Patrimoine Global',
       shortName: 'David — Global',
       tag: 'Global',
@@ -394,6 +402,7 @@ function buildPortfolios(data) {
     },
     {
       id: 'david_bourse',
+      owner: 'david',
       name: 'David — Bourse & ETF',
       shortName: 'David — Bourse & ETF',
       tag: 'PEA / AV / PER',
@@ -409,6 +418,7 @@ function buildPortfolios(data) {
     },
     {
       id: 'david_crypto',
+      owner: 'david',
       name: 'David — Crypto',
       shortName: 'David — Crypto',
       tag: 'BTC / ETH',
@@ -424,6 +434,7 @@ function buildPortfolios(data) {
     },
     {
       id: 'immo_scpi',
+      owner: 'david',
       name: 'Immobilier SCPI / SCI',
       shortName: 'Immobilier SCPI',
       tag: 'Remake Live',
@@ -437,6 +448,75 @@ function buildPortfolios(data) {
       taxNote: 'SCPI active Remake Live (nette de frais)',
       historyKey: 'immo',
     },
+    // ==================== PORTEFEUILLES VÉRO (SANS CRYPTO, 100 % SÉPARÉS DE DAVID) ====================
+    ...(() => {
+      const veroImmoRows = scpi.filter((s) => {
+        const t = String(s.titulaire || '').toLowerCase();
+        return t.includes('vero') || t.includes('véro');
+      });
+      const veroImmoInvesti = veroImmoRows.reduce((acc, s) => acc + (Number(s.investi) || 0), 0);
+      const veroImmoNet = veroImmoRows.reduce((acc, s) => acc + (Number(s.netAvoir) || 0), 0);
+      const veroImmoPv = veroImmoNet - veroImmoInvesti;
+      const veroImmoTax = getTaxDeduction(veroImmoPv, PS_AV_RATE);
+      const latestVeroHist = [...history].reverse().find((h) => h.vero !== null && h.vero > 0);
+      const veroGlobalNet = latestVeroHist ? latestVeroHist.vero : (bourseVeroBrut - bourseVeroTax) + veroImmoNet;
+      const veroGlobalTax = bourseVeroTax + veroImmoTax;
+      const veroGlobalBrut = veroGlobalNet + veroGlobalTax;
+      const veroGlobalPru = bourseVeroPru + veroImmoInvesti;
+      const veroGlobalPv = bourseVeroPv + veroImmoPv;
+
+      return [
+        {
+          id: 'vero_global',
+          owner: 'vero',
+          name: 'Véro — Patrimoine Global',
+          shortName: 'Véro — Global',
+          tag: 'Global',
+          subtitle: 'Actions/ETF, Fonds €, Épargne & Immobilier SCPI',
+          icon: 'user',
+          favicon: 'icons/euro-global.svg',
+          brut: veroGlobalBrut,
+          pru: veroGlobalPru,
+          pv: veroGlobalPv,
+          jour: bourseVeroJour,
+          tax: veroGlobalTax,
+          taxNote: '17,2 % PS (AV / PEA / SCPI) — hors crypto',
+          historyKey: 'vero',
+        },
+        {
+          id: 'vero_bourse',
+          owner: 'vero',
+          name: 'Véro — Bourse & ETF',
+          shortName: 'Véro — Bourse',
+          tag: 'AV / PEA',
+          subtitle: 'Portefeuille Bourse & ETF de Véro (isolé)',
+          favicon: 'icons/bourse-candles.svg',
+          brut: bourseVeroBrut,
+          pru: bourseVeroPru,
+          pv: bourseVeroPv,
+          jour: bourseVeroJour,
+          tax: bourseVeroTax,
+          taxNote: '17,2 % PS (Assurance-Vie & PEA)',
+          historyKey: null,
+        },
+        {
+          id: 'vero_immo',
+          owner: 'vero',
+          name: 'Véro — Immobilier SCPI',
+          shortName: 'Véro — Immo SCPI',
+          tag: 'SCPI',
+          subtitle: veroImmoRows.length ? veroImmoRows.map((r) => r.nom || r.scpi || 'SCPI').join(' · ') : 'Aucune SCPI Véro renseignée dans le Sheets',
+          favicon: 'icons/immo-building.svg',
+          brut: veroImmoNet,
+          pru: veroImmoInvesti,
+          pv: veroImmoPv,
+          jour: NaN,
+          tax: veroImmoTax,
+          taxNote: 'SCPI Véro (nette de frais)',
+          historyKey: null,
+        },
+      ];
+    })(),
   ];
 
   return rawList.map((p) => {
@@ -458,60 +538,122 @@ function buildPortfolios(data) {
 
 function renderSidebarPortfolios(portfolios) {
   const container = document.getElementById('portfolio-list');
+  if (!container) return;
   container.innerHTML = '';
 
-  portfolios.forEach((p) => {
-    const isActive = !state.selectedMacroId && p.id === state.selectedPortfolioId;
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = `portfolio-card${isActive ? ' active' : ''}`;
-    btn.setAttribute('role', 'option');
-    btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+  const badge = document.getElementById('portfolio-count-badge');
+  if (badge) badge.textContent = String(portfolios.length);
 
-    const iconHtml = p.favicon
-      ? `<img src="${p.favicon}" alt="" loading="lazy" />`
-      : `<i data-lucide="${p.icon || 'wallet'}"></i>`;
+  // État d'ouverture des groupes David / Véro (mémorisé en localStorage)
+  const getOpen = (key, def) => {
+    try {
+      const v = localStorage.getItem(`pf_group_open_${key}`);
+      return v === null ? def : v === '1';
+    } catch (_e) {
+      return def;
+    }
+  };
+  const setOpen = (key, val) => {
+    try { localStorage.setItem(`pf_group_open_${key}`, val ? '1' : '0'); } catch (_e) {}
+  };
 
-    const pvClass = p.displayPv > 0 ? 'up' : p.displayPv < 0 ? 'down' : 'neutral';
-    const dayClass = p.jour > 0 ? 'up' : p.jour < 0 ? 'down' : 'neutral';
-    const dayStr = Number.isFinite(p.jour) ? `${formatSignedEur(p.jour, 0)}` : '—';
+  const groups = [
+    { key: 'david', label: 'David', defaultOpen: true, items: portfolios.filter((p) => (p.owner || 'david') === 'david') },
+    { key: 'vero', label: 'Véro', defaultOpen: false, items: portfolios.filter((p) => p.owner === 'vero') },
+  ].filter((g) => g.items.length);
 
-    btn.innerHTML = `
-      <div class="portfolio-card-top">
-        <div class="portfolio-name-wrap">
-          <span class="portfolio-mini-icon">${iconHtml}</span>
-          <span class="portfolio-name">${p.shortName}</span>
-        </div>
-        <span class="portfolio-card-val tabular-nums">${formatEur(p.displayVal, 0)}</span>
-      </div>
-      <div class="portfolio-card-bottom">
-        <span class="pv-text ${pvClass} tabular-nums">PV <span class="money-mask">${formatSignedEur(p.displayPv, 0)}</span> (${formatPct(p.pvPct, 1)})</span>
-        <span class="day-text ${dayClass} money-mask tabular-nums">${dayStr}</span>
-      </div>
+  groups.forEach((grp) => {
+    const containsActive = grp.items.some((p) => !state.selectedMacroId && p.id === state.selectedPortfolioId);
+    const isOpen = containsActive || getOpen(grp.key, grp.defaultOpen);
+    const headVal = grp.items[0]?.displayVal ?? 0;
+
+    const wrap = document.createElement('div');
+    wrap.className = 'pf-group';
+
+    const hdr = document.createElement('button');
+    hdr.type = 'button';
+    hdr.className = `pf-group-header${isOpen ? ' open' : ''}`;
+    hdr.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+    hdr.innerHTML = `
+      <span class="pf-group-left">
+        <span class="pf-group-chev">${isOpen ? '▾' : '▸'}</span>
+        <span class="pf-group-name">${grp.label}</span>
+        <span class="pf-group-cnt">${grp.items.length}</span>
+      </span>
+      <span class="pf-group-total money-mask tabular-nums">${headVal > 0 ? formatEur(headVal, 0) : '—'}</span>
     `;
 
-    btn.addEventListener('click', () => {
-      state.selectedPortfolioId = p.id;
-      state.selectedMacroId = null;
-      state.selectedSupportName = null;
-      setDefaultPeriod(p.id === 'immo_scpi' ? 'MAX' : '1J');
-      if (p.id !== 'david_global') {
-        state.explorerCategory = null;
-      }
-      // Synchronise le titulaire de l'onglet "Achats par actif" avec le portefeuille cliqué
-      let nextOwner = state.txFilters.owner;
-      if (p.id === 'david_crypto') nextOwner = 'crypto';
-      else if (p.id === 'david_bourse' || p.id === 'david_global') nextOwner = 'david';
-      if (nextOwner !== state.txFilters.owner) {
-        state.txFilters.owner = nextOwner;
-        state.txFilters.asset = 'ALL';
-        state.txFilters.org = 'ALL';
-      }
-      closeMobileSidebar();
-      renderAll();
+    const listEl = document.createElement('div');
+    listEl.className = `pf-group-list${isOpen ? '' : ' hidden'}`;
+
+    hdr.addEventListener('click', () => {
+      const nowHidden = listEl.classList.toggle('hidden');
+      const nowOpen = !nowHidden;
+      hdr.classList.toggle('open', nowOpen);
+      hdr.setAttribute('aria-expanded', nowOpen ? 'true' : 'false');
+      const chev = hdr.querySelector('.pf-group-chev');
+      if (chev) chev.textContent = nowOpen ? '▾' : '▸';
+      setOpen(grp.key, nowOpen);
     });
 
-    container.appendChild(btn);
+    grp.items.forEach((p) => {
+      const isActive = !state.selectedMacroId && p.id === state.selectedPortfolioId;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `portfolio-card${isActive ? ' active' : ''}`;
+      btn.setAttribute('role', 'option');
+      btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+
+      const iconHtml = p.favicon
+        ? `<img src="${p.favicon}" alt="" loading="lazy" />`
+        : `<i data-lucide="${p.icon || 'wallet'}"></i>`;
+
+      const pvClass = p.displayPv > 0 ? 'up' : p.displayPv < 0 ? 'down' : 'neutral';
+      const dayClass = p.jour > 0 ? 'up' : p.jour < 0 ? 'down' : 'neutral';
+      const dayStr = Number.isFinite(p.jour) ? `${formatSignedEur(p.jour, 0)}` : '—';
+
+      btn.innerHTML = `
+        <div class="portfolio-card-top">
+          <div class="portfolio-name-wrap">
+            <span class="portfolio-mini-icon">${iconHtml}</span>
+            <span class="portfolio-name">${p.shortName}</span>
+          </div>
+          <span class="portfolio-card-val tabular-nums">${formatEur(p.displayVal, 0)}</span>
+        </div>
+        <div class="portfolio-card-bottom">
+          <span class="pv-text ${pvClass} tabular-nums">PV <span class="money-mask">${formatSignedEur(p.displayPv, 0)}</span> (${formatPct(p.pvPct, 1)})</span>
+          <span class="day-text ${dayClass} money-mask tabular-nums">${dayStr}</span>
+        </div>
+      `;
+
+      btn.addEventListener('click', () => {
+        state.selectedPortfolioId = p.id;
+        state.selectedMacroId = null;
+        state.selectedSupportName = null;
+        setDefaultPeriod(p.id === 'immo_scpi' || p.id === 'vero_immo' ? 'MAX' : '1J');
+        if (p.id !== 'david_global') {
+          state.explorerCategory = null;
+        }
+        // Isole strictement les transactions de David vs Véro
+        let nextOwner = state.txFilters.owner;
+        if (p.id === 'david_crypto') nextOwner = 'crypto';
+        else if (p.id === 'david_bourse' || p.id === 'david_global') nextOwner = 'david';
+        else if (p.owner === 'vero') nextOwner = 'vero';
+        if (nextOwner !== state.txFilters.owner) {
+          state.txFilters.owner = nextOwner;
+          state.txFilters.asset = 'ALL';
+          state.txFilters.org = 'ALL';
+        }
+        closeMobileSidebar();
+        renderAll();
+      });
+
+      listEl.appendChild(btn);
+    });
+
+    wrap.appendChild(hdr);
+    wrap.appendChild(listEl);
+    container.appendChild(wrap);
   });
 }
 
@@ -2389,22 +2531,136 @@ function renderEnvelopesTab(data) {
   const immoInvesti = scpi.reduce((s, r) => s + r.investi, 0);
   const immoNet = scpi.reduce((s, r) => s + r.netAvoir, 0);
 
+  // ==================== VÉRO — BOURSE & ETF (ENVELOPPES 100 % SÉPARÉES DE DAVID) ====================
+  if (state.selectedPortfolioId === 'vero_bourse') {
+    const vSum = state.veroEtfSummary || {};
+    const vTot = Number(kv.BOURSE_VERO_BRUT || 0) || 1;
+    const vEnvs = [
+      {
+        name: 'Assurance-Vie — Linxea Spirit 2',
+        provider: 'ETF S&P 500 (500.PA)',
+        badge: 'AV Spirit 2',
+        favicon: 'https://www.google.com/s2/favicons?domain=linxea.com&sz=64',
+        val: Number(vSum.sp500?.total || 0),
+        pru: Number(vSum.sp500?.pru || 0),
+        pv: Number(vSum.sp500?.pv || 0),
+        taxRate: PS_AV_RATE,
+        footerLeft: 'Prélèvements sociaux 17,2 % (hors crypto/or)',
+      },
+      {
+        name: 'PER — Suravenir',
+        provider: 'MSCI World (WLD.PA) · Comgest Monde C (FR0000284689)',
+        badge: 'PER',
+        favicon: 'https://www.google.com/s2/favicons?domain=suravenir.fr&sz=64',
+        val: Number(vSum.msciSur?.total || 0) + Number(vSum.comgest?.total || 0),
+        pru: Number(vSum.msciSur?.pru || 0) + Number(vSum.comgest?.pru || 0),
+        pv: Number(vSum.msciSur?.pv || 0) + Number(vSum.comgest?.pv || 0),
+        taxRate: PS_AV_RATE,
+        footerLeft: `WLD.PA ${formatEur(Number(vSum.msciSur?.total || 0), 0)} · Comgest ${formatEur(Number(vSum.comgest?.total || 0), 0)}`,
+      },
+      {
+        name: 'PEA — Fortuneo',
+        provider: 'MSCI World (EWLD · LU2655993207)' + (Number(vSum.dcam?.total || 0) > 0 ? ' · DCAM' : ''),
+        badge: 'PEA',
+        favicon: 'https://www.google.com/s2/favicons?domain=fortuneo.fr&sz=64',
+        val: Number(vSum.ewld?.total || 0) + Number(vSum.dcam?.total || 0),
+        pru: Number(vSum.ewld?.pru || 0) + Number(vSum.dcam?.pru || 0),
+        pv: Number(vSum.ewld?.pv || 0) + Number(vSum.dcam?.pv || 0),
+        taxRate: 0.184,
+        footerLeft: 'Prélèvements sociaux 18,4 % (exonéré IR > 5 ans)',
+      },
+    ].filter((e) => e.val > 0);
+
+    container.innerHTML = vEnvs
+      .map((env) => {
+        const rawPv = env.pv;
+        const taxDeduction = state.taxModeNet ? getTaxDeduction(rawPv, env.taxRate) : 0;
+        const displayVal = env.val - taxDeduction;
+        const pv = rawPv - taxDeduction;
+        const pvPct = env.pru > 0 ? (pv / env.pru) * 100 : 0;
+        const pvClass = pv >= 0 ? 'up' : 'down';
+        const share = vTot > 0 ? (env.val / vTot) * 100 : 0;
+        return `
+        <article class="envelope-card">
+          <div class="envelope-head">
+            <div class="envelope-title-group">
+              <div class="envelope-logo"><img src="${env.favicon}" alt="" loading="lazy" /></div>
+              <div>
+                <div class="envelope-name">${env.name}</div>
+                <div class="envelope-provider">${env.provider}</div>
+              </div>
+            </div>
+            <span class="envelope-badge">${env.badge}</span>
+          </div>
+          <div class="envelope-stats">
+            <div class="stat-item"><span class="stat-label">Valorisation</span><span class="stat-val money-mask tabular-nums">${formatEur(displayVal, 0)}</span></div>
+            <div class="stat-item"><span class="stat-label">Plus-value latente</span><span class="stat-val ${pvClass} money-mask tabular-nums">${formatSignedEur(pv, 0)} (${formatPct(pvPct, 1)})</span></div>
+            <div class="stat-item"><span class="stat-label">Capital investi (PRU)</span><span class="stat-val money-mask tabular-nums">${formatEur(env.pru, 0)}</span></div>
+            <div class="stat-item"><span class="stat-label">Poids / Ratio</span><span class="stat-val tabular-nums">${share.toFixed(1).replace('.', ',')} %</span></div>
+          </div>
+          <div class="envelope-progress"><div class="envelope-progress-fill" style="width:${Math.min(100, share).toFixed(1)}%;"></div></div>
+          <div class="envelope-footer"><span>${env.footerLeft}</span></div>
+        </article>`;
+      })
+      .join('');
+    return;
+  }
+
+  // Ventilation exacte depuis state.etfSummary (MSCI World en PEA, AEEM en Spirit 2, Or en CTO)
+  const etfByName = (re) => (state.etfSummary || []).find((e) => re.test(e.name || ''));
+  const msciRow = etfByName(/^MSCI W TOT/i);
+  const aeemRow = etfByName(/^AEEM/i);
+  const goldRow = etfByName(/^GOLD/i);
+
+  const hasSplit = Boolean(msciRow && Number.isFinite(msciRow.total) && msciRow.total > 0);
+  const msciVal = hasSplit ? msciRow.total : (peaVal || peaPru + peaPv);
+  const msciPru = hasSplit && Number.isFinite(msciRow.pru) ? msciRow.pru : peaPru;
+  const msciPv = hasSplit && Number.isFinite(msciRow.pv) ? msciRow.pv : peaPv;
+
   const envelopes = [
     {
       name: 'PEA — Fortuneo',
-      provider: 'MSCI World + Émergents + Or',
+      provider: 'MSCI World (EWLD · DCAM)',
       badge: 'PEA',
       favicon: 'https://www.google.com/s2/favicons?domain=fortuneo.fr&sz=64',
-      val: peaVal || peaPru + peaPv,
-      pru: peaPru,
-      pv: peaPv,
-      taxRate: PS_AV_RATE,
-      share: bourseDavidBrut > 0 ? (peaVal / bourseDavidBrut) * 100 : 0,
-      footerLeft: 'Prélèvements sociaux 17,2 % (exonéré IR > 5 ans)',
+      val: msciVal,
+      pru: msciPru,
+      pv: msciPv,
+      taxRate: 0.184,
+      share: bourseDavidBrut > 0 ? (msciVal / bourseDavidBrut) * 100 : 0,
+      footerLeft: 'Prélèvements sociaux 18,4 % (exonéré IR > 5 ans)',
     },
+    ...(aeemRow && Number.isFinite(aeemRow.total) && aeemRow.total > 0
+      ? [{
+          name: 'Assurance-Vie — Linxea Spirit 2 (AEEM)',
+          provider: 'ETF Émergents (LU1681045370)',
+          badge: 'AV Spirit 2',
+          favicon: 'https://www.google.com/s2/favicons?domain=linxea.com&sz=64',
+          val: aeemRow.total,
+          pru: Number.isFinite(aeemRow.pru) ? aeemRow.pru : 0,
+          pv: Number.isFinite(aeemRow.pv) ? aeemRow.pv : 0,
+          taxRate: PS_AV_RATE,
+          share: bourseDavidBrut > 0 ? (aeemRow.total / bourseDavidBrut) * 100 : 0,
+          footerLeft: 'Prélèvements sociaux 17,2 % (0,50 % env. + 0,20 % ETF)',
+        }]
+      : []),
+    ...(goldRow && Number.isFinite(goldRow.total) && goldRow.total > 0
+      ? [{
+          name: 'CTO — Fortuneo (Or)',
+          provider: 'Amundi Physical Gold (FR0013416716)',
+          badge: 'CTO',
+          favicon: 'icons/gold.jpg',
+          val: goldRow.total,
+          pru: Number.isFinite(goldRow.pru) ? goldRow.pru : 0,
+          pv: Number.isFinite(goldRow.pv) ? goldRow.pv : 0,
+          taxRate: PFU_RATE,
+          share: bourseDavidBrut > 0 ? (goldRow.total / bourseDavidBrut) * 100 : 0,
+          footerLeft: 'PFU 31,4 % (Compte-Titres Ordinaire)',
+        }]
+      : []),
     {
-      name: 'Assurance-Vie — Linxea Spirit 2',
-      provider: 'ETF S&P 500 (SP500_AV)',
+      name: 'Assurance-Vie — Linxea Avenir 2',
+      provider: 'ETF S&P 500 (LU0496786574)',
       badge: 'Assurance-Vie',
       favicon: 'https://www.google.com/s2/favicons?domain=linxea.com&sz=64',
       val: sp500Av || sp5AvPru + sp5AvPv,
@@ -5549,20 +5805,43 @@ function parseEtfSummaryRows(rows) {
     return row ? parseFrenchNumber(row[colIdx]) : NaN;
   };
 
-  return cols.map((c) => ({
-    name: c.name,
-    tag: c.tag,
-    isTotal: !!c.isTotal,
-    total: getNum('total', c.idx),
-    pv: getNum('plus value', c.idx),
-    pvPct: getNum('%', c.idx),
-    gainJ: getNum('gain j', c.idx),
-    pru: getNum('pru', c.idx),
-    prm: getNum('prm', c.idx),
-    parts: getNum('parts', c.idx),
-    cours: getNum('valeur', c.idx),
-    ath: getNum('ath', c.idx),
-  }));
+  return cols.map((c) => {
+    const parts = getNum('parts', c.idx);
+    const cours = getNum('valeur', c.idx);
+    const pru = getNum('pru', c.idx);
+    const rawTotal = getNum('total', c.idx);
+    const rawPv = getNum('plus value', c.idx);
+    const rawPvPct = getNum('%', c.idx);
+    const rawPrm = getNum('prm', c.idx);
+
+    const isClosed = Number.isFinite(parts) && parts <= 0;
+    const total = Number.isFinite(rawTotal)
+      ? rawTotal
+      : (Number.isFinite(parts) && Number.isFinite(cours) ? parts * cours : NaN);
+    // Conserve la PV réalisée (ex: CW8 soldé : 0 € - (-7 919,50 €) = +7 919,50 €)
+    const pv = Number.isFinite(rawPv)
+      ? rawPv
+      : (Number.isFinite(total) && Number.isFinite(pru) ? total - pru : NaN);
+    // Si la ligne est soldée (parts <= 0), PRM = NaN (pas de #DIV/0!) et % = NaN (pas de -100 % trompeur)
+    const prm = isClosed ? NaN : rawPrm;
+    const pvPct = isClosed ? NaN : rawPvPct;
+
+    return {
+      name: c.name,
+      tag: c.tag,
+      isTotal: !!c.isTotal,
+      isClosed,
+      total,
+      pv,
+      pvPct,
+      gainJ: getNum('gain j', c.idx),
+      pru,
+      prm,
+      parts,
+      cours,
+      ath: getNum('ath', c.idx),
+    };
+  });
 }
 
 function renderEtfDetailTable() {
@@ -5587,16 +5866,22 @@ function renderEtfDetailTable() {
       const pvCls = Number.isFinite(e.pv) ? (e.pv >= 0 ? 'val-up' : 'val-down') : '';
       const dayCls = Number.isFinite(e.gainJ) ? (e.gainJ >= 0 ? 'val-up' : 'val-down') : '';
       const athCls = Number.isFinite(e.ath) ? (e.ath >= 0 ? 'val-up' : 'val-down') : '';
+      const partsStr = Number.isFinite(e.parts)
+        ? (Math.abs(e.parts - Math.round(e.parts)) < 0.001 ? String(Math.round(e.parts)) : e.parts.toFixed(2).replace('.', ','))
+        : '—';
+      const pctStr = e.isClosed
+        ? '<span class="envelope-badge" style="font-size:10px;opacity:0.85;">Soldé</span>'
+        : (Number.isFinite(e.pvPct) ? formatPct(e.pvPct, 2) : '—');
       return `
-      <tr class="${e.isTotal ? 'total-row' : ''}">
-        <td><strong>${e.name}</strong> <span class="envelope-badge" style="margin-left:6px;">${e.tag}</span></td>
-        <td class="num">${Number.isFinite(e.parts) ? e.parts.toFixed(2).replace('.', ',') : '—'}</td>
+      <tr class="${e.isTotal ? 'total-row' : ''}${e.isClosed ? ' closed-row' : ''}">
+        <td><strong>${e.name}</strong> <span class="envelope-badge" style="margin-left:6px;">${e.tag}</span>${e.isClosed ? ' <span class="envelope-badge" style="margin-left:4px;background:rgba(16,185,129,0.16);color:#6EE7B7;">PV réalisée</span>' : ''}</td>
+        <td class="num">${partsStr}</td>
         <td class="num">${Number.isFinite(e.cours) ? formatEur(e.cours, 2) : '—'}</td>
         <td class="num">${Number.isFinite(e.prm) ? formatEur(e.prm, 2) : '—'}</td>
         <td class="num">${Number.isFinite(e.pru) ? formatEur(e.pru, 0) : '—'}</td>
         <td class="num"><strong>${Number.isFinite(e.total) ? formatEur(e.total, 0) : '—'}</strong></td>
         <td class="num ${pvCls}">${Number.isFinite(e.pv) ? formatSignedEur(e.pv, 0) : '—'}</td>
-        <td class="num ${pvCls}">${Number.isFinite(e.pvPct) ? formatPct(e.pvPct, 2) : '—'}</td>
+        <td class="num ${pvCls}">${pctStr}</td>
         <td class="num ${dayCls}">${Number.isFinite(e.gainJ) ? formatSignedEur(e.gainJ, 0) : '—'}</td>
         <td class="num ${athCls}">${Number.isFinite(e.ath) ? formatPct(e.ath, 2) : '—'}</td>
       </tr>
@@ -5655,6 +5940,22 @@ async function fetchAllTransactionsData() {
             state.etfSummary = parseEtfSummaryRows(results.data);
           } else if (owner === 'crypto') {
             state.cryptoSummary = parseCryptoSummaryRows(results.data);
+          } else if (owner === 'vero') {
+            const rows = results.data;
+            const getAt = (r, c) => parseFrenchNumber(rows[r]?.[c]);
+            const mk = (tot, pv) => {
+              const t = Number.isFinite(tot) ? tot : 0;
+              const p = Number.isFinite(pv) ? pv : 0;
+              return { total: t, pv: p, pru: Math.max(0, t - p) };
+            };
+            // Lignes exactes du récap Bourse Véro (gid=1198709616) : SP500/MSCIW Sur/Comgest + EWLD/DCAM
+            state.veroEtfSummary = {
+              sp500: mk(getAt(2, 5), getAt(3, 5)),
+              msciSur: mk(getAt(2, 6), getAt(3, 6)),
+              comgest: mk(getAt(2, 7), getAt(3, 7)),
+              ewld: mk(getAt(6, 5), getAt(7, 5)),
+              dcam: mk(getAt(6, 6), getAt(7, 6)),
+            };
           }
         }
       } catch (err) {

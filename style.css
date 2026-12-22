@@ -4789,6 +4789,295 @@ html, body {
   color: #F8FAFC;
 }
 
+/* ==================== BOUTON ISIN & FICHE ETF/ETC ==================== */
+.hero-etf-isin-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  color: #BAE6FD;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+
+.hero-etf-isin-btn strong {
+  font-family: 'JetBrains Mono', monospace;
+  color: #F8FAFC;
+}
+
+.hero-etf-isin-btn:hover {
+  background: rgba(56, 189, 248, 0.28);
+  transform: translateY(-1px);
+}
+
+.hero-etf-isin-btn.hidden,
+.etf-isin-modal.hidden {
+  display: none !important;
+}
+
+.etf-isin-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.etf-isin-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(2, 6, 23, 0.78);
+  backdrop-filter: blur(8px);
+}
+
+.etf-isin-panel {
+  position: relative;
+  z-index: 1;
+  width: min(760px, 100%);
+  max-height: 90dvh;
+  overflow-y: auto;
+  padding: 20px 22px;
+  border-radius: 18px;
+  background: #0F172A;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  color: #E2E8F0;
+}
+
+.etf-isin-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.etf-isin-kicker {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #38BDF8;
+}
+
+.etf-isin-head h3 {
+  margin: 4px 0 0;
+  font-size: 18px;
+  color: #F8FAFC;
+}
+
+.etf-isin-top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.etf-isin-code-box,
+.etf-isin-ter-box {
+  flex: 1 1 150px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.etf-isin-code-box .lbl,
+.etf-isin-ter-box .lbl {
+  font-size: 10px;
+  color: #94A3B8;
+  text-transform: uppercase;
+}
+
+.etf-isin-code-box strong,
+.etf-isin-ter-box strong {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 15px;
+  color: #F8FAFC;
+}
+
+.etf-isin-obj {
+  padding: 11px 13px;
+  border-radius: 11px;
+  background: rgba(56, 189, 248, 0.08);
+  border: 1px solid rgba(56, 189, 248, 0.22);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.etf-isin-obj p {
+  margin: 4px 0 0;
+  color: #CBD5E1;
+}
+
+.etf-isin-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+}
+
+.etf-isin-grid > div {
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: rgba(11, 15, 23, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.etf-isin-grid span {
+  font-size: 10px;
+  color: #94A3B8;
+}
+
+.etf-isin-grid strong {
+  font-size: 12px;
+  color: #F1F5F9;
+}
+
+.etf-isin-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.etf-sri-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sri-row {
+  display: flex;
+  gap: 4px;
+}
+
+.sri-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: #64748B;
+  background: rgba(30, 41, 59, 0.8);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+}
+
+.sri-dot.active {
+  background: #0284C7;
+  border-color: #38BDF8;
+  color: #F8FAFC;
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.55);
+}
+
+.etf-amundi-link {
+  padding: 6px 12px;
+  border-radius: 9px;
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(16, 185, 129, 0.45);
+  color: #6EE7B7;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.etf-amundi-link:hover {
+  background: rgba(16, 185, 129, 0.28);
+}
+
+/* ==================== GROUPES DE PORTEFEUILLES REPLIABLES (DAVID / VÉRO) ==================== */
+.pf-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pf-group-header {
+  appearance: none;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: rgba(30, 41, 59, 0.55);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  color: #E2E8F0;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.pf-group-header:hover {
+  background: rgba(51, 65, 85, 0.7);
+  border-color: rgba(56, 189, 248, 0.45);
+}
+
+.pf-group-header.open {
+  border-color: rgba(56, 189, 248, 0.35);
+}
+
+.pf-group-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pf-group-chev {
+  color: #38BDF8;
+  font-size: 11px;
+  width: 12px;
+  text-align: center;
+}
+
+.pf-group-cnt {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.15);
+  color: #7DD3FC;
+  font-size: 10px;
+  font-family: 'JetBrains Mono', monospace;
+}
+
+.pf-group-total {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11.5px;
+  color: #CBD5E1;
+}
+
+.pf-group-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-left: 6px;
+  border-left: 2px solid rgba(56, 189, 248, 0.22);
+}
+
+.pf-group-list.hidden {
+  display: none !important;
+}
+
 .live-tl-empty {
   grid-column: 1 / -1;
   padding: 14px;
