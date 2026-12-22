@@ -225,11 +225,11 @@
       fe_avenir: { label: `Fonds € Avenir 2 (${fmtEurLocal(b.feAvenir, 0)} · ${prefs.feAvenirRate.toFixed(2).replace(".", ",")} %)`, rate: prefs.feAvenirRate, max: b.feAvenir },
     };
     const targets = {
-      dcam: { label: "DCAM (PEA · frais 0,20 % · PS 17,2 %)", fee: 0.20, taxRate: 0.172, taxLabel: "17,2 % PS (PEA > 5 ans)" },
-      cw8: { label: "CW8 / EWLD (PEA · frais 0,38 % · PS 17,2 %)", fee: 0.38, taxRate: 0.172, taxLabel: "17,2 % PS (PEA > 5 ans)" },
+      dcam: { label: "DCAM (PEA · frais 0,20 % · PS 18,4 %)", fee: 0.20, taxRate: 0.184, taxLabel: "18,4 % PS (PEA > 5 ans)" },
+      cw8: { label: "CW8 / EWLD (PEA · frais 0,38 % · PS 18,4 %)", fee: 0.38, taxRate: 0.184, taxLabel: "18,4 % PS (PEA > 5 ans)" },
       sp5: { label: "S&P 500 (AV/PER · frais 0,65 % · PS 17,2 %)", fee: 0.65, taxRate: 0.172, taxLabel: "17,2 % PS (AV > 8 ans)" },
       aeem: { label: "AEEM (Spirit 2 · frais 0,70 % · PS 17,2 %)", fee: 0.70, taxRate: 0.172, taxLabel: "17,2 % PS (AV > 8 ans)" },
-      gold: { label: "Or ETC (CTO · frais 0,12 % · PFU 31,4 %)", fee: 0.12, taxRate: 0.314, taxLabel: "31,4 % PFU (CTO)" },
+      gold: { label: "Or ETC (PEA · frais 0,12 % · PS 18,4 %)", fee: 0.12, taxRate: 0.184, taxLabel: "18,4 % PS (PEA > 5 ans)" },
     };
 
     const src = sources[prefs.simSource] || sources.livret_plus;
