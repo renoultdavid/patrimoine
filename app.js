@@ -6734,7 +6734,7 @@ function renderProFees(data) {
 
   const etfs = state.etfSummary || [];
   const valOf = (matchFn) =>
-    etfs.filter(matchFn).reduce((s, e) => s + (Number(e.brut ?? e.val ?? 0) || 0), 0);
+    etfs.filter((e) => !e.isTotal && matchFn(e)).reduce((s, e) => s + (Number(e.total) || 0), 0);
 
   const vCw8 = valOf((e) => /^CW8/i.test(e.name || ""));
   const vEwld = valOf((e) => /^EWLD/i.test(e.name || ""));

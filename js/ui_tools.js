@@ -640,8 +640,47 @@
     `;
   }
 
+  function attachSubCardFullscreenButtons() {
+    const cards = document.querySelectorAll("#tab-insights .sub-card, #tab-history .sub-card, #tab-crypto-onchain .sub-card");
+    cards.forEach((card) => {
+      if (card.dataset.fsAutoBound) return;
+      const head = card.querySelector(".sub-card-header");
+      if (!head) return;
+      if (head.querySelector(".fs-toggle-btn")) {
+        card.dataset.fsAutoBound = "1";
+        return;
+      }
+      card.dataset.fsAutoBound = "1";
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "fs-toggle-btn";
+      btn.title = "Agrandir en plein écran";
+      btn.setAttribute("aria-label", "Agrandir en plein écran");
+      btn.style.marginLeft = "8px";
+      btn.style.flexShrink = "0";
+      btn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>`;
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const isFs = card.classList.toggle("card-fullscreen");
+        document.body.classList.toggle("has-card-fs", isFs);
+        setTimeout(() => window.dispatchEvent(new Event("resize")), 80);
+      });
+      head.appendChild(btn);
+    });
+    if (!window.__subCardFsEscBound) {
+      window.__subCardFsEscBound = true;
+      document.addEventListener("keydown", (e) => {
+        if (e.key !== "Escape") return;
+        document.querySelectorAll(".sub-card.card-fullscreen").forEach((c) => c.classList.remove("card-fullscreen"));
+        document.body.classList.remove("has-card-fs");
+        setTimeout(() => window.dispatchEvent(new Event("resize")), 80);
+      });
+    }
+  }
+
   function refreshAllNew() {
     initHeatmapFullscreen();
+    attachSubCardFullscreenButtons();
     renderRealRateCard();
     renderAnnualPerfTable();
     renderCryptoMonthlyHeatmap();
