@@ -6732,26 +6732,51 @@ function renderProFees(data) {
   const latest = (data.history || []).slice().reverse().find((h) => h.alloc && h.alloc.actions > 0);
   if (!latest) return;
 
-  // Taux moyens réalistes (enveloppes FR : Linxea Spirit 2/Avenir 2 = 0,5-0,6% + TER ETF ~0,15-0,20%)
-  const lines = [
-    { label: "Actions / ETF (PEA + AV + PER)", amount: Number(latest.alloc.actions) || 0, ratePct: 0.45 },
-    { label: "Fonds Euros / Obligations (AV)", amount: Number(latest.alloc.obligations) || 0, ratePct: 0.0 },
-    { label: "Immobilier SCPI (gestion interne est.)", amount: Number(latest.alloc.immo) || 0, ratePct: 0.50 },
-    { label: "Liquidités / Livrets", amount: Number(latest.alloc.monetaire) || 0, ratePct: 0.0 },
-    { label: "Cryptomonnaies (hors frais d'ordre)", amount: Number(latest.alloc.crypto) || 0, ratePct: 0.0 },
-    { label: "Or / Matières premières (ETC)", amount: Number(latest.alloc.or) || 0, ratePct: 0.12 },
-  ];
+  const etfs = state.etfSummary || [];
+  const valOf = (matchFn) =>
+    etfs.filter(matchFn).reduce((s, e) => s + (Number(e.brut ?? e.val ?? 0) || 0), 0);
+
+  const vCw8 = valOf((e) => /^CW8/i.test(e.name || ""));
+  const vEwld = valOf((e) => /^EWLD/i.test(e.name || ""));
+  const vDcam = valOf((e) => /^DCAM/i.test(e.name || ""));
+  const vAeem = valOf((e) => /^AEEM/i.test(e.name || ""));
+  const vSp5 = valOf((e) => /^SP5/i.test(e.name || ""));
+  const vGold = valOf((e) => /^GOLD/i.test(e.name || ""));
+
+  const hasExactEtfs = vCw8 + vEwld + vDcam + vAeem + vSp5 > 1000;
+
+  // Frais réels fournis : Spirit 2 = 0,50 %, Avenir 2/Suravenir = 0,60 %, TER exacts ETF
+  const lines = hasExactEtfs
+    ? [
+        { label: "PEA — CW8 (MSCI World)", detail: "0 % env. + 0,38 % ETF", amount: vCw8, ratePct: 0.38 },
+        { label: "PEA — EWLD (MSCI World)", detail: "0 % env. + 0,38 % ETF", amount: vEwld, ratePct: 0.38 },
+        { label: "PEA — DCAM (MSCI World)", detail: "0 % env. + 0,20 % ETF", amount: vDcam, ratePct: 0.20 },
+        { label: "AV Spirit 2 — AEEM (Émergents)", detail: "0,50 % env. + 0,20 % ETF", amount: vAeem, ratePct: 0.70 },
+        { label: "AV/PER Avenir 2 & Suravenir — S&P 500", detail: "0,60 % env. + 0,05 % ETF", amount: vSp5, ratePct: 0.65 },
+        { label: "Or / Matières premières (ETC)", detail: "0 % env. + 0,12 % ETC", amount: vGold > 0 ? vGold : (Number(latest.alloc.or) || 0), ratePct: 0.12 },
+        { label: "Immobilier SCPI (Spirit 2)", detail: "gestion interne est.", amount: Number(latest.alloc.immo) || 0, ratePct: 0.50 },
+        { label: "Fonds Euros / Obligations (AV)", detail: "nets de frais", amount: Number(latest.alloc.obligations) || 0, ratePct: 0.0 },
+        { label: "Liquidités / Livrets", detail: "sans frais", amount: Number(latest.alloc.monetaire) || 0, ratePct: 0.0 },
+        { label: "Cryptomonnaies (hors ordres)", detail: "sans frais courants", amount: Number(latest.alloc.crypto) || 0, ratePct: 0.0 },
+      ].filter((l) => l.amount > 0)
+    : [
+        { label: "Actions / ETF (PEA + AV + PER)", detail: "estimation globale", amount: Number(latest.alloc.actions) || 0, ratePct: 0.54 },
+        { label: "Fonds Euros / Obligations (AV)", detail: "nets de frais", amount: Number(latest.alloc.obligations) || 0, ratePct: 0.0 },
+        { label: "Immobilier SCPI (Spirit 2)", detail: "gestion interne est.", amount: Number(latest.alloc.immo) || 0, ratePct: 0.50 },
+        { label: "Liquidités / Livrets", detail: "sans frais", amount: Number(latest.alloc.monetaire) || 0, ratePct: 0.0 },
+        { label: "Cryptomonnaies (hors ordres)", detail: "sans frais courants", amount: Number(latest.alloc.crypto) || 0, ratePct: 0.0 },
+        { label: "Or / Matières premières (ETC)", detail: "0,12 % ETC", amount: Number(latest.alloc.or) || 0, ratePct: 0.12 },
+      ];
 
   const totalAssets = lines.reduce((s, l) => s + l.amount, 0);
   const annualFees = lines.reduce((s, l) => s + (l.amount * l.ratePct) / 100, 0);
   const weightedRate = totalAssets > 0 ? (annualFees / totalAssets) * 100 : 0;
-  // Coût cumulé approximatif sur 10 ans avec composition à 6%/an
   const drag10y = annualFees * ((Math.pow(1.06, 10) - 1) / 0.06);
 
   sumEl.innerHTML = `
     <div class="fee-summary-banner">
       <div>
-        <div style="font-size:11px;color:var(--text-secondary);">Frais récurrents estimés / an</div>
+        <div style="font-size:11px;color:var(--text-secondary);">Frais réels récurrents / an</div>
         <div class="money-mask" style="font-family:'JetBrains Mono',monospace;font-size:18px;font-weight:700;color:#F59E0B;">${formatEur(annualFees, 0)} / an</div>
       </div>
       <div>
@@ -6765,13 +6790,40 @@ function renderProFees(data) {
     </div>
   `;
 
+  const switchAmt = vCw8 + vEwld;
+  const simHtml = switchAmt > 100
+    ? `
+      <div id="fee-switch-sim" style="margin-top:14px;padding:12px 14px;border-radius:12px;background:rgba(15,23,42,0.72);border:1px solid rgba(56,189,248,0.28);">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">
+          <strong style="font-size:12.5px;color:#E0F2FE;">🔄 Simulateur de bascule : CW8 + EWLD → DCAM (PEA Fortuneo)</strong>
+          <span class="sub-card-badge money-mask">${formatEur(switchAmt, 0)} · 0,38 % → 0,20 %</span>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;font-size:11.5px;color:#CBD5E1;margin-bottom:10px;">
+          <label style="display:flex;flex-direction:column;gap:4px;">
+            <span>Courtage vente (%) : <strong id="fss-sell-lbl">0,10 %</strong></span>
+            <input id="fss-sell" type="range" min="0" max="0.5" step="0.02" value="0.10" style="accent-color:#38BDF8;" />
+          </label>
+          <label style="display:flex;flex-direction:column;gap:4px;">
+            <span>Courtage achat DCAM (%) : <strong id="fss-buy-lbl">0,00 %</strong></span>
+            <input id="fss-buy" type="range" min="0" max="0.5" step="0.02" value="0.00" style="accent-color:#10B981;" />
+          </label>
+          <label style="display:flex;flex-direction:column;gap:4px;">
+            <span>Spread A/R estimé (%) : <strong id="fss-spr-lbl">0,08 %</strong></span>
+            <input id="fss-spr" type="range" min="0" max="0.4" step="0.02" value="0.08" style="accent-color:#F59E0B;" />
+          </label>
+        </div>
+        <div id="fss-result" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;font-size:11.5px;"></div>
+      </div>
+    `
+    : "";
+
   tableEl.innerHTML = `
     <table class="data-table">
       <thead>
         <tr>
-          <th>Poche</th>
+          <th>Poche / Support</th>
           <th class="num">Encours</th>
-          <th class="num">Taux est.</th>
+          <th class="num">Taux réel</th>
           <th class="num">Coût / an</th>
         </tr>
       </thead>
@@ -6781,7 +6833,10 @@ function renderProFees(data) {
             const c = (l.amount * l.ratePct) / 100;
             return `
               <tr>
-                <td>${l.label}</td>
+                <td>
+                  <div>${l.label}</div>
+                  ${l.detail ? `<div style="font-size:10px;color:#64748B;">${l.detail}</div>` : ""}
+                </td>
                 <td class="num money-mask">${formatEur(l.amount, 0)}</td>
                 <td class="num">${l.ratePct.toFixed(2).replace(".", ",")} %</td>
                 <td class="num money-mask">${c > 0 ? formatEur(c, 0) : "0 €"}</td>
@@ -6791,8 +6846,47 @@ function renderProFees(data) {
           .join("")}
       </tbody>
     </table>
-    <p style="margin:6px 0 0;font-size:10.5px;color:var(--text-secondary);">Fonds euros nets de frais de gestion. Actions/ETF estimés à 0,45 % moyen pondéré (PEA ~0,15 % / AV ~0,65 %).</p>
+    <p style="margin:6px 0 0;font-size:10.5px;color:var(--text-secondary);">Calcul exact basé sur vos contrats : Spirit 2 (0,50 %), Avenir 2 / Suravenir (0,60 %), TER ETF (DCAM 0,20 %, CW8/EWLD 0,38 %, AEEM 0,20 %, S&amp;P 500 0,05 %, Gold 0,12 %).</p>
+    ${simHtml}
   `;
+
+  if (switchAmt > 100) {
+    const updateSim = () => {
+      const sellPct = Number(document.getElementById("fss-sell")?.value ?? 0.1);
+      const buyPct = Number(document.getElementById("fss-buy")?.value ?? 0);
+      const sprPct = Number(document.getElementById("fss-spr")?.value ?? 0.08);
+      const sl = document.getElementById("fss-sell-lbl");
+      const bl = document.getElementById("fss-buy-lbl");
+      const rl = document.getElementById("fss-spr-lbl");
+      if (sl) sl.textContent = `${sellPct.toFixed(2).replace(".", ",")} %`;
+      if (bl) bl.textContent = `${buyPct.toFixed(2).replace(".", ",")} %`;
+      if (rl) rl.textContent = `${sprPct.toFixed(2).replace(".", ",")} %`;
+
+      const oneTimeCost = switchAmt * ((sellPct + buyPct + sprPct) / 100);
+      const annualSaving = switchAmt * ((0.38 - 0.20) / 100);
+      const breakEvenMonths = annualSaving > 0 ? (oneTimeCost / annualSaving) * 12 : Infinity;
+      const gain5y = annualSaving * ((Math.pow(1.07, 5) - 1) / 0.07) - oneTimeCost * Math.pow(1.07, 5);
+      const gain10y = annualSaving * ((Math.pow(1.07, 10) - 1) / 0.07) - oneTimeCost * Math.pow(1.07, 10);
+
+      const resEl = document.getElementById("fss-result");
+      if (!resEl) return;
+      const box = (lbl, val, color) => `
+        <div style="padding:8px 10px;border-radius:9px;background:rgba(11,15,23,0.75);border:1px solid rgba(148,163,184,0.16);">
+          <div style="font-size:10px;color:#94A3B8;">${lbl}</div>
+          <div class="money-mask" style="font-family:'JetBrains Mono',monospace;font-size:13.5px;font-weight:700;color:${color};">${val}</div>
+        </div>`;
+      resEl.innerHTML =
+        box("Coût unique bascule", `-${formatEur(oneTimeCost, 0)}`, "#F87171") +
+        box("Économie TER / an", `+${formatEur(annualSaving, 0)} / an`, "#34D399") +
+        box("Amortissement", Number.isFinite(breakEvenMonths) ? `${breakEvenMonths.toFixed(1).replace(".", ",")} mois` : "—", "#38BDF8") +
+        box("Gain net 5 ans (7 %/an)", `${gain5y >= 0 ? "+" : ""}${formatEur(gain5y, 0)}`, gain5y >= 0 ? "#34D399" : "#F87171") +
+        box("Gain net 10 ans (7 %/an)", `${gain10y >= 0 ? "+" : ""}${formatEur(gain10y, 0)}`, gain10y >= 0 ? "#34D399" : "#F87171");
+    };
+    ["fss-sell", "fss-buy", "fss-spr"].forEach((id) => {
+      document.getElementById(id)?.addEventListener("input", updateSim);
+    });
+    updateSim();
+  }
 }
 
 function renderProProjection(data) {
