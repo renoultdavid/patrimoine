@@ -3612,27 +3612,45 @@ async function fetchMacroSeries(macroId, period) {
   let points = [];
 
   if (meta.coinGeckoId) {
-    const days = getPeriodDays(period);
-    const url = `https://api.coingecko.com/api/v3/coins/${meta.coinGeckoId}/market_chart?vs_currency=eur&days=${days}`;
-    const res = await fetchWithTimeout(url, 6000);
-    if (!res.ok) throw new Error(`CoinGecko HTTP ${res.status}`);
-    const json = await res.json();
-    let rawPts = (json.prices || []).map(([ts, price]) => ({
-      dateObj: new Date(ts),
-      value: price,
-    }));
-    // Pour la vue 1J crypto : faire partir la courbe à minuit (00:00 heure locale)
-    if (period === '1J' && rawPts.length > 2) {
-      const midnight = new Date();
-      midnight.setHours(0, 0, 0, 0);
-      const fromMidnight = rawPts.filter((p) => p.dateObj >= midnight);
-      if (fromMidnight.length >= 2) {
-        points = fromMidnight;
+    const isLongPeriod = period === '3Y' || period === '3ANS' || period === 'MAX';
+    const yahooCryptoSym = meta.yahooSymbol || (meta.coinGeckoId === 'bitcoin' ? 'BTC-EUR' : 'ETH-EUR');
+    if (isLongPeriod && yahooCryptoSym) {
+      // CoinGecko gratuit bloque > 365 jours : on passe par Yahoo Finance via Cloudflare Worker !
+      const yRange = period === 'MAX' ? 'max' : '5y';
+      const yPts = await fetchRelayChart(yahooCryptoSym, yRange);
+      if (period === '3Y' || period === '3ANS') {
+        const cutoff = new Date();
+        cutoff.setFullYear(cutoff.getFullYear() - 3);
+        const sliced = yPts.filter((p) => p.dateObj >= cutoff);
+        points = sliced.length >= 2 ? sliced : yPts;
       } else {
-        points = rawPts;
+        points = yPts;
       }
     } else {
-      points = rawPts;
+      try {
+        const days = getPeriodDays(period);
+        const url = `https://api.coingecko.com/api/v3/coins/${meta.coinGeckoId}/market_chart?vs_currency=eur&days=${days}`;
+        const res = await fetchWithTimeout(url, 6000);
+        if (!res.ok) throw new Error(`CoinGecko HTTP ${res.status}`);
+        const json = await res.json();
+        let rawPts = (json.prices || []).map(([ts, price]) => ({
+          dateObj: new Date(ts),
+          value: price,
+        }));
+        // Pour la vue 1J crypto : faire partir la courbe à minuit (00:00 heure locale)
+        if (period === '1J' && rawPts.length > 2) {
+          const midnight = new Date();
+          midnight.setHours(0, 0, 0, 0);
+          const fromMidnight = rawPts.filter((p) => p.dateObj >= midnight);
+          points = fromMidnight.length >= 2 ? fromMidnight : rawPts;
+        } else {
+          points = rawPts;
+        }
+      } catch (_cgErr) {
+        // Fallback automatique sur Yahoo Finance si CoinGecko est limité (429)
+        const { range } = getYahooRangeInterval(period);
+        points = await fetchRelayChart(yahooCryptoSym, range);
+      }
     }
   } else {
     const { range } = getYahooRangeInterval(period);
@@ -4296,24 +4314,83 @@ async function loadFrenchNewsFeed(macroId) {
     });
   };
   try {
-    const metaName = MACRO_META[macroId]?.name || "";
+    const meta = MACRO_META[macroId] || {};
+    const metaName = meta.name || "";
     const candidates = [query];
     if (metaName && query !== metaName) candidates.push(`${metaName} bourse`, metaName);
     let items = [];
     for (const q of candidates) {
       const res = await fetchWithTimeout(`${URL_RELAIS}?rss=${encodeURIComponent(q)}`, 8000);
       if (!res.ok) continue;
-      const found = parseRss(await res.text());
+      const xmlText = await res.text();
+      if (!xmlText.includes("<item>")) continue; // Ignore la page anti-bot Google "Sorry..."
+      const found = parseRss(xmlText);
       if (found.length) {
         items = found;
         break;
       }
     }
-    if (items.length) state.rssCache[query] = items;
-    if (state.selectedMacroId === macroId) renderItems(items);
+    // Secours 1 : Finnhub /company-news si clé enregistrée et action US
+    if (!items.length && meta.yahooSymbol && !meta.yahooSymbol.startsWith("^") && !meta.yahooSymbol.includes("=") && !meta.yahooSymbol.endsWith(".PA") && !meta.yahooSymbol.endsWith("-EUR")) {
+      const fKey = (localStorage.getItem("patrimoine_finnhub_key_v1") || "").trim();
+      if (fKey) {
+        try {
+          const to = new Date().toISOString().slice(0, 10);
+          const from = new Date(Date.now() - 10 * 86400000).toISOString().slice(0, 10);
+          const cleanSym = meta.yahooSymbol.replace("-", ".");
+          const fRes = await fetchWithTimeout(`https://finnhub.io/api/v1/company-news?symbol=${encodeURIComponent(cleanSym)}&from=${from}&to=${to}&token=${encodeURIComponent(fKey)}`, 7000);
+          if (fRes.ok) {
+            const arr = await fRes.json();
+            if (Array.isArray(arr) && arr.length) {
+              items = arr.slice(0, 12).map((n) => ({
+                title: n.headline || "",
+                link: n.url || "#",
+                source: n.source || "Finnhub",
+                pubDate: new Date((n.datetime || 0) * 1000),
+              }));
+            }
+          }
+        } catch (_e) {}
+      }
+    }
+    if (items.length) {
+      state.rssCache[query] = items;
+      if (state.selectedMacroId === macroId) renderItems(items);
+    } else if (state.selectedMacroId === macroId) {
+      // Secours 2 : Timeline TradingView FR officielle (toujours disponible, zéro blocage)
+      const tvSym = TV_SYMBOL_MAP[macroId] || meta.tvSymbol || "";
+      injectTvWidget(
+        "tv-news-widget",
+        "https://s3.tradingview.com/external-embedding/embed-widget-timeline.js",
+        {
+          feedMode: tvSym ? "symbol" : "all_symbols",
+          symbol: tvSym || undefined,
+          isTransparent: true,
+          displayMode: "regular",
+          width: "100%",
+          height: "100%",
+          colorTheme: "dark",
+          locale: "fr",
+        }
+      );
+    }
   } catch (err) {
     console.warn("FR RSS fetch failed:", err);
-    el.innerHTML = `<div class="muted" style="padding:14px;font-size:12.5px;">Impossible de charger le flux d'actualités.</div>`;
+    const tvSym = TV_SYMBOL_MAP[macroId] || MACRO_META[macroId]?.tvSymbol || "";
+    injectTvWidget(
+      "tv-news-widget",
+      "https://s3.tradingview.com/external-embedding/embed-widget-timeline.js",
+      {
+        feedMode: tvSym ? "symbol" : "all_symbols",
+        symbol: tvSym || undefined,
+        isTransparent: true,
+        displayMode: "regular",
+        width: "100%",
+        height: "100%",
+        colorTheme: "dark",
+        locale: "fr",
+      }
+    );
   }
 }
 
@@ -4745,7 +4822,7 @@ function syncInsightsCardsForPortfolio(portfolioId) {
   const scopeMap = [
     { id: 'pp-section-title', scopes: ['david_global'] },
     { id: 'annual-wrapped-card', scopes: ['david_global'] },
-    { id: 'pp-heatmap-grid', scopes: ['david_global'] },
+    { id: 'pp-heatmap-grid', scopes: ['david_global', 'david_bourse', 'david_crypto', 'immo_scpi'] },
     { id: 'pro-rebalance-card', scopes: ['david_global'] },
     { id: 'pro-fees-card', scopes: ['david_global'] },
     { id: 'pro-projection-card', scopes: ['david_global'] },
