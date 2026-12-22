@@ -26,6 +26,9 @@ const IMMO_DAVID_CSV_URL =
 const BILAN_PERSO_CSV_URL =
   'https://docs.google.com/spreadsheets/d/e/2PACX-1vS_MBx3T7aXYHJP-MHAxD-z4TGTDU-_BUZ_qoKnShxSdanTvSeauIZnZqC0Ins72lgMX-DAk95yEGVl/pub?gid=0&single=true&output=csv';
 
+const VERO_PERSO_CSV_URL =
+  'https://docs.google.com/spreadsheets/d/e/2PACX-1vS_MBx3T7aXYHJP-MHAxD-z4TGTDU-_BUZ_qoKnShxSdanTvSeauIZnZqC0Ins72lgMX-DAk95yEGVl/pub?gid=1094575991&single=true&output=csv';
+
 const COINGECKO_URL =
   'https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum&vs_currencies=eur&include_24hr_change=true';
 
@@ -66,6 +69,15 @@ const state = {
     david: [],
     alexis: [],
     monthLabel: '',
+  },
+  veroPerso: {
+    envelopes: [],
+    dates: [],
+    monthLabel: '',
+    bilanNetHistory: [],
+    bourseHistory: [],
+    immoHistory: [],
+    scpiLines: [],
   },
   marketIndices: {
     activeIndex: 'sp500',
@@ -1143,11 +1155,79 @@ function renderMainChart(portfolio, data) {
 
   // Sécurité d'isolation stricte : ne JAMAIS replier sur p.david quand un portefeuille Véro n'a pas d'historique dédié
   if (portfolio.owner === 'vero' && !portfolio.historyKey && state.assetFilter === 'ALL' && state.period !== '1J') {
+    const vp = state.veroPerso || {};
+    const veroDates = Array.isArray(vp.dates) ? vp.dates : [];
+    const veroSeries =
+      portfolio.id === 'vero_immo'
+        ? vp.immoHistory
+        : portfolio.id === 'vero_bourse'
+          ? vp.bourseHistory
+          : vp.bilanNetHistory;
+
+    if (veroDates.length >= 2 && Array.isArray(veroSeries) && veroSeries.length === veroDates.length) {
+      const pairs = veroDates
+        .map((d, i) => ({ dateLabel: d.label, val: Number(veroSeries[i] || 0) }))
+        .filter((p) => p.val > 0);
+      if (pairs.length >= 2) {
+        state.charts.main.setOption(
+          {
+            backgroundColor: 'transparent',
+            animationDuration: 350,
+            grid: { top: 44, left: 64, right: 24, bottom: 42 },
+            title: {
+              text: `${portfolio.name} — Historique réel Véro (${pairs[0].dateLabel} → ${pairs[pairs.length - 1].dateLabel})`,
+              subtext: 'Source exclusive : onglet Google Sheets "Vero" (gid=1094575991)',
+              left: 'center',
+              top: 4,
+              textStyle: { color: '#E2E8F0', fontSize: 13, fontWeight: 600 },
+              subtextStyle: { color: '#94A3B8', fontSize: 11 },
+            },
+            tooltip: {
+              trigger: 'axis',
+              valueFormatter: (v) => formatEur(v, 0),
+            },
+            xAxis: {
+              type: 'category',
+              data: pairs.map((p) => p.dateLabel),
+              axisLabel: { color: '#94A3B8', fontSize: 11 },
+              axisLine: { lineStyle: { color: 'rgba(148,163,184,0.2)' } },
+            },
+            yAxis: {
+              type: 'value',
+              scale: true,
+              axisLabel: { color: '#94A3B8', fontSize: 11, formatter: (v) => `${Math.round(v / 1000)} k€` },
+              splitLine: { lineStyle: { color: 'rgba(148,163,184,0.08)' } },
+            },
+            series: [
+              {
+                name: portfolio.shortName,
+                type: 'line',
+                smooth: 0.25,
+                symbol: 'circle',
+                symbolSize: 6,
+                lineStyle: { color: portfolio.id === 'vero_immo' ? '#10B981' : '#38BDF8', width: 2.5 },
+                itemStyle: { color: portfolio.id === 'vero_immo' ? '#10B981' : '#38BDF8' },
+                areaStyle: {
+                  color:
+                    portfolio.id === 'vero_immo'
+                      ? 'rgba(16,185,129,0.16)'
+                      : 'rgba(56,189,248,0.16)',
+                },
+                data: pairs.map((p) => Math.round(p.val)),
+              },
+            ],
+          },
+          true
+        );
+        return;
+      }
+    }
+
     const veroScpiRows = (data.scpi || []).filter((s) => /v[eé]ro/i.test(s.titulaire || ''));
     if (portfolio.id === 'vero_immo' && veroScpiRows.length > 0) {
       const invested = veroScpiRows.reduce((s, r) => s + (Number(r.investi) || 0), 0);
       const netVal = veroScpiRows.reduce((s, r) => s + (Number(r.netAvoir) || 0), 0);
-      const loyers = veroScpiRows.reduce((s, r) => s + (Number(r.hausse) || 0), 0);
+      const loyers = veroScpiRows.reduce((s, r) => s + (Number(r.loyersHausse) || 0), 0);
       state.charts.main.setOption(
         {
           backgroundColor: 'transparent',
@@ -2629,88 +2709,109 @@ function renderEnvelopesTab(data) {
   if (state.selectedPortfolioId === 'vero_immo') {
     window.__veroEnvsOverride = null;
     const veroScpi = (scpi || []).filter((r) => /v[eé]ro/i.test(r.titulaire || ''));
-    if (veroScpi.length === 0) {
-      container.innerHTML = `
-        <article class="envelope-card" style="grid-column: 1 / -1;">
-          <div class="envelope-header">
-            <div class="envelope-id">
-              <div class="envelope-logo"><span>🏢</span></div>
-              <div>
-                <span class="envelope-name">Véro — Immobilier SCPI</span>
-                <span class="envelope-provider">Aucune ligne SCPI Véro trouvée dans _DATA_API</span>
-              </div>
-            </div>
-            <span class="envelope-badge">SCPI Véro</span>
-          </div>
-          <p class="sub-card-subtitle" style="margin-top:8px;">Partagez le lien CSV publié (<code>gid</code>) de l'onglet <strong>Immo Vero</strong> pour afficher le détail complet de ses SCPI et loyers.</p>
-        </article>`;
-      return;
-    }
+    const vpScpiLines = (state.veroPerso?.scpiLines || []).filter((l) => l.latestVal > 0);
+    const totalVpScpi = vpScpiLines.reduce((s, l) => s + l.latestVal, 0) || 1;
+    const cardsHtml = [];
 
-    const totalNetVero = veroScpi.reduce((s, r) => s + (Number(r.netAvoir) || 0), 0) || 1;
-    container.innerHTML =
-      veroScpi
-        .map((r) => {
-          const investi = Number(r.investi) || 0;
-          const netAvoir = Number(r.netAvoir) || 0;
-          const baisse = Number(r.baisse) || 0;
-          const hausse = Number(r.hausse) || 0;
-          const pv = netAvoir - investi;
-          const pvPct = investi > 0 ? (pv / investi) * 100 : 0;
-          const pvClass = pv >= 0 ? 'up' : 'down';
-          const share = (netAvoir / totalNetVero) * 100;
-          return `
+    if (vpScpiLines.length > 0) {
+      vpScpiLines
+        .slice()
+        .sort((a, b) => b.latestVal - a.latestVal)
+        .forEach((line) => {
+          const share = (line.latestVal / totalVpScpi) * 100;
+          const prev = line.prevVal;
+          const diff = Number.isFinite(prev) ? line.latestVal - prev : null;
+          cardsHtml.push(`
           <article class="envelope-card">
             <div class="envelope-header">
               <div class="envelope-id">
                 <div class="envelope-logo"><span>🏢</span></div>
                 <div>
-                  <span class="envelope-name">SCPI — Véro</span>
-                  <span class="envelope-provider">Titulaire : ${r.titulaire || 'Véro'} (source : _DATA_API)</span>
+                  <span class="envelope-name">${line.title}</span>
+                  <span class="envelope-provider">${line.envelope} · onglet Vero</span>
                 </div>
               </div>
               <span class="envelope-badge">SCPI Véro</span>
             </div>
             <div class="envelope-metrics">
               <div>
-                <span class="env-metric-label">Valeur nette</span>
-                <span class="env-metric-val tabular-nums">${formatEur(netAvoir, 2)}</span>
+                <span class="env-metric-label">Valorisation (${state.veroPerso.monthLabel || 'dernier relevé'})</span>
+                <span class="env-metric-val tabular-nums">${formatEur(line.latestVal, 0)}</span>
               </div>
               <div>
-                <span class="env-metric-label">Écart net / investi</span>
-                <span class="env-metric-val ${pvClass} tabular-nums">${formatSignedEur(pv, 2)} (${formatPct(pvPct, 2)})</span>
+                <span class="env-metric-label">Poids dans l'AV</span>
+                <span class="env-metric-val tabular-nums">${share.toFixed(1).replace('.', ',')} %</span>
               </div>
-              <div>
-                <span class="env-metric-label">Capital investi</span>
-                <span class="env-metric-val tabular-nums">${formatEur(investi, 2)}</span>
-              </div>
-              <div>
-                <span class="env-metric-label">Loyers / hausse</span>
-                <span class="env-metric-val up tabular-nums">${formatSignedEur(hausse, 2)}</span>
-              </div>
+              ${
+                diff !== null
+                  ? `<div>
+                      <span class="env-metric-label">Var. vs relevé préc.</span>
+                      <span class="env-metric-val ${diff >= 0 ? 'up' : 'down'} tabular-nums">${formatSignedEur(diff, 0)}</span>
+                    </div>`
+                  : ''
+              }
             </div>
             <div class="progress-track">
               <div class="progress-fill" style="width:${Math.min(100, Math.max(4, share))}%"></div>
             </div>
-            <div class="envelope-footer">
-              <span>Frais / baisse : ${formatSignedEur(baisse, 0)}</span>
-              <span>${share.toFixed(1).replace('.', ',')} %</span>
+          </article>`);
+        });
+    }
+
+    const totalNetVero = veroScpi.reduce((s, r) => s + (Number(r.netAvoir) || 0), 0) || 1;
+    veroScpi.forEach((r) => {
+      const investi = Number(r.investi) || 0;
+      const netAvoir = Number(r.netAvoir) || 0;
+      const baisse = Number(r.fraisBaisse) || 0;
+      const hausse = Number(r.loyersHausse) || 0;
+      const pv = netAvoir - investi;
+      const pvPct = investi > 0 ? (pv / investi) * 100 : 0;
+      const pvClass = pv >= 0 ? 'up' : 'down';
+      const share = (netAvoir / totalNetVero) * 100;
+      cardsHtml.push(`
+        <article class="envelope-card">
+          <div class="envelope-header">
+            <div class="envelope-id">
+              <div class="envelope-logo"><span>🏠</span></div>
+              <div>
+                <span class="envelope-name">Synthèse SCPI — Véro (_DATA_API)</span>
+                <span class="envelope-provider">Titulaire : ${r.titulaire || 'Véro'}</span>
+              </div>
             </div>
-          </article>`;
-        })
-        .join('') +
-      `<article class="envelope-card" style="opacity:0.9;">
-        <div class="envelope-header">
-          <div class="envelope-id">
-            <div class="envelope-logo"><span>🔗</span></div>
+            <span class="envelope-badge">SCPI Véro</span>
+          </div>
+          <div class="envelope-metrics">
             <div>
-              <span class="envelope-name">Détail par SCPI &amp; loyers mensuels</span>
-              <span class="envelope-provider">Onglet Google Sheets "Immo Vero" non encore relié</span>
+              <span class="env-metric-label">Valeur nette</span>
+              <span class="env-metric-val tabular-nums">${formatEur(netAvoir, 2)}</span>
+            </div>
+            <div>
+              <span class="env-metric-label">Écart net / investi</span>
+              <span class="env-metric-val ${pvClass} tabular-nums">${formatSignedEur(pv, 2)} (${formatPct(pvPct, 2)})</span>
+            </div>
+            <div>
+              <span class="env-metric-label">Capital investi</span>
+              <span class="env-metric-val tabular-nums">${formatEur(investi, 2)}</span>
+            </div>
+            <div>
+              <span class="env-metric-label">Loyers / hausse</span>
+              <span class="env-metric-val up tabular-nums">${formatSignedEur(hausse, 2)}</span>
             </div>
           </div>
-          <span class="envelope-badge">En attente</span>
-        </div>
-        <p class="sub-card-subtitle" style="margin-top:8px;">Aucune donnée de David n'est affichée ici. Envoyez l'URL CSV publiée (<code>gid</code>) de l'onglet <strong>Immo Vero</strong> pour brancher ses lignes SCPI individuelles et ses loyers mois par mois.</p>
+          <div class="progress-track">
+            <div class="progress-fill" style="width:${Math.min(100, Math.max(4, share))}%"></div>
+          </div>
+          <div class="envelope-footer">
+            <span>Frais / baisse : ${formatSignedEur(baisse, 0)}</span>
+            <span>${share.toFixed(1).replace('.', ',')} %</span>
+          </div>
+        </article>`);
+    });
+
+    container.innerHTML =
+      cardsHtml.join('') ||
+      `<article class="envelope-card" style="grid-column: 1 / -1;">
+        <p class="sub-card-subtitle">Aucune ligne SCPI Véro trouvée pour le moment.</p>
       </article>`;
     return;
   }
@@ -2718,6 +2819,68 @@ function renderEnvelopesTab(data) {
   // ==================== VÉRO — PATRIMOINE GLOBAL (100 % ISOLÉ) ====================
   if (state.selectedPortfolioId === 'vero_global') {
     window.__veroEnvsOverride = null;
+    const vpEnvs = (state.veroPerso?.envelopes || []).filter((e) => e.latestNet > 0 || e.latestBrut > 0);
+    if (vpEnvs.length > 0) {
+      const totalVero = vpEnvs.reduce((s, e) => s + (state.taxModeNet ? e.latestNet : e.latestBrut), 0) || 1;
+      container.innerHTML = vpEnvs
+        .slice()
+        .sort((a, b) => (state.taxModeNet ? b.latestNet - a.latestNet : b.latestBrut - a.latestBrut))
+        .map((env) => {
+          const val = state.taxModeNet ? env.latestNet : env.latestBrut;
+          const ben = Number(env.latestBen || 0);
+          const tax = Number(env.latestTax || 0);
+          const pv = state.taxModeNet ? ben + tax : ben;
+          const hasPv = Math.abs(pv) > 0.01;
+          const pvClass = pv >= 0 ? 'up' : 'down';
+          const share = (val / totalVero) * 100;
+          const subSummary = (env.subLines || [])
+            .filter((s) => s.latestVal > 0)
+            .slice(0, 3)
+            .map((s) => `${s.label} (${formatEur(s.latestVal, 0)})`)
+            .join(' · ');
+          return `
+          <article class="envelope-card">
+            <div class="envelope-header">
+              <div class="envelope-id">
+                <div class="envelope-logo"><span>${env.emoji || '💼'}</span></div>
+                <div>
+                  <span class="envelope-name">${env.name}</span>
+                  <span class="envelope-provider">${subSummary || env.category || 'Véro'}</span>
+                </div>
+              </div>
+              <span class="envelope-badge">${env.badge || 'Véro'}</span>
+            </div>
+            <div class="envelope-metrics">
+              <div>
+                <span class="env-metric-label">${state.taxModeNet ? 'Valorisation nette' : 'Valorisation brute'}</span>
+                <span class="env-metric-val tabular-nums">${formatEur(val, 0)}</span>
+              </div>
+              <div>
+                <span class="env-metric-label">${hasPv ? 'Plus-value' : 'Part du patrimoine'}</span>
+                <span class="env-metric-val ${hasPv ? pvClass : ''} tabular-nums">${hasPv ? formatSignedEur(pv, 0) : `${share.toFixed(1).replace('.', ',')} %`}</span>
+              </div>
+              <div>
+                <span class="env-metric-label">Relevé</span>
+                <span class="env-metric-val">${state.veroPerso.monthLabel || '—'}</span>
+              </div>
+              <div>
+                <span class="env-metric-label">Poids</span>
+                <span class="env-metric-val tabular-nums">${share.toFixed(1).replace('.', ',')} %</span>
+              </div>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" style="width:${Math.min(100, Math.max(4, share))}%"></div>
+            </div>
+            <div class="envelope-footer">
+              <span>${env.taxLabel || 'Source : onglet Vero (gid=1094575991)'}</span>
+              <span>${share.toFixed(1).replace('.', ',')} %</span>
+            </div>
+          </article>`;
+        })
+        .join('');
+      return;
+    }
+
     const vBourse = Number(kv.BOURSE_VERO_BRUT || 0);
     const vBoursePru = Number(kv.BOURSE_VERO_PRU || 0);
     const veroScpi = (scpi || []).filter((r) => /v[eé]ro/i.test(r.titulaire || ''));
@@ -5399,24 +5562,50 @@ function syncInsightsCardsForPortfolio(portfolioId) {
     if (portfolioId === 'vero_immo') {
       const inv = scpiVero.reduce((s, r) => s + (Number(r.investi) || 0), 0);
       const net = scpiVero.reduce((s, r) => s + (Number(r.netAvoir) || 0), 0);
-      const hausse = scpiVero.reduce((s, r) => s + (Number(r.hausse) || 0), 0);
-      const baisse = scpiVero.reduce((s, r) => s + (Number(r.baisse) || 0), 0);
+      const hausse = scpiVero.reduce((s, r) => s + (Number(r.loyersHausse) || 0), 0);
+      const baisse = scpiVero.reduce((s, r) => s + (Number(r.fraisBaisse) || 0), 0);
       const pv = net - inv;
+      const vpScpi = (state.veroPerso?.scpiLines || []).filter((l) => l.latestVal > 0);
+      const vpScpiTotal = vpScpi.reduce((s, l) => s + l.latestVal, 0) || 1;
+      const vpTable = vpScpi.length
+        ? `<div class="table-responsive" style="margin-top:14px;">
+            <table class="data-table">
+              <thead>
+                <tr><th>SCPI (onglet Vero)</th><th>Enveloppe</th><th style="text-align:right;">Valorisation</th><th style="text-align:right;">Poids</th></tr>
+              </thead>
+              <tbody>
+                ${vpScpi
+                  .slice()
+                  .sort((a, b) => b.latestVal - a.latestVal)
+                  .map(
+                    (l) => `<tr>
+                      <td><strong>${l.title}</strong></td>
+                      <td>${l.envelope}</td>
+                      <td style="text-align:right;" class="tabular-nums">${formatEur(l.latestVal, 0)}</td>
+                      <td style="text-align:right;" class="tabular-nums">${((l.latestVal / vpScpiTotal) * 100).toFixed(1).replace('.', ',')} %</td>
+                    </tr>`
+                  )
+                  .join('')}
+              </tbody>
+            </table>
+          </div>`
+        : '';
       veroNotice.innerHTML = `
         <div class="sub-card-header">
           <div>
             <h3>🏢 Loyers &amp; Détail SCPI — Véro (100 % isolé)</h3>
-            <p class="sub-card-subtitle">Chiffres issus exclusivement des lignes <strong>Véro</strong> de <code>_DATA_API</code> — aucune donnée de David affichée.</p>
+            <p class="sub-card-subtitle">Chiffres issus exclusivement des onglets <strong>Vero</strong> (<code>gid=1094575991</code>) et <strong>_DATA_API</strong> — aucune donnée de David affichée.</p>
           </div>
           <span class="sub-card-badge">VÉRO</span>
         </div>
         <div class="pro-kpi-grid" style="margin-top:12px;">
-          <div class="pro-kpi-box"><span>Capital investi</span><strong class="tabular-nums">${formatEur(inv, 2)}</strong></div>
-          <div class="pro-kpi-box"><span>Valeur nette actuelle</span><strong class="tabular-nums">${formatEur(net, 2)}</strong></div>
-          <div class="pro-kpi-box"><span>Loyers / hausse cumulés</span><strong class="up tabular-nums">${formatSignedEur(hausse, 2)}</strong></div>
-          <div class="pro-kpi-box"><span>Frais / baisse / écart net</span><strong class="${pv >= 0 ? 'up' : 'down'} tabular-nums">${formatSignedEur(baisse, 0)} (${formatSignedEur(pv, 0)})</strong></div>
+          <div class="pro-kpi-card"><span class="k-label">Capital investi</span><strong class="k-val tabular-nums">${formatEur(inv, 2)}</strong></div>
+          <div class="pro-kpi-card"><span class="k-label">Valeur nette actuelle</span><strong class="k-val tabular-nums">${formatEur(net, 2)}</strong></div>
+          <div class="pro-kpi-card"><span class="k-label">Loyers / hausse cumulés</span><strong class="k-val up tabular-nums">${formatSignedEur(hausse, 2)}</strong></div>
+          <div class="pro-kpi-card"><span class="k-label">Frais / baisse (écart net)</span><strong class="k-val ${pv >= 0 ? 'up' : 'down'} tabular-nums">${formatSignedEur(baisse, 0)} (${formatSignedEur(pv, 0)})</strong></div>
         </div>
-        <p class="sub-card-subtitle" style="margin-top:12px;">Pour afficher la <strong>heatmap mensuelle des loyers de Véro</strong> et le détail par SCPI comme chez David, partagez simplement le lien CSV publié (<code>gid</code>) de son onglet <strong>Immo Vero</strong>.</p>`;
+        ${vpTable}
+        <p class="sub-card-subtitle" style="margin-top:12px;">⚠️ Le lien <strong>Immo Vero</strong> (<code>gid=1145121141</code>) renvoie une erreur HTTP 400 de Google Sheets : il suffit de publier cet onglet au format CSV (<em>Fichier → Partager → Publier sur le Web</em>) pour activer sa heatmap mensuelle des loyers.</p>`;
     } else if (portfolioId === 'vero_bourse') {
       const vSum = state.veroEtfSummary || {};
       const rows = [
@@ -5460,21 +5649,40 @@ function syncInsightsCardsForPortfolio(portfolioId) {
           </table>
         </div>`;
     } else {
+      const vpEnvs = (state.veroPerso?.envelopes || []).filter((e) => e.latestNet > 0 || e.latestBrut > 0);
+      const vTotNet = vpEnvs.reduce((s, e) => s + (e.latestNet || e.latestBrut || 0), 0);
+      const vAlloc = { actions: 0, obligations: 0, immobilier: 0, monetaire: 0 };
+      vpEnvs.forEach((e) => {
+        (e.subLines || []).forEach((sl) => {
+          if (sl.alloc.includes('action')) vAlloc.actions += sl.latestVal;
+          else if (sl.alloc.includes('oblig')) vAlloc.obligations += sl.latestVal;
+          else if (sl.alloc.includes('immob')) vAlloc.immobilier += sl.latestVal;
+          else vAlloc.monetaire += sl.latestVal;
+        });
+        if (!e.subLines?.length) {
+          if (e.category.includes('action')) vAlloc.actions += e.latestNet;
+          else if (e.category.includes('oblig')) vAlloc.obligations += e.latestNet;
+          else if (e.category.includes('immob')) vAlloc.immobilier += e.latestNet;
+          else vAlloc.monetaire += e.latestNet;
+        }
+      });
       const vBourse = Number(kv.BOURSE_VERO_BRUT || 0);
       const vImmo = scpiVero.reduce((s, r) => s + (Number(r.netAvoir) || 0), 0);
       veroNotice.innerHTML = `
         <div class="sub-card-header">
           <div>
             <h3>🧭 Vision &amp; Stratégie — Véro (100 % isolé)</h3>
-            <p class="sub-card-subtitle">Synthèse strictement réservée à Véro — aucune carte ni simulateur de David affiché.</p>
+            <p class="sub-card-subtitle">Synthèse exclusive de l'onglet <strong>Vero</strong> (<code>gid=1094575991</code>${state.veroPerso?.monthLabel ? ` · relevé ${state.veroPerso.monthLabel}` : ''}) — aucune donnée de David affichée.</p>
           </div>
           <span class="sub-card-badge">VÉRO</span>
         </div>
         <div class="pro-kpi-grid" style="margin-top:12px;">
-          <div class="pro-kpi-box"><span>Bourse &amp; ETF (Véro)</span><strong class="tabular-nums">${formatEur(vBourse, 0)}</strong></div>
-          <div class="pro-kpi-box"><span>Immobilier SCPI net (Véro)</span><strong class="tabular-nums">${formatEur(vImmo, 0)}</strong></div>
+          <div class="pro-kpi-card"><span class="k-label">Actions &amp; ETF</span><strong class="k-val tabular-nums">${formatEur(vAlloc.actions || vBourse, 0)}</strong></div>
+          <div class="pro-kpi-card"><span class="k-label">Obligations &amp; Fonds €</span><strong class="k-val tabular-nums">${formatEur(vAlloc.obligations, 0)}</strong></div>
+          <div class="pro-kpi-card"><span class="k-label">Immobilier SCPI</span><strong class="k-val tabular-nums">${formatEur(vAlloc.immobilier || vImmo, 0)}</strong></div>
+          <div class="pro-kpi-card"><span class="k-label">Monétaire &amp; Livrets</span><strong class="k-val tabular-nums">${formatEur(vAlloc.monetaire, 0)}</strong></div>
         </div>
-        <p class="sub-card-subtitle" style="margin-top:12px;">Partagez le lien CSV publié (<code>gid</code>) de l'onglet <strong>Vero</strong> pour activer ici ses enveloppes complètes (Livrets, Fonds €, cash), son analyse de risque et son simulateur dédié.</p>`;
+        ${vTotNet > 0 ? `<p class="sub-card-subtitle" style="margin-top:12px;">Total net cumulé des ${vpEnvs.length} enveloppes de Véro : <strong>${formatEur(vTotNet, 0)}</strong>.</p>` : ''}`;
     }
   } else if (veroNotice) {
     veroNotice.classList.add('hidden');
@@ -6126,6 +6334,155 @@ async function fetchBilanPerso() {
   }
 }
 
+function parseVeroPersoRows(rows) {
+  const header = rows[0] || [];
+  const dateCols = [];
+  for (let c = 10; c < header.length; c++) {
+    const lbl = String(header[c] || '').trim();
+    if (!lbl) continue;
+    dateCols.push({ col: c, label: lbl });
+  }
+  const monthLabel = dateCols[0]?.label || '';
+  const chronoCols = dateCols.slice().reverse();
+
+  const envelopes = [];
+  const scpiLines = [];
+  const bourseHistory = new Array(chronoCols.length).fill(0);
+  const immoHistory = new Array(chronoCols.length).fill(0);
+  const bilanNetHistory = new Array(chronoCols.length).fill(0);
+
+  let current = null;
+  const pickEmoji = (name) => {
+    const n = name.toLowerCase();
+    if (n.includes('mastercard') || n.includes('chèque') || n.includes('cheque')) return '💳';
+    if (n.includes('livret')) return '🏦';
+    if (n.includes('pea')) return '📈';
+    if (n.includes('spirit') || n.includes('quintessa')) return '🛡️';
+    if (n.includes('per')) return '🎯';
+    return '💼';
+  };
+  const pickBadge = (name) => {
+    const n = name.toLowerCase();
+    if (n.includes('pea')) return 'PEA';
+    if (n.includes('spirit')) return 'AV Spirit 2';
+    if (n.includes('quintessa')) return 'AV Quintessa';
+    if (n.includes('suravenir')) return 'PER Suravenir';
+    if (n.includes('per')) return 'PER';
+    if (n.includes('livret')) return 'Livret';
+    if (n.includes('chèque') || n.includes('cheque') || n.includes('mastercard')) return 'Cash';
+    return 'Véro';
+  };
+
+  const firstVal = (row, startColIdx) => {
+    for (let i = startColIdx; i < dateCols.length; i++) {
+      const v = parseFrenchNumber(row[dateCols[i].col]);
+      if (Number.isFinite(v)) return v;
+    }
+    return NaN;
+  };
+
+  for (let r = 1; r < rows.length; r++) {
+    const row = rows[r];
+    if (!row) continue;
+    const col0 = String(row[0] || '').trim().toUpperCase();
+    const support = String(row[1] || '').replace(/\s+/g, ' ').trim();
+    const alloc = String(row[3] || '').trim().toLowerCase();
+    const caract = String(row[4] || '').replace(/\s+/g, ' ').trim();
+    const valType = String(row[9] || '').trim();
+    const valTypeLow = valType.toLowerCase();
+
+    if (col0 === 'BILAN' && valTypeLow === 'net') {
+      chronoCols.forEach((dc, idx) => {
+        const v = parseFrenchNumber(row[dc.col]);
+        bilanNetHistory[idx] = Number.isFinite(v) ? v : 0;
+      });
+      continue;
+    }
+
+    if (support) {
+      current = {
+        name: support,
+        emoji: pickEmoji(support),
+        badge: pickBadge(support),
+        category: alloc || 'autre',
+        taxLabel: String(row[8] || '').replace(/\s+/g, ' ').trim(),
+        latestBrut: 0,
+        latestNet: 0,
+        latestBen: 0,
+        latestTax: 0,
+        subLines: [],
+      };
+      envelopes.push(current);
+    }
+
+    if (!current) continue;
+
+    if (valTypeLow === 'brut') {
+      const vLatest = firstVal(row, 0);
+      const valNum = Number.isFinite(vLatest) ? vLatest : 0;
+      current.latestBrut += valNum;
+      const shortLabel = caract.split(',')[0].slice(0, 32) || alloc || current.name;
+      current.subLines.push({ label: shortLabel, alloc, latestVal: valNum });
+
+      if (alloc.includes('action')) {
+        chronoCols.forEach((dc, idx) => {
+          const v = parseFrenchNumber(row[dc.col]);
+          if (Number.isFinite(v)) bourseHistory[idx] += v;
+        });
+      }
+      if (alloc.includes('immobilier') || /scpi/i.test(caract)) {
+        const vPrev = dateCols[1] ? parseFrenchNumber(row[dateCols[1].col]) : NaN;
+        if (valNum > 0) {
+          scpiLines.push({
+            envelope: current.name,
+            title: caract.replace(/\s+/g, ' ').trim() || 'SCPI',
+            latestVal: valNum,
+            prevVal: Number.isFinite(vPrev) ? vPrev : NaN,
+          });
+        }
+        chronoCols.forEach((dc, idx) => {
+          const v = parseFrenchNumber(row[dc.col]);
+          if (Number.isFinite(v)) immoHistory[idx] += v;
+        });
+      }
+    } else if (valTypeLow.startsWith('ben')) {
+      const v = firstVal(row, 0);
+      if (Number.isFinite(v)) current.latestBen += v;
+    } else if (valTypeLow.includes('%')) {
+      const v = firstVal(row, 0);
+      if (Number.isFinite(v)) current.latestTax += v;
+    } else if (valTypeLow === 'net') {
+      const v = firstVal(row, 0);
+      if (Number.isFinite(v)) {
+        current.latestNet = v;
+        if (current.latestBrut === 0) current.latestBrut = v;
+      }
+    }
+  }
+
+  return {
+    envelopes,
+    dates: chronoCols,
+    monthLabel,
+    bilanNetHistory,
+    bourseHistory,
+    immoHistory,
+    scpiLines,
+  };
+}
+
+async function fetchVeroPerso() {
+  try {
+    const csvText = await fetchCsvTextWithFallback(VERO_PERSO_CSV_URL);
+    const results = Papa.parse(csvText, { header: false, skipEmptyLines: false });
+    if (results && results.data && results.data.length) {
+      state.veroPerso = parseVeroPersoRows(results.data);
+    }
+  } catch (err) {
+    console.warn('Vero Perso (gid=1094575991) fetch failed:', err);
+  }
+}
+
 function parseEtfSummaryRows(rows) {
   // Trouver la ligne d'en-tête contenant "SP5 Av" et "EWLD"
   let headerIdx = -1;
@@ -6349,6 +6706,7 @@ async function refreshAllData() {
     const [csvData] = await Promise.all([
       fetchCsvData(),
       fetchBilanPerso(),
+      fetchVeroPerso(),
       fetchAllTransactionsData(),
       fetchImmoDavidDetail(),
       fetchCryptoPrices(),
