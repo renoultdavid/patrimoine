@@ -547,9 +547,14 @@ function buildPortfolios(data) {
         const t = String(s.titulaire || '').toLowerCase();
         return t.includes('vero') || t.includes('véro');
       });
-      const veroImmoInvesti = veroImmoRows.reduce((acc, s) => acc + (Number(s.investi) || 0), 0);
-      const veroImmoNet = veroImmoRows.reduce((acc, s) => acc + (Number(s.netAvoir) || 0), 0);
-      const veroImmoPv = veroImmoNet - veroImmoInvesti;
+      const veroLiveScpiLines = (state.veroPerso?.scpiLines || []).filter((l) => l.latestVal > 0);
+      const veroActiveScpiTotal = veroLiveScpiLines.reduce((s, l) => s + l.latestVal, 0);
+      const veroImmoInvestiOld = veroImmoRows.reduce((acc, s) => acc + (Number(s.investi) || 0), 0);
+      const veroImmoNetOld = veroImmoRows.reduce((acc, s) => acc + (Number(s.netAvoir) || 0), 0);
+      // Priorité aux SCPI réellement actives de l'onglet Vero (9 570 €) plutôt qu'à l'ancien total _DATA_API (39 422 € incl. SCPI cédées)
+      const veroImmoNet = veroActiveScpiTotal > 0 ? veroActiveScpiTotal : veroImmoNetOld;
+      const veroImmoInvesti = veroActiveScpiTotal > 0 ? veroActiveScpiTotal : veroImmoInvestiOld;
+      const veroImmoPv = veroActiveScpiTotal > 0 ? 0 : veroImmoNetOld - veroImmoInvestiOld;
       const veroImmoTax = getTaxDeduction(veroImmoPv, PS_AV_RATE);
       const latestVeroHist = [...history].reverse().find((h) => h.vero !== null && h.vero > 0);
       const veroGlobalNet = latestVeroHist ? latestVeroHist.vero : (bourseVeroBrut - bourseVeroTax) + veroImmoNet;
@@ -3183,49 +3188,185 @@ function renderEnvelopesTab(data) {
     return;
   }
 
-  // ==================== VÉRO — BOURSE & ETF (EXACTEMENT LE MÊME FORMAT QUE DAVID) ====================
+  // ==================== VÉRO — BOURSE & ETF (4 ENVELOPPES, BARRES SEGMENTÉES & LIGNES SÉPARÉES) ====================
   if (state.selectedPortfolioId === 'vero_bourse') {
+    window.__veroEnvsOverride = null;
     const vSum = state.veroEtfSummary || {};
-    const vTot = Number(kv.BOURSE_VERO_BRUT || 0) || 1;
-    const vEnvs = [
+    const vpEnvs = state.veroPerso?.envelopes || [];
+    const findVpLine = (envRe, lineRe) => {
+      const env = vpEnvs.find((e) => envRe.test(String(e.name || '')));
+      if (!env) return 0;
+      const sl = (env.subLines || []).find((s) => lineRe.test(String(s.label || '')));
+      return sl ? Number(sl.latestVal || 0) : 0;
+    };
+    const pickPos = (liveObj, fallbackVal) => {
+      const lv = Number(liveObj?.total || 0);
+      if (lv > 0) return { val: lv, pru: Number(liveObj?.pru || 0), pv: Number(liveObj?.pv || 0), hasPv: true };
+      const fv = Number(fallbackVal || 0);
+      return { val: fv, pru: 0, pv: 0, hasPv: false };
+    };
+
+    const pSp500 = pickPos(vSum.sp500, findVpLine(/spirit/i, /sp500|s&p|500/i));
+    const pWld = pickPos(vSum.msciSur, findVpLine(/suravenir/i, /msci|world|wld/i));
+    const pComgest = pickPos(vSum.comgest, findVpLine(/suravenir/i, /comgest/i));
+    const pEwld = pickPos(vSum.ewld, 0);
+    const pDcam = pickPos(vSum.dcam, 0);
+    const peaFallbackTot = findVpLine(/^pea$/i, /./i) || Number(vpEnvs.find((e) => /^pea$/i.test(String(e.name || '').trim()))?.latestBrut || 0);
+    const pNatCons = pickPos(null, findVpLine(/^per$/i, /conserv/i));
+    const pNatDyn = pickPos(null, findVpLine(/^per$/i, /dynamic/i));
+
+    const cards = [
       {
-        name: 'Assurance-Vie — Linxea Spirit 2',
-        provider: 'ETF S&P 500 (500.PA)',
-        badge: 'AV Spirit 2',
-        favicon: 'https://www.google.com/s2/favicons?domain=linxea.com&sz=64',
-        val: Number(vSum.sp500?.total || 0),
-        pru: Number(vSum.sp500?.pru || 0),
-        pv: Number(vSum.sp500?.pv || 0),
+        name: 'AV Linxea Spirit 2',
+        inst: 'Linxea',
+        logo: 'https://www.google.com/s2/favicons?domain=linxea.com&sz=64',
+        border: 'rgba(249, 115, 22, 0.72)',
+        badgeBg: 'rgba(249, 115, 22, 0.16)',
+        badgeColor: '#FB923C',
         taxRate: PS_AV_RATE,
-        share: vTot > 0 ? (Number(vSum.sp500?.total || 0) / vTot) * 100 : 0,
-        footerLeft: 'Prélèvements sociaux 17,2 % (hors crypto/or)',
+        footer: 'Prélèvements sociaux 17,2 %',
+        lines: [{ label: 'ETF Amundi S&P 500 (500.PA)', val: pSp500.val, pru: pSp500.pru, pv: pSp500.pv, hasPv: pSp500.hasPv }],
       },
       {
         name: 'PER — Suravenir',
-        provider: 'MSCI World (WLD.PA) · Comgest Monde C (FR0000284689)',
-        badge: 'PER',
-        favicon: 'https://www.google.com/s2/favicons?domain=suravenir.fr&sz=64',
-        val: Number(vSum.msciSur?.total || 0) + Number(vSum.comgest?.total || 0),
-        pru: Number(vSum.msciSur?.pru || 0) + Number(vSum.comgest?.pru || 0),
-        pv: Number(vSum.msciSur?.pv || 0) + Number(vSum.comgest?.pv || 0),
+        inst: 'Linxea',
+        logo: 'https://www.google.com/s2/favicons?domain=linxea.com&sz=64',
+        border: 'rgba(249, 115, 22, 0.72)',
+        badgeBg: 'rgba(249, 115, 22, 0.16)',
+        badgeColor: '#FB923C',
         taxRate: PS_AV_RATE,
-        share: vTot > 0 ? ((Number(vSum.msciSur?.total || 0) + Number(vSum.comgest?.total || 0)) / vTot) * 100 : 0,
-        footerLeft: `WLD.PA ${formatEur(Number(vSum.msciSur?.total || 0), 0)} · Comgest ${formatEur(Number(vSum.comgest?.total || 0), 0)}`,
+        footer: 'PER · IR + PS 17,2 % / 31,4 %',
+        lines: [
+          { label: 'MSCI World (WLD.PA)', val: pWld.val, pru: pWld.pru, pv: pWld.pv, hasPv: pWld.hasPv },
+          { label: 'Comgest Monde C (FR0000284689)', val: pComgest.val, pru: pComgest.pru, pv: pComgest.pv, hasPv: pComgest.hasPv },
+        ],
       },
       {
         name: 'PEA — Fortuneo',
-        provider: 'MSCI World (EWLD · LU2655993207)' + (Number(vSum.dcam?.total || 0) > 0 ? ' · DCAM' : ''),
-        badge: 'PEA',
-        favicon: 'https://www.google.com/s2/favicons?domain=fortuneo.fr&sz=64',
-        val: Number(vSum.ewld?.total || 0) + Number(vSum.dcam?.total || 0),
-        pru: Number(vSum.ewld?.pru || 0) + Number(vSum.dcam?.pru || 0),
-        pv: Number(vSum.ewld?.pv || 0) + Number(vSum.dcam?.pv || 0),
+        inst: 'Fortuneo',
+        logo: 'icons/Fortuneo.jpg',
+        border: 'rgba(16, 185, 129, 0.72)',
+        badgeBg: 'rgba(16, 185, 129, 0.16)',
+        badgeColor: '#34D399',
         taxRate: 0.184,
-        share: vTot > 0 ? ((Number(vSum.ewld?.total || 0) + Number(vSum.dcam?.total || 0)) / vTot) * 100 : 0,
-        footerLeft: 'Prélèvements sociaux 18,4 % (exonéré IR > 5 ans)',
+        footer: 'Prélèvements sociaux 18,4 % (> 5 ans)',
+        lines:
+          pEwld.val + pDcam.val > 0
+            ? [
+                { label: 'MSCI World (EWLD · LU2655993207)', val: pEwld.val, pru: pEwld.pru, pv: pEwld.pv, hasPv: pEwld.hasPv },
+                { label: 'MSCI World (DCAM · FR001400U5Q4)', val: pDcam.val, pru: pDcam.pru, pv: pDcam.pv, hasPv: pDcam.hasPv },
+              ]
+            : [{ label: 'MSCI World (EWLD · DCAM)', val: peaFallbackTot, pru: 0, pv: 0, hasPv: false }],
       },
-    ].filter((e) => e.val > 0);
-    window.__veroEnvsOverride = vEnvs;
+      {
+        name: 'PER — Banque Populaire',
+        inst: 'Banque Populaire',
+        logo: 'icons/banquepopulaire.jpg',
+        border: 'rgba(0, 119, 200, 0.72)',
+        badgeBg: 'rgba(0, 119, 200, 0.16)',
+        badgeColor: '#60A5FA',
+        taxRate: PFU_RATE,
+        footer: 'PER · IR + 31,4 %',
+        lines: [
+          { label: 'FA Natixis ESG Conserv Fund', val: pNatCons.val, pru: 0, pv: 0, hasPv: false },
+          { label: 'FA Natixis ESG Dynamic Fund', val: pNatDyn.val, pru: 0, pv: 0, hasPv: false },
+        ],
+      },
+    ]
+      .map((c) => {
+        const activeLines = c.lines.filter((l) => l.val > 0);
+        const totalVal = activeLines.reduce((s, l) => s + l.val, 0);
+        const totalPru = activeLines.reduce((s, l) => s + l.pru, 0);
+        const totalPv = activeLines.reduce((s, l) => s + l.pv, 0);
+        const hasPv = activeLines.some((l) => l.hasPv);
+        return { ...c, activeLines, totalVal, totalPru, totalPv, hasPv };
+      })
+      .filter((c) => c.totalVal > 0);
+
+    const grandTotal = cards.reduce((s, c) => s + c.totalVal, 0) || 1;
+    const segPalette = ['#38BDF8', '#10B981', '#F59E0B', '#A78BFA'];
+
+    container.innerHTML = cards
+      .map((c) => {
+        const rawPv = c.hasPv ? c.totalPv : 0;
+        const taxDed = state.taxModeNet && c.hasPv ? getTaxDeduction(rawPv, c.taxRate) : 0;
+        const dispVal = c.totalVal - taxDed;
+        const dispPv = rawPv - taxDed;
+        const pvPct = c.totalPru > 0 ? (dispPv / c.totalPru) * 100 : 0;
+        const share = (c.totalVal / grandTotal) * 100;
+        const pvClass = dispPv >= 0 ? 'up' : 'down';
+        const lineTot = c.totalVal || 1;
+        const linesHtml = `
+          <div style="margin-top:10px;padding-top:10px;border-top:1px solid rgba(148,163,184,0.14);">
+            <div style="display:flex;height:6px;border-radius:999px;overflow:hidden;gap:2px;margin-bottom:8px;background:rgba(15,23,42,0.5);">
+              ${c.activeLines
+                .map((l, i) => {
+                  const pct = (l.val / lineTot) * 100;
+                  return `<div style="width:${Math.max(2, pct).toFixed(1)}%;background:${segPalette[i % segPalette.length]};" title="${l.label} : ${formatEur(l.val, 0)} (${pct.toFixed(1).replace('.', ',')} %)"></div>`;
+                })
+                .join('')}
+            </div>
+            <div style="display:flex;flex-direction:column;gap:5px;">
+              ${c.activeLines
+                .map((l, i) => {
+                  const pct = (l.val / lineTot) * 100;
+                  const col = segPalette[i % segPalette.length];
+                  return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;">
+                    <span style="display:flex;align-items:center;gap:6px;min-width:0;color:#CBD5E1;">
+                      <span style="width:8px;height:8px;border-radius:999px;background:${col};flex-shrink:0;"></span>
+                      <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${l.label}</span>
+                    </span>
+                    <span class="tabular-nums" style="white-space:nowrap;color:#F8FAFC;font-weight:600;">${formatEur(l.val, 0)} <span style="color:#94A3B8;font-weight:400;font-size:11px;">(${pct.toFixed(1).replace('.', ',')} %)</span></span>
+                  </div>`;
+                })
+                .join('')}
+            </div>
+          </div>`;
+
+        return `
+        <article class="envelope-card" style="border-color:${c.border};box-shadow:inset 0 0 0 1px ${c.border}33;display:flex;flex-direction:column;">
+          <div class="envelope-header">
+            <div class="envelope-id" style="min-width:0;">
+              <div class="envelope-logo" style="background:#fff;padding:2px;overflow:hidden;flex-shrink:0;">
+                <img src="${c.logo}" alt="${c.inst}" loading="lazy" style="width:100%;height:100%;object-fit:contain;border-radius:8px;" />
+              </div>
+              <div style="min-width:0;">
+                <span class="envelope-name" style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${c.name}</span>
+                <span class="envelope-provider" style="color:${c.badgeColor};font-weight:600;">${c.inst}</span>
+              </div>
+            </div>
+            <span class="envelope-badge" style="background:${c.badgeBg};color:${c.badgeColor};border:1px solid ${c.border}55;flex-shrink:0;">${c.inst}</span>
+          </div>
+          <div class="envelope-metrics">
+            <div>
+              <span class="env-metric-label">Valorisation</span>
+              <span class="env-metric-val tabular-nums">${formatEur(dispVal, 0)}</span>
+            </div>
+            <div>
+              <span class="env-metric-label">${c.hasPv ? 'Plus-value latente' : 'Part'}</span>
+              <span class="env-metric-val ${c.hasPv ? pvClass : ''} tabular-nums">${c.hasPv ? `${formatSignedEur(dispPv, 0)} (${formatPct(pvPct, 1)})` : `${share.toFixed(1).replace('.', ',')} %`}</span>
+            </div>
+            <div>
+              <span class="env-metric-label">Capital investi</span>
+              <span class="env-metric-val tabular-nums">${c.totalPru > 0 ? formatEur(c.totalPru, 0) : '—'}</span>
+            </div>
+            <div>
+              <span class="env-metric-label">Poids</span>
+              <span class="env-metric-val tabular-nums">${share.toFixed(1).replace('.', ',')} %</span>
+            </div>
+          </div>
+          ${linesHtml}
+          <div class="progress-track" style="margin-top:auto;padding-top:8px;">
+            <div class="progress-fill" style="width:${Math.min(100, Math.max(4, share))}%;background:${c.badgeColor};"></div>
+          </div>
+          <div class="envelope-footer">
+            <span>${c.footer}</span>
+            <span>${share.toFixed(1).replace('.', ',')} %</span>
+          </div>
+        </article>`;
+      })
+      .join('');
+    return;
   } else {
     window.__veroEnvsOverride = null;
   }
@@ -3911,6 +4052,62 @@ function renderHistoryTab(data) {
   const { history } = data;
   const tbody = document.getElementById('history-tbody');
   const summaryEl = document.getElementById('history-summary-pills');
+
+  const histTable = document.getElementById('history-table');
+  const histCard = histTable?.closest('.card');
+  if (histCard) {
+    histCard.classList.toggle('hidden', state.selectedPortfolioId === 'vero_global');
+  }
+  if (state.selectedPortfolioId === 'vero_global') {
+    const vp = state.veroPerso || {};
+    const vDates = Array.isArray(vp.dates) ? vp.dates : [];
+    const latestIdx = vDates.length - 1;
+    const latestLabel = latestIdx >= 0 ? vDates[latestIdx].label : 'déc. 2026';
+    const latestNet = latestIdx >= 0 ? Number(vp.bilanNetHistory?.[latestIdx] || 0) : 0;
+    const latestBourse = latestIdx >= 0 ? Number(vp.bourseHistory?.[latestIdx] || 0) : 0;
+    const latestImmo = latestIdx >= 0 ? Number(vp.immoHistory?.[latestIdx] || 0) : 0;
+    let vHistCard = document.getElementById('vero-history-card');
+    if (!vHistCard && histCard?.parentNode) {
+      vHistCard = document.createElement('div');
+      vHistCard.id = 'vero-history-card';
+      vHistCard.className = 'card sub-card';
+      histCard.parentNode.appendChild(vHistCard);
+    }
+    if (vHistCard) {
+      vHistCard.classList.remove('hidden');
+      vHistCard.innerHTML = `
+        <div class="sub-card-header">
+          <div>
+            <h3>Relevés mensuels — Véro</h3>
+            <p class="sub-card-subtitle">Suivi mensuel démarré en décembre 2026 (les prochains mois s'ajouteront automatiquement).</p>
+          </div>
+          <span class="sub-card-badge">Véro</span>
+        </div>
+        <div class="table-responsive">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th style="text-align:right;">Total net Véro</th>
+                <th style="text-align:right;">Actions / ETF</th>
+                <th style="text-align:right;">Immo SCPI</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>${latestLabel}</strong></td>
+                <td style="text-align:right;" class="tabular-nums">${formatEur(latestNet, 0)}</td>
+                <td style="text-align:right;" class="tabular-nums">${formatEur(latestBourse, 0)}</td>
+                <td style="text-align:right;" class="tabular-nums">${formatEur(latestImmo, 0)}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>`;
+    }
+    return;
+  } else {
+    document.getElementById('vero-history-card')?.classList.add('hidden');
+  }
 
   if (!history.length) {
     tbody.innerHTML = '<tr><td colspan="12">Aucune donnée historique disponible.</td></tr>';
@@ -5965,8 +6162,8 @@ function syncInsightsCardsForPortfolio(portfolioId) {
       veroNotice.innerHTML = `
         <div class="sub-card-header">
           <div>
-            <h3>🧭 Vision &amp; Stratégie — Véro (100 % isolé)</h3>
-            <p class="sub-card-subtitle">Synthèse exclusive de l'onglet <strong>Vero</strong> (<code>gid=1094575991</code>${state.veroPerso?.monthLabel ? ` · relevé ${state.veroPerso.monthLabel}` : ''}) — aucune donnée de David affichée.</p>
+            <h3>🧭 Vision &amp; Stratégie — Véro</h3>
+            <p class="sub-card-subtitle">Répartition, historique et simulation de Véro${state.veroPerso?.monthLabel ? ` · relevé ${state.veroPerso.monthLabel}` : ''}.</p>
           </div>
           <span class="sub-card-badge">VÉRO</span>
         </div>
@@ -5977,6 +6174,9 @@ function syncInsightsCardsForPortfolio(portfolioId) {
           <div class="pro-kpi-card"><span class="k-label">Monétaire &amp; Livrets</span><strong class="k-val tabular-nums">${formatEur(vAlloc.monetaire, 0)}</strong></div>
         </div>
         ${vTotNet > 0 ? `<p class="sub-card-subtitle" style="margin-top:12px;">Total net cumulé des ${vpEnvs.length} enveloppes de Véro : <strong>${formatEur(vTotNet, 0)}</strong>.</p>` : ''}`;
+      if (typeof window.renderVeroVisionPanel === 'function' && state.veroPerso?.envelopes?.length) {
+        window.renderVeroVisionPanel(veroNotice, state.veroPerso, vAlloc, vTotNet);
+      }
     }
   } else if (veroNotice) {
     veroNotice.classList.add('hidden');
