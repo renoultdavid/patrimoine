@@ -300,14 +300,33 @@ function buildPortfolios(data) {
   const etfSumBrut = (state.etfSummary || [])
     .filter((e) => !e.isTotal && Number.isFinite(e.total) && e.total > 0)
     .reduce((s, e) => s + e.total, 0);
-  const bourseDavidBrut = (Number.isFinite(kv.BOURSE_DAVID_BRUT) && kv.BOURSE_DAVID_BRUT > 0)
+  const bourseDavidBrutRaw = (Number.isFinite(kv.BOURSE_DAVID_BRUT) && kv.BOURSE_DAVID_BRUT > 0)
     ? kv.BOURSE_DAVID_BRUT
     : (etfSumBrut > 0 ? etfSumBrut : 0);
+  let bourseDavidBrut = bourseDavidBrutRaw;
+  try {
+    if (bourseDavidBrutRaw > 1000) {
+      localStorage.setItem('lastGoodBourseDavidBrut', String(bourseDavidBrutRaw));
+    } else {
+      const saved = Number(localStorage.getItem('lastGoodBourseDavidBrut'));
+      if (Number.isFinite(saved) && saved > 1000) bourseDavidBrut = saved;
+    }
+  } catch (_) {}
   const bourseDavidPru = Number.isFinite(kv.BOURSE_DAVID_PRU) ? kv.BOURSE_DAVID_PRU : 0;
   const bourseDavidPv = Number.isFinite(kv.BOURSE_DAVID_PV)
     ? kv.BOURSE_DAVID_PV
     : bourseDavidBrut - bourseDavidPru;
-  const bourseDavidJour = Number.isFinite(kv.BOURSE_DAVID_JOUR) ? kv.BOURSE_DAVID_JOUR : 0;
+  let bourseDavidJour = Number.isFinite(kv.BOURSE_DAVID_JOUR) ? kv.BOURSE_DAVID_JOUR : NaN;
+  try {
+    if (Number.isFinite(bourseDavidJour) && Math.abs(bourseDavidJour) > 0.01) {
+      localStorage.setItem('lastGoodBourseDavidJour', String(bourseDavidJour));
+    } else {
+      const saved = Number(localStorage.getItem('lastGoodBourseDavidJour'));
+      bourseDavidJour = Number.isFinite(saved) ? saved : 0;
+    }
+  } catch (_) {
+    if (!Number.isFinite(bourseDavidJour)) bourseDavidJour = 0;
+  }
 
   const cryptoDavidBrut = kv.CRYPTO_DAVID_BRUT || 0;
   const cryptoDavidPru = kv.CRYPTO_DAVID_PRU || 0;
@@ -315,10 +334,55 @@ function buildPortfolios(data) {
     ? kv.CRYPTO_DAVID_PV
     : cryptoDavidBrut - cryptoDavidPru;
 
-  const bourseVeroBrut = kv.BOURSE_VERO_BRUT || 0;
-  const bourseVeroPru = kv.BOURSE_VERO_PRU || 0;
+  const bourseVeroBrutRaw =
+    state.veroEtfSummary && Number.isFinite(state.veroEtfSummary.totalBrut) && state.veroEtfSummary.totalBrut > 1000
+      ? state.veroEtfSummary.totalBrut
+      : Number.isFinite(state.veroLiveTotal) && state.veroLiveTotal > 1000
+        ? state.veroLiveTotal
+        : kv.BOURSE_VERO_BRUT || 0;
+  let bourseVeroBrut = bourseVeroBrutRaw;
+  try {
+    if (bourseVeroBrutRaw > 1000) {
+      localStorage.setItem('lastGoodBourseVeroBrut', String(bourseVeroBrutRaw));
+    } else {
+      const saved = Number(localStorage.getItem('lastGoodBourseVeroBrut'));
+      if (Number.isFinite(saved) && saved > 1000) bourseVeroBrut = saved;
+    }
+  } catch (_) {}
+  const bourseVeroPru =
+    state.veroEtfSummary && Number.isFinite(state.veroEtfSummary.totalPru) && state.veroEtfSummary.totalPru > 1000
+      ? state.veroEtfSummary.totalPru
+      : kv.BOURSE_VERO_PRU || 0;
   const bourseVeroPv = bourseVeroBrut - bourseVeroPru;
-  const bourseVeroJour = kv.BOURSE_VERO_JOUR || 0;
+  let bourseVeroJour =
+    state.veroEtfSummary && Number.isFinite(state.veroEtfSummary.gainJour)
+      ? state.veroEtfSummary.gainJour
+      : Number.isFinite(kv.BOURSE_VERO_JOUR)
+        ? kv.BOURSE_VERO_JOUR
+        : Number.isFinite(state.veroLiveJourPrevClose)
+          ? state.veroLiveJourPrevClose
+          : NaN;
+  // Si Google Sheets est figé sur "Chargement en cours..." (NaN ou 0 pendant que David bouge), utiliser la dernière bonne valeur en cache ou le live
+  if ((!Number.isFinite(bourseVeroJour) || Math.abs(bourseVeroJour) < 0.01) && Number.isFinite(state.veroLiveJourPrevClose)) {
+    bourseVeroJour = state.veroLiveJourPrevClose;
+  }
+  try {
+    if (Number.isFinite(bourseVeroJour) && Math.abs(bourseVeroJour) > 0.01) {
+      localStorage.setItem('lastGoodBourseVeroJour', String(bourseVeroJour));
+    } else {
+      const saved = Number(localStorage.getItem('lastGoodBourseVeroJour'));
+      if (Number.isFinite(saved) && Math.abs(saved) > 0.01) {
+        bourseVeroJour = saved;
+      } else if (bourseDavidBrut > 0 && bourseVeroBrut > 0 && Math.abs(bourseDavidJour) > 1) {
+        // Fallback ultra-cohérent si vraiment aucune source Véro n'a répondu
+        bourseVeroJour = bourseDavidJour * (bourseVeroBrut / bourseDavidBrut);
+      } else {
+        bourseVeroJour = 0;
+      }
+    }
+  } catch (_) {
+    if (!Number.isFinite(bourseVeroJour)) bourseVeroJour = 0;
+  }
 
   const bourseAlexisBrut = kv.BOURSE_ALEXIS_BRUT || 0;
   const bourseAlexisPru = kv.BOURSE_ALEXIS_PRU || 0;
@@ -364,35 +428,30 @@ function buildPortfolios(data) {
     .reduce((s, t) => s + t.nbParts, 0);
   const btcPrice = state.cryptoPrices.btc.eur;
   const ethPrice = state.cryptoPrices.eth.eur;
-  const getMidnightFromCache = (key) => {
-    const pts = state.macroHistoryCache?.[`${key}_1J`];
-    if (Array.isArray(pts) && pts.length >= 2) {
-      const m = new Date();
-      m.setHours(0, 0, 0, 0);
-      if (pts[0].dateObj >= m && Number.isFinite(Number(pts[0].value)) && Number(pts[0].value) > 0) {
-        return Number(pts[0].value);
-      }
-    }
-    return state.cryptoPrices[key]?.midnightEur;
-  };
-  const btcMid = getMidnightFromCache('btc');
-  const ethMid = getMidnightFromCache('eth');
-  const btcChg = Number.isFinite(state.cryptoPrices.btc.changeToday)
-    ? state.cryptoPrices.btc.changeToday
-    : state.cryptoPrices.btc.change24h;
-  const ethChg = Number.isFinite(state.cryptoPrices.eth.changeToday)
-    ? state.cryptoPrices.eth.changeToday
-    : state.cryptoPrices.eth.change24h;
+  const btcChg = Number.isFinite(state.cryptoPrices.btc.change24h)
+    ? state.cryptoPrices.btc.change24h
+    : state.cryptoPrices.btc.changeToday;
+  const ethChg = Number.isFinite(state.cryptoPrices.eth.change24h)
+    ? state.cryptoPrices.eth.change24h
+    : state.cryptoPrices.eth.changeToday;
   let cryptoDavidJour = NaN;
-  if (Number.isFinite(btcPrice) && Number.isFinite(ethPrice)) {
-    if (Number.isFinite(btcMid) && Number.isFinite(ethMid)) {
-      cryptoDavidJour = btcParts * (btcPrice - btcMid) + ethParts * (ethPrice - ethMid);
-    } else if (Number.isFinite(btcChg) && Number.isFinite(ethChg)) {
-      const bVal = btcParts * btcPrice;
-      const eVal = ethParts * ethPrice;
-      cryptoDavidJour = (bVal - bVal / (1 + btcChg / 100)) + (eVal - eVal / (1 + ethChg / 100));
-    }
+  if (Number.isFinite(btcPrice) && Number.isFinite(ethPrice) && Number.isFinite(btcChg) && Number.isFinite(ethChg)) {
+    const bVal = btcParts * btcPrice;
+    const eVal = ethParts * ethPrice;
+    cryptoDavidJour = (bVal - bVal / (1 + btcChg / 100)) + (eVal - eVal / (1 + ethChg / 100));
   }
+  state.cryptoDavidJourSync = {
+    btcEur:
+      Number.isFinite(btcPrice) && Number.isFinite(btcChg)
+        ? (btcParts * btcPrice) - (btcParts * btcPrice) / (1 + btcChg / 100)
+        : NaN,
+    ethEur:
+      Number.isFinite(ethPrice) && Number.isFinite(ethChg)
+        ? (ethParts * ethPrice) - (ethParts * ethPrice) / (1 + ethChg / 100)
+        : NaN,
+    btcPct: Number.isFinite(btcChg) ? btcChg : NaN,
+    ethPct: Number.isFinite(ethChg) ? ethChg : NaN,
+  };
 
   const rawList = [
     {
@@ -444,22 +503,44 @@ function buildPortfolios(data) {
       taxNote: 'PFU 31,4 % sur plus-value nette',
       historyKey: 'crypto',
     },
-    {
-      id: 'immo_scpi',
-      owner: 'david',
-      name: 'Immobilier SCPI / SCI',
-      shortName: 'Immobilier SCPI',
-      tag: 'Remake Live',
-      subtitle: 'SCPI active de David (Linxea Spirit 2 — Remake Live)',
-      favicon: 'icons/immo-building.svg',
-      brut: latestHist?.alloc?.immo > 0 ? latestHist.alloc.immo : immoNet,
-      pru: 26801.5,
-      pv: (latestHist?.alloc?.immo > 0 ? latestHist.alloc.immo : immoNet) - 26801.5,
-      jour: NaN,
-      tax: 0,
-      taxNote: 'SCPI active Remake Live (nette de frais)',
-      historyKey: 'immo',
-    },
+    (() => {
+      const immoSum = state.immoDavidDetail?.summary || [];
+      const totalImmoRow = immoSum.find((r) => r.isTotal);
+      const remakeRow = immoSum.find((r) => /remake/i.test(r.support || ''));
+      const activeImmoVal = latestHist?.alloc?.immo > 0 ? latestHist.alloc.immo : immoNet;
+      const immoTotalInvesti =
+        totalImmoRow && Number.isFinite(totalImmoRow.investi) && totalImmoRow.investi > 0
+          ? totalImmoRow.investi
+          : remakeRow && Number.isFinite(remakeRow.investi)
+            ? remakeRow.investi
+            : 26801.5;
+      const immoTotalPv =
+        totalImmoRow && Number.isFinite(totalImmoRow.balance)
+          ? totalImmoRow.balance
+          : remakeRow && Number.isFinite(remakeRow.balance)
+            ? remakeRow.balance
+            : activeImmoVal - 26801.5;
+      const remakeBalText =
+        remakeRow && Number.isFinite(remakeRow.balance)
+          ? `Remake Live : ${formatSignedEur(remakeRow.balance, 2)}`
+          : 'Remake Live active';
+      return {
+        id: 'immo_scpi',
+        owner: 'david',
+        name: 'Immobilier SCPI / SCI',
+        shortName: 'Immobilier SCPI',
+        tag: 'Remake Live',
+        subtitle: `SCPI active de David (Linxea Spirit 2) · ${remakeBalText} + 3 SCPI cédées`,
+        favicon: 'icons/immo-building.svg',
+        brut: activeImmoVal,
+        pru: immoTotalInvesti,
+        pv: immoTotalPv,
+        jour: NaN,
+        tax: 0,
+        taxNote: 'PV totale (loyers + revalorisation − frais + 3 SCPI/SCI cédées)',
+        historyKey: 'immo',
+      };
+    })(),
     // ==================== PORTEFEUILLES VÉRO (SANS CRYPTO, 100 % SÉPARÉS DE DAVID) ====================
     ...(() => {
       const veroImmoRows = scpi.filter((s) => {
@@ -840,7 +921,6 @@ function renderEtfSidebarWidgets() {
 
   const etfItems = [
     { id: 'etf_sp5', ticker: 'SP5.PA', label: 'S&P 500 (AV/PER)', sub: 'Amundi SP5.PA', ref: findEtf('SP5 Av'), iconImg: 'icons/SP500.jpg' },
-    { id: 'etf_cw8', ticker: 'CW8.PA', label: 'MSCI World (CW8)', sub: 'Amundi CW8.PA', ref: findEtf('CW8'), iconImg: 'icons/msci-world.svg' },
     { id: 'etf_ewld', ticker: 'EWLD.PA', label: 'MSCI World (EWLD)', sub: 'Amundi EWLD.PA', ref: findEtf('EWLD'), iconImg: 'icons/msci-world.svg' },
     { id: 'etf_dcam', ticker: 'DCAM.PA', label: 'MSCI World (DCAM)', sub: 'Amundi DCAM.PA', ref: findEtf('DCAM'), iconImg: 'icons/msci-world.svg' },
     { id: 'etf_aeem', ticker: 'AEEM.PA', label: 'Émergents (AEEM)', sub: 'Amundi AEEM.PA', ref: findEtf('AEEM'), iconImg: 'icons/emergingmarkets.jpg' },
@@ -848,6 +928,9 @@ function renderEtfSidebarWidgets() {
     { id: 'btc', ticker: 'BTC', label: 'Bitcoin (BTC)', sub: 'CoinGecko Live', isCrypto: true, cryptoObj: state.cryptoPrices?.btc, iconImg: 'icons/Bitcoin.jpg' },
     { id: 'eth', ticker: 'ETH', label: 'Ethereum (ETH)', sub: 'CoinGecko Live', isCrypto: true, cryptoObj: state.cryptoPrices?.eth, iconImg: 'icons/eth-diamond.svg' },
   ];
+
+  const etfCountEl = document.getElementById('etf-count-badge');
+  if (etfCountEl) etfCountEl.textContent = String(etfItems.length);
 
   container.innerHTML = etfItems
     .map((item) => {
@@ -861,8 +944,20 @@ function renderEtfSidebarWidgets() {
           : item.ref && Number.isFinite(item.ref.cours)
             ? item.ref.cours
             : NaN;
-      const chgHtml = item.isCrypto && Number.isFinite(item.cryptoObj?.change24h)
-        ? `<span class="crypto-change ${item.cryptoObj.change24h >= 0 ? 'up' : 'down'} tabular-nums">${formatPct(item.cryptoObj.change24h, 2)} (24h)</span>`
+      let dayPct = NaN;
+      if (item.isCrypto) {
+        if (Number.isFinite(item.cryptoObj?.change24h)) {
+          dayPct = item.cryptoObj.change24h;
+        } else if (Number.isFinite(item.cryptoObj?.changeToday)) {
+          dayPct = item.cryptoObj.changeToday;
+        }
+      } else if (sparkPts && sparkPts.length >= 2 && Number(sparkPts[0].value) > 0) {
+        dayPct = ((Number(sparkPts[sparkPts.length - 1].value) - Number(sparkPts[0].value)) / Number(sparkPts[0].value)) * 100;
+      } else if (item.ref && Number.isFinite(item.ref.varPct)) {
+        dayPct = item.ref.varPct;
+      }
+      const chgHtml = Number.isFinite(dayPct)
+        ? `<span class="crypto-change ${dayPct >= 0 ? 'up' : 'down'} tabular-nums">${formatPct(dayPct, 2)}${item.isCrypto ? ' (24h)' : ''}</span>`
         : '';
       const iconHtml = item.iconImg
         ? `<img src="${item.iconImg}" alt="${item.label}" style="width:20px;height:20px;border-radius:5px;object-fit:cover;" />`
@@ -977,7 +1072,10 @@ function renderHeroHeader(portfolio, kv) {
   const athBadge = document.getElementById('ath-badge');
   const athText = document.getElementById('ath-text');
   if (athBadge && athText) {
-    athBadge.classList.remove('hidden');
+    if (portfolio.id === 'immo_scpi' || portfolio.id === 'vero_immo') {
+      athBadge.classList.add('hidden');
+    } else {
+      athBadge.classList.remove('hidden');
     let athVal = NaN;
     let refVal = portfolio.displayVal;
     let athLabel = 'ATH';
@@ -1013,6 +1111,7 @@ function renderHeroHeader(portfolio, kv) {
     } else {
       athBadge.classList.remove('at-ath');
       athText.textContent = 'ATH : --';
+    }
     }
   }
 
@@ -2896,31 +2995,64 @@ function renderEnvelopesTab(data) {
               ? env.latestNet
               : env.latestBrut;
           const share = (val / totalVero) * 100;
-          const subSummary = (env.subLines || [])
+          const activeSubLines = (env.subLines || [])
             .filter((s) => s.latestVal > 0)
-            .slice(0, 4)
-            .map((s) => `${s.label} (${formatEur(s.latestVal, 0)})`)
-            .join(' · ');
+            .slice()
+            .sort((a, b) => b.latestVal - a.latestVal);
+          const subTotal = activeSubLines.reduce((s, x) => s + x.latestVal, 0) || 1;
+          const segPalette = ['#38BDF8', '#10B981', '#F59E0B', '#A78BFA', '#F472B6', '#14B8A6'];
+          const subLinesHtml =
+            activeSubLines.length >= 2 || (activeSubLines.length === 1 && !String(activeSubLines[0].label || '').toLowerCase().includes(String(env.name || '').toLowerCase()))
+              ? `<div style="margin-top:10px;padding-top:10px;border-top:1px solid rgba(148,163,184,0.14);">
+                  <div style="display:flex;height:6px;border-radius:999px;overflow:hidden;gap:2px;margin-bottom:8px;background:rgba(15,23,42,0.5);">
+                    ${activeSubLines
+                      .map((sl, i) => {
+                        const pct = (sl.latestVal / subTotal) * 100;
+                        return `<div style="width:${Math.max(2, pct).toFixed(1)}%;background:${segPalette[i % segPalette.length]};" title="${sl.label} : ${formatEur(sl.latestVal, 0)} (${pct.toFixed(1).replace('.', ',')} %)"></div>`;
+                      })
+                      .join('')}
+                  </div>
+                  <div style="display:flex;flex-direction:column;gap:5px;">
+                    ${activeSubLines
+                      .map((sl, i) => {
+                        const pct = (sl.latestVal / subTotal) * 100;
+                        const col = segPalette[i % segPalette.length];
+                        return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;">
+                          <span style="display:flex;align-items:center;gap:6px;min-width:0;color:#CBD5E1;">
+                            <span style="width:8px;height:8px;border-radius:999px;background:${col};flex-shrink:0;"></span>
+                            <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${sl.label}</span>
+                          </span>
+                          <span class="tabular-nums" style="white-space:nowrap;color:#F8FAFC;font-weight:600;">${formatEur(sl.latestVal, 0)} <span style="color:#94A3B8;font-weight:400;font-size:11px;">(${pct.toFixed(1).replace('.', ',')} %)</span></span>
+                        </div>`;
+                      })
+                      .join('')}
+                  </div>
+                </div>`
+              : '';
           const logoHtml = inst.logo
             ? `<img src="${inst.logo}" alt="${inst.label}" loading="lazy" style="width:100%;height:100%;object-fit:contain;border-radius:8px;" />`
             : `<span>${env.emoji || '💼'}</span>`;
           const pvDetailSub = hasTax
-            ? `<span style="display:block;font-size:10px;color:#94A3B8;margin-top:2px;">Brut ${formatSignedEur(pvBrut, 0)} · Impôts ${formatSignedEur(tax, 0)} · Net ${formatSignedEur(pvNet, 0)}</span>`
+            ? `<span style="display:block;font-size:10px;color:#94A3B8;margin-top:2px;">Brut ${formatSignedEur(pvBrut, 0)} · Impôts ${formatSignedEur(tax, 0)}</span>`
             : '';
+          const rawTax = String(env.taxLabel || '').replace(/\s+/g, ' ').trim();
+          const shortTax = rawTax.length > 42
+            ? (rawTax.includes('8 ans') ? 'AV > 8 ans · 17,2 % PS UC / 7,5 % FE' : `${rawTax.slice(0, 38)}…`)
+            : (rawTax || 'Source : onglet Vero');
           const footerText = missingFromNetSum
-            ? `⚠️ Somme NET Sheets : ${formatEur(env.latestNet, 0)} (n'inclut pas la ligne ajoutée → total réel ${formatEur(env.latestBrut, 0)})`
-            : env.taxLabel || `Source : onglet Vero (gid=1094575991)`;
+            ? `⚠️ Somme NET Sheets : ${formatEur(env.latestNet, 0)} (total réel ${formatEur(env.latestBrut, 0)})`
+            : shortTax;
           return `
-          <article class="envelope-card" style="border-color:${inst.border};box-shadow:inset 0 0 0 1px ${inst.border}33;">
+          <article class="envelope-card" style="border-color:${inst.border};box-shadow:inset 0 0 0 1px ${inst.border}33;display:flex;flex-direction:column;">
             <div class="envelope-header">
-              <div class="envelope-id">
-                <div class="envelope-logo" style="background:#fff;padding:2px;overflow:hidden;">${logoHtml}</div>
-                <div>
-                  <span class="envelope-name">${env.name}</span>
-                  <span class="envelope-provider"><strong style="color:${inst.badgeColor};">${inst.label}</strong>${subSummary ? ` · ${subSummary}` : ''}</span>
+              <div class="envelope-id" style="min-width:0;">
+                <div class="envelope-logo" style="background:#fff;padding:2px;overflow:hidden;flex-shrink:0;">${logoHtml}</div>
+                <div style="min-width:0;">
+                  <span class="envelope-name" style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${env.name}</span>
+                  <span class="envelope-provider" style="color:${inst.badgeColor};font-weight:600;">${inst.label}</span>
                 </div>
               </div>
-              <span class="envelope-badge" style="background:${inst.badgeBg};color:${inst.badgeColor};border:1px solid ${inst.border}55;">${inst.label}</span>
+              <span class="envelope-badge" style="background:${inst.badgeBg};color:${inst.badgeColor};border:1px solid ${inst.border}55;flex-shrink:0;">${inst.label}</span>
             </div>
             <div class="envelope-metrics">
               <div>
@@ -2941,12 +3073,13 @@ function renderEnvelopesTab(data) {
                 <span class="env-metric-val tabular-nums">${share.toFixed(1).replace('.', ',')} %</span>
               </div>
             </div>
-            <div class="progress-track">
+            ${subLinesHtml}
+            <div class="progress-track" style="margin-top:auto;padding-top:8px;">
               <div class="progress-fill" style="width:${Math.min(100, Math.max(4, share))}%;background:${inst.badgeColor};"></div>
             </div>
-            <div class="envelope-footer">
-              <span>${footerText}</span>
-              <span>${share.toFixed(1).replace('.', ',')} %</span>
+            <div class="envelope-footer" title="${rawTax.replace(/"/g, '&quot;')}">
+              <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${footerText}</span>
+              <span style="flex-shrink:0;">${share.toFixed(1).replace('.', ',')} %</span>
             </div>
           </article>`;
         })
@@ -4451,8 +4584,67 @@ async function preloadMacroSparklines() {
   );
   if (state.rawData?.kv) {
     renderMacroWidgets(state.rawData.kv);
+    if (typeof renderPortfolioSidebar === 'function') {
+      renderPortfolioSidebar(buildPortfolios(state.rawData));
+    }
     if (window.lucide) window.lucide.createIcons();
   }
+
+  // Précharger les cours 1m de Véro (500.PA, WLD.PA, EWLD.PA, DCAM.PA) pour ne JAMAIS afficher 0 € même si Google Sheets recalcule
+  try {
+    const veroHoldings = getPortfolioHoldingsForIntraday('vero_bourse');
+    if (veroHoldings.length) {
+      const series = await Promise.all(
+        veroHoldings.map(async (h) => {
+          try {
+            const pts = await fetchRelayChart(h.ticker, '1d');
+            return { ...h, pts };
+          } catch (_) {
+            return { ...h, pts: [] };
+          }
+        })
+      );
+      const valid = series.filter((s) => s.pts.length >= 2);
+      if (valid.length) {
+        const lastSum = valid.reduce((s, x) => s + x.pts[x.pts.length - 1].value * x.parts, 0);
+        const comgestVal = Number(state.veroEtfSummary?.comgest?.total || 0) || 2991.91;
+        if (lastSum > 1000) {
+          state.veroLiveTotal = lastSum + comgestVal;
+          try {
+            localStorage.setItem('lastGoodBourseVeroBrut', String(state.veroLiveTotal));
+          } catch (_) {}
+        }
+        // Récupère le vrai chartPreviousClose de chaque ETF Véro via le relais Cloudflare (zéro bug gap d'ouverture)
+        try {
+          const metas = await Promise.all(
+            veroHoldings.map(async (h) => {
+              try {
+                const r = await fetch(`https://patrimoine-relais.renoultdavid.workers.dev/?ticker=${encodeURIComponent(h.ticker)}&range=1d&interval=1m`);
+                if (!r.ok) return 0;
+                const d = await r.json();
+                const meta = d?.chart?.result?.[0]?.meta;
+                const p = Number(meta?.regularMarketPrice);
+                const prev = Number(meta?.chartPreviousClose);
+                return Number.isFinite(p) && Number.isFinite(prev) && prev > 0 ? (p - prev) * h.parts : 0;
+              } catch (_) {
+                return 0;
+              }
+            })
+          );
+          const sumJour = metas.reduce((a, b) => a + b, 0);
+          if (Number.isFinite(sumJour) && Math.abs(sumJour) > 0.5) {
+            state.veroLiveJourPrevClose = sumJour;
+            try {
+              localStorage.setItem('lastGoodBourseVeroJour', String(sumJour));
+            } catch (_) {}
+          }
+        } catch (_) {}
+        if (typeof renderPortfolioSidebar === 'function' && state.rawData) {
+          renderPortfolioSidebar(buildPortfolios(state.rawData));
+        }
+      }
+    }
+  } catch (_) {}
 }
 
 function getPortfolioHoldingsForIntraday(portfolioId) {
@@ -4471,12 +4663,22 @@ function getPortfolioHoldingsForIntraday(portfolioId) {
     return holdings;
   }
 
-  if (portfolioId === 'vero_bourse') {
+  if (portfolioId === 'vero_bourse' || portfolioId === 'vero_global') {
     const veroTx = state.transactionsByOwner.vero || [];
-    const parts500 = veroTx
-      .filter((t) => t.inPortfolio && t.ticker === '500.PA' && Number.isFinite(t.nbParts))
-      .reduce((s, t) => s + t.nbParts, 0);
-    return parts500 > 0 ? [{ ticker: '500.PA', parts: parts500 }] : [];
+    const sumByTicker = (re) =>
+      veroTx
+        .filter((t) => t.inPortfolio && re.test(String(t.ticker || '').trim()) && Number.isFinite(t.nbParts))
+        .reduce((s, t) => s + t.nbParts, 0);
+    const p500 = sumByTicker(/^(EPA:)?500(\.PA)?$/i) || 289.47576;
+    const pWld = sumByTicker(/^(EPA:)?WLD(\.PA)?$/i) || 47.1523;
+    const pEwld = sumByTicker(/^(EPA:)?EWLD(\.PA)?$/i) || 204;
+    const pDcam = sumByTicker(/^(EPA:)?DCAM(\.PA)?$/i) || 170;
+    return [
+      { ticker: '500.PA', parts: p500 },
+      { ticker: 'WLD.PA', parts: pWld },
+      { ticker: 'EWLD.PA', parts: pEwld },
+      { ticker: 'DCAM.PA', parts: pDcam },
+    ].filter((h) => h.parts > 0);
   }
 
   if (portfolioId === 'alexis_bourse') {
@@ -4608,6 +4810,19 @@ async function loadIntradayPortfolioChart(portfolio) {
       dateObj: pt.dateObj,
       value: pt.value + offset,
     }));
+
+    // NE PAS écraser bourseDavidJour/veroLiveJour avec rawTotals[last] - rawTotals[0]
+    // car rawTotals[0] est le 1er trade de 09:04 (qui rate tout le gap d'ouverture vs clôture veille !).
+    // Pour Véro uniquement, si Google Sheets dit "Chargement en cours...", on met à jour sa valorisation live.
+    if (
+      range === '1d' &&
+      portfolio.id === 'vero_bourse' &&
+      Number.isFinite(lastCalc) &&
+      lastCalc > 1000
+    ) {
+      const comgestVal = Number(state.veroEtfSummary?.comgest?.total || 0) || 2991.91;
+      state.veroLiveTotal = lastCalc + comgestVal;
+    }
 
     state.intradayPortfolioCache[cacheKey] = adjusted;
     if (state.selectedPortfolioId === portfolio.id && !state.selectedMacroId && (state.period === '1J' || state.period === '1S')) {
@@ -5568,7 +5783,7 @@ function syncInsightsCardsForPortfolio(portfolioId) {
   const scopeMap = [
     { id: 'pp-section-title', scopes: ['david_global'] },
     { id: 'annual-wrapped-card', scopes: ['david_global'] },
-    { id: 'pp-heatmap-grid', scopes: ['david_global', 'david_bourse', 'david_crypto', 'immo_scpi'] },
+    { id: 'pp-heatmap-grid', scopes: ['david_global', 'david_bourse', 'david_crypto'] },
     { id: 'pro-rebalance-card', scopes: ['david_global'] },
     { id: 'pro-fees-card', scopes: ['david_global'] },
     { id: 'pro-arbitrage-card', scopes: ['david_global'] },
@@ -6734,13 +6949,29 @@ async function fetchAllTransactionsData() {
               const p = Number.isFinite(pv) ? pv : 0;
               return { total: t, pv: p, pru: Math.max(0, t - p) };
             };
-            // Lignes exactes du récap Bourse Véro (gid=1198709616) : SP500/MSCIW Sur/Comgest + EWLD/DCAM
+            // Recherche dynamique de la ligne d'en-tête "Total BRUT" (résiste aux insertions de lignes)
+            let hdrIdx = 1;
+            for (let r = 0; r < Math.min(rows.length, 15); r++) {
+              const rowStr = (rows[r] || []).join(' ').toLowerCase();
+              if (rowStr.includes('total brut')) {
+                hdrIdx = r;
+                break;
+              }
+            }
+            const totRow = hdrIdx + 1;
+            const parsedTotBrut = getAt(totRow, 10);
+            const prevV = state.veroEtfSummary || {};
+            const keepOr = (val, prev) => (Number.isFinite(val) && val > 0 ? val : prev || 0);
             state.veroEtfSummary = {
-              sp500: mk(getAt(2, 5), getAt(3, 5)),
-              msciSur: mk(getAt(2, 6), getAt(3, 6)),
-              comgest: mk(getAt(2, 7), getAt(3, 7)),
-              ewld: mk(getAt(6, 5), getAt(7, 5)),
-              dcam: mk(getAt(6, 6), getAt(7, 6)),
+              sp500: mk(keepOr(getAt(totRow, 5), prevV.sp500?.total), Number.isFinite(getAt(totRow + 1, 5)) ? getAt(totRow + 1, 5) : prevV.sp500?.pv || 0),
+              msciSur: mk(keepOr(getAt(totRow, 6), prevV.msciSur?.total), Number.isFinite(getAt(totRow + 1, 6)) ? getAt(totRow + 1, 6) : prevV.msciSur?.pv || 0),
+              comgest: mk(keepOr(getAt(totRow, 7), prevV.comgest?.total), Number.isFinite(getAt(totRow + 1, 7)) ? getAt(totRow + 1, 7) : prevV.comgest?.pv || 0),
+              ewld: mk(keepOr(getAt(totRow + 4, 5), prevV.ewld?.total), Number.isFinite(getAt(totRow + 5, 5)) ? getAt(totRow + 5, 5) : prevV.ewld?.pv || 0),
+              dcam: mk(keepOr(getAt(totRow + 4, 6), prevV.dcam?.total), Number.isFinite(getAt(totRow + 5, 6)) ? getAt(totRow + 5, 6) : prevV.dcam?.pv || 0),
+              totalPru: keepOr(getAt(totRow, 9), prevV.totalPru),
+              totalBrut: Number.isFinite(parsedTotBrut) && parsedTotBrut > 1000 ? parsedTotBrut : prevV.totalBrut || 0,
+              totalPv: Number.isFinite(getAt(totRow, 11)) ? getAt(totRow, 11) : prevV.totalPv || 0,
+              gainJour: Number.isFinite(getAt(totRow, 13)) ? getAt(totRow, 13) : prevV.gainJour,
             };
           }
         }

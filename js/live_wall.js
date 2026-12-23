@@ -178,19 +178,24 @@ function renderLiveWall() {
     return { label, sub, pct: st.pct, eur, last, sparkSvg };
   };
 
-  // Crypto live (aligné sur minuit 00:00 heure locale pour être 100 % synchro avec le graphique 1J)
+  // Crypto live : SOURCE UNIQUE CoinGecko 24h (aligné à 100 % avec le volet gauche et MES ACTIFS — zéro saut au clic)
   const btcInfo = getCryptoCoinStats("btc");
   const ethInfo = getCryptoCoinStats("eth");
-  const btcPct = Number.isFinite(btcInfo.changeToday) ? btcInfo.changeToday : (Number.isFinite(btcInfo.change24h) ? btcInfo.change24h : NaN);
-  const ethPct = Number.isFinite(ethInfo.changeToday) ? ethInfo.changeToday : (Number.isFinite(ethInfo.change24h) ? ethInfo.change24h : NaN);
-  const btcEur = Number.isFinite(btcInfo.midnightEur) && btcInfo.parts > 0
-    ? btcInfo.parts * (btcInfo.price - btcInfo.midnightEur)
-    : (Number.isFinite(btcPct) && btcInfo.val > 0 ? btcInfo.val - btcInfo.val / (1 + btcPct / 100) : 0);
-  const ethEur = Number.isFinite(ethInfo.midnightEur) && ethInfo.parts > 0
-    ? ethInfo.parts * (ethInfo.price - ethInfo.midnightEur)
-    : (Number.isFinite(ethPct) && ethInfo.val > 0 ? ethInfo.val - ethInfo.val / (1 + ethPct / 100) : 0);
   const btcPts = state.macroHistoryCache["btc_1J"] || [];
   const ethPts = state.macroHistoryCache["eth_1J"] || [];
+  const syncCrypto = state.cryptoDavidJourSync || {};
+  const btcPct = Number.isFinite(syncCrypto.btcPct)
+    ? syncCrypto.btcPct
+    : (Number.isFinite(btcInfo.change24h) ? btcInfo.change24h : (Number.isFinite(btcInfo.changeToday) ? btcInfo.changeToday : NaN));
+  const ethPct = Number.isFinite(syncCrypto.ethPct)
+    ? syncCrypto.ethPct
+    : (Number.isFinite(ethInfo.change24h) ? ethInfo.change24h : (Number.isFinite(ethInfo.changeToday) ? ethInfo.changeToday : NaN));
+  const btcEur = Number.isFinite(syncCrypto.btcEur)
+    ? syncCrypto.btcEur
+    : (Number.isFinite(btcPct) && btcInfo.val > 0 ? btcInfo.val - btcInfo.val / (1 + btcPct / 100) : 0);
+  const ethEur = Number.isFinite(syncCrypto.ethEur)
+    ? syncCrypto.ethEur
+    : (Number.isFinite(ethPct) && ethInfo.val > 0 ? ethInfo.val - ethInfo.val / (1 + ethPct / 100) : 0);
 
   const groups = [
     {
