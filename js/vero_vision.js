@@ -310,5 +310,191 @@
       [_allocChart, _bankChart, _histChart, _projChart].forEach((c) => c?.resize());
     }, 60);
   };
+
+  let _vbEtfChart = null;
+  let _vbGeoChart = null;
+  let _vbSecChart = null;
+
+  window.renderVeroBourseAnalysesPanel = function renderVeroBourseAnalysesPanel(container, vSum, vp) {
+    if (!container) return;
+    [_vbEtfChart, _vbGeoChart, _vbSecChart].forEach((c) => {
+      try { c?.dispose(); } catch (_) {}
+    });
+    _vbEtfChart = _vbGeoChart = _vbSecChart = null;
+
+    const vpEnvs = vp?.envelopes || [];
+    const findLine = (envRe, lineRe) => {
+      const env = vpEnvs.find((e) => envRe.test(String(e.name || '')));
+      if (!env) return 0;
+      const sl = (env.subLines || []).find((s) => lineRe.test(String(s.label || '')));
+      return sl ? Number(sl.latestVal || 0) : 0;
+    };
+
+    const valSp500 = Number(vSum?.sp500?.total || 0) || findLine(/spirit/i, /sp500|s&p|500/i);
+    const valWld = (Number(vSum?.msciSur?.total || 0) || findLine(/suravenir/i, /msci|world|wld/i));
+    const valEwld = Number(vSum?.ewld?.total || 0);
+    const valDcam = Number(vSum?.dcam?.total || 0);
+    const valPea = valEwld + valDcam > 0 ? valEwld + valDcam : Number(vpEnvs.find((e) => /^pea$/i.test(String(e.name || '').trim()))?.latestBrut || 0);
+    const valComgest = Number(vSum?.comgest?.total || 0) || findLine(/suravenir/i, /comgest/i);
+    const valNatixis = findLine(/^per$/i, /conserv/i) + findLine(/^per$/i, /dynamic/i);
+
+    const valWorldAll = valWld + valPea;
+    const total = Math.max(1, valSp500 + valWorldAll + valComgest + valNatixis);
+
+    // Exposition géographique pondérée réelle
+    const geoUsa = valSp500 * 0.99 + valWorldAll * 0.72 + valComgest * 0.56 + valNatixis * 0.45;
+    const geoEur = valWorldAll * 0.16 + valComgest * 0.28 + valNatixis * 0.40;
+    const geoJp = valWorldAll * 0.06 + valComgest * 0.06 + valNatixis * 0.05;
+    const geoOther = Math.max(0, total - geoUsa - geoEur - geoJp);
+
+    // Exposition sectorielle estimée (X-Ray S&P 500 + MSCI World + Comgest)
+    const sectors = [
+      { name: 'Technologie & IA', pct: (valSp500 * 0.31 + valWorldAll * 0.25 + valComgest * 0.24 + valNatixis * 0.18) / total * 100, color: '#38BDF8' },
+      { name: 'Finance', pct: (valSp500 * 0.13 + valWorldAll * 0.15 + valComgest * 0.08 + valNatixis * 0.16) / total * 100, color: '#818CF8' },
+      { name: 'Santé', pct: (valSp500 * 0.12 + valWorldAll * 0.12 + valComgest * 0.26 + valNatixis * 0.14) / total * 100, color: '#10B981' },
+      { name: 'Consommation', pct: (valSp500 * 0.16 + valWorldAll * 0.15 + valComgest * 0.22 + valNatixis * 0.14) / total * 100, color: '#F59E0B' },
+      { name: 'Industrie', pct: (valSp500 * 0.09 + valWorldAll * 0.11 + valComgest * 0.10 + valNatixis * 0.14) / total * 100, color: '#F472B6' },
+      { name: 'Communication', pct: (valSp500 * 0.09 + valWorldAll * 0.08 + valComgest * 0.06 + valNatixis * 0.08) / total * 100, color: '#22D3EE' },
+      { name: 'Énergie & Autres', pct: (valSp500 * 0.10 + valWorldAll * 0.14 + valComgest * 0.04 + valNatixis * 0.16) / total * 100, color: '#94A3B8' },
+    ].sort((a, b) => b.pct - a.pct);
+
+    // Top 12 entreprises détenues en transparence (poids indicatifs S&P 500 + MSCI World + Comgest)
+    const stocks = [
+      { name: 'Apple', ticker: 'AAPL', wSp: 0.070, wWld: 0.050, wCom: 0.00 },
+      { name: 'Microsoft', ticker: 'MSFT', wSp: 0.065, wWld: 0.045, wCom: 0.08 },
+      { name: 'NVIDIA', ticker: 'NVDA', wSp: 0.066, wWld: 0.047, wCom: 0.00 },
+      { name: 'Amazon', ticker: 'AMZN', wSp: 0.039, wWld: 0.028, wCom: 0.00 },
+      { name: 'Meta Platforms', ticker: 'META', wSp: 0.026, wWld: 0.018, wCom: 0.00 },
+      { name: 'Alphabet (Google)', ticker: 'GOOGL', wSp: 0.039, wWld: 0.027, wCom: 0.04 },
+      { name: 'Broadcom', ticker: 'AVGO', wSp: 0.021, wWld: 0.014, wCom: 0.00 },
+      { name: 'Tesla', ticker: 'TSLA', wSp: 0.019, wWld: 0.013, wCom: 0.00 },
+      { name: 'Eli Lilly', ticker: 'LLY', wSp: 0.015, wWld: 0.011, wCom: 0.07 },
+      { name: 'Berkshire Hathaway', ticker: 'BRK.B', wSp: 0.017, wWld: 0.012, wCom: 0.00 },
+      { name: 'JPMorgan Chase', ticker: 'JPM', wSp: 0.014, wWld: 0.010, wCom: 0.00 },
+      { name: 'ASML / LVMH / Essilor', ticker: 'EUR', wSp: 0.000, wWld: 0.012, wCom: 0.14 },
+    ]
+      .map((s) => {
+        const eur = valSp500 * s.wSp + valWorldAll * s.wWld + valComgest * s.wCom;
+        return { ...s, eur, pct: (eur / total) * 100 };
+      })
+      .sort((a, b) => b.eur - a.eur);
+
+    const wrap = document.createElement('div');
+    wrap.id = 'vero-bourse-xray';
+    wrap.style.marginTop = '18px';
+    wrap.innerHTML = `
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:16px;margin-bottom:16px;">
+        <div style="background:rgba(15,23,42,0.45);border:1px solid rgba(148,163,184,0.16);border-radius:14px;padding:14px;">
+          <h4 style="margin:0 0 8px;font-size:13px;color:#E2E8F0;">Répartition par ETF / Fonds</h4>
+          <div id="vb-etf-donut" style="height:240px;"></div>
+        </div>
+        <div style="background:rgba(15,23,42,0.45);border:1px solid rgba(148,163,184,0.16);border-radius:14px;padding:14px;">
+          <h4 style="margin:0 0 8px;font-size:13px;color:#E2E8F0;">Exposition géographique (X-Ray)</h4>
+          <div id="vb-geo-donut" style="height:240px;"></div>
+        </div>
+      </div>
+
+      <div style="background:rgba(15,23,42,0.45);border:1px solid rgba(148,163,184,0.16);border-radius:14px;padding:14px;margin-bottom:16px;">
+        <h4 style="margin:0 0 8px;font-size:13px;color:#E2E8F0;">Sectorisation estimée (transparence ETF)</h4>
+        <div id="vb-sec-bar" style="height:240px;"></div>
+      </div>
+
+      <div style="background:rgba(15,23,42,0.45);border:1px solid rgba(148,163,184,0.16);border-radius:14px;padding:14px;">
+        <h4 style="margin:0 0 4px;font-size:13px;color:#E2E8F0;">🏆 Meilleures entreprises détenues en transparence (Top 12)</h4>
+        <p style="margin:0 0 12px;font-size:11px;color:#94A3B8;">Montants estimés à travers les ETF S&amp;P 500, MSCI World &amp; Comgest de Véro (${fmtEur(total)}).</p>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;">
+          ${stocks
+            .map(
+              (s, idx) => `<div style="background:rgba(30,41,59,0.55);border:1px solid rgba(148,163,184,0.14);border-radius:10px;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                <div>
+                  <div style="font-size:12px;font-weight:600;color:#F8FAFC;">${idx + 1}. ${s.name}</div>
+                  <div style="font-size:10px;color:#94A3B8;">${s.ticker}</div>
+                </div>
+                <div style="text-align:right;">
+                  <div class="tabular-nums" style="font-size:12px;font-weight:700;color:#38BDF8;">${fmtEur(s.eur)}</div>
+                  <div class="tabular-nums" style="font-size:10px;color:#94A3B8;">${s.pct.toFixed(1).replace('.', ',')} %</div>
+                </div>
+              </div>`
+            )
+            .join('')}
+        </div>
+      </div>
+    `;
+    container.appendChild(wrap);
+
+    if (typeof echarts === 'undefined') return;
+    const pieLabel = {
+      show: true,
+      position: 'inside',
+      formatter: (p) => (p.percent >= 4 ? `${p.percent.toFixed(1).replace('.', ',')} %` : ''),
+      color: '#FFFFFF',
+      fontSize: 11,
+      fontWeight: 700,
+    };
+
+    const etfEl = document.getElementById('vb-etf-donut');
+    if (etfEl) {
+      _vbEtfChart = echarts.init(etfEl);
+      _vbEtfChart.setOption({
+        backgroundColor: 'transparent',
+        tooltip: { trigger: 'item', valueFormatter: (v) => fmtEur(v) },
+        legend: { bottom: 0, textStyle: { color: '#CBD5E1', fontSize: 11 } },
+        series: [{
+          type: 'pie', radius: ['45%', '74%'], center: ['50%', '43%'],
+          itemStyle: { borderRadius: 6, borderColor: '#0F172A', borderWidth: 2 },
+          label: pieLabel,
+          data: [
+            { name: 'S&P 500 (500.PA)', value: Math.round(valSp500), itemStyle: { color: '#38BDF8' } },
+            { name: 'MSCI World (WLD/PEA)', value: Math.round(valWorldAll), itemStyle: { color: '#10B981' } },
+            { name: 'Comgest Monde C', value: Math.round(valComgest), itemStyle: { color: '#F59E0B' } },
+            { name: 'Natixis ESG (PER)', value: Math.round(valNatixis), itemStyle: { color: '#818CF8' } },
+          ].filter((d) => d.value > 0),
+        }],
+      });
+    }
+
+    const geoEl = document.getElementById('vb-geo-donut');
+    if (geoEl) {
+      _vbGeoChart = echarts.init(geoEl);
+      _vbGeoChart.setOption({
+        backgroundColor: 'transparent',
+        tooltip: { trigger: 'item', valueFormatter: (v) => fmtEur(v) },
+        legend: { bottom: 0, textStyle: { color: '#CBD5E1', fontSize: 11 } },
+        series: [{
+          type: 'pie', radius: ['45%', '74%'], center: ['50%', '43%'],
+          itemStyle: { borderRadius: 6, borderColor: '#0F172A', borderWidth: 2 },
+          label: pieLabel,
+          data: [
+            { name: 'États-Unis', value: Math.round(geoUsa), itemStyle: { color: '#38BDF8' } },
+            { name: 'Europe', value: Math.round(geoEur), itemStyle: { color: '#10B981' } },
+            { name: 'Japon / Asie', value: Math.round(geoJp), itemStyle: { color: '#F59E0B' } },
+            { name: 'Reste du Monde', value: Math.round(geoOther), itemStyle: { color: '#94A3B8' } },
+          ].filter((d) => d.value > 0),
+        }],
+      });
+    }
+
+    const secEl = document.getElementById('vb-sec-bar');
+    if (secEl) {
+      _vbSecChart = echarts.init(secEl);
+      _vbSecChart.setOption({
+        backgroundColor: 'transparent',
+        tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: (v) => `${Number(v).toFixed(1).replace('.', ',')} %` },
+        grid: { top: 10, left: 118, right: 48, bottom: 18 },
+        xAxis: { type: 'value', axisLabel: { color: '#94A3B8', fontSize: 10, formatter: (v) => `${v} %` }, splitLine: { lineStyle: { color: 'rgba(148,163,184,0.08)' } } },
+        yAxis: { type: 'category', data: sectors.map((s) => s.name).reverse(), axisLabel: { color: '#CBD5E1', fontSize: 11 } },
+        series: [{
+          type: 'bar',
+          barMaxWidth: 22,
+          data: sectors.slice().reverse().map((s) => ({ value: Number(s.pct.toFixed(1)), itemStyle: { color: s.color, borderRadius: [0, 6, 6, 0] } })),
+          label: { show: true, position: 'right', color: '#E2E8F0', fontSize: 11, formatter: (p) => `${Number(p.value).toFixed(1).replace('.', ',')} %` },
+        }],
+      });
+    }
+
+    setTimeout(() => {
+      [_vbEtfChart, _vbGeoChart, _vbSecChart].forEach((c) => c?.resize());
+    }, 60);
+  };
 })();
 

@@ -2862,8 +2862,9 @@ function renderEnvelopesTab(data) {
         });
     }
 
-    const totalNetVero = veroScpi.reduce((s, r) => s + (Number(r.netAvoir) || 0), 0) || 1;
-    veroScpi.forEach((r) => {
+    if (vpScpiLines.length === 0) {
+      const totalNetVero = veroScpi.reduce((s, r) => s + (Number(r.netAvoir) || 0), 0) || 1;
+      veroScpi.forEach((r) => {
       const investi = Number(r.investi) || 0;
       const netAvoir = Number(r.netAvoir) || 0;
       const baisse = Number(r.fraisBaisse) || 0;
@@ -2910,7 +2911,8 @@ function renderEnvelopesTab(data) {
             <span>${share.toFixed(1).replace('.', ',')} %</span>
           </div>
         </article>`);
-    });
+      });
+    }
 
     container.innerHTML =
       cardsHtml.join('') ||
@@ -3215,6 +3217,13 @@ function renderEnvelopesTab(data) {
     const pNatCons = pickPos(null, findVpLine(/^per$/i, /conserv/i));
     const pNatDyn = pickPos(null, findVpLine(/^per$/i, /dynamic/i));
 
+    const findVpEnv = (envRe) => vpEnvs.find((e) => envRe.test(String(e.name || '').trim()));
+    const vpTaxOf = (envRe) => {
+      const env = findVpEnv(envRe);
+      if (!env) return { ben: NaN, tax: NaN };
+      return { ben: Number(env.latestBen), tax: Number(env.latestTax) };
+    };
+
     const cards = [
       {
         name: 'AV Linxea Spirit 2',
@@ -3224,6 +3233,7 @@ function renderEnvelopesTab(data) {
         badgeBg: 'rgba(249, 115, 22, 0.16)',
         badgeColor: '#FB923C',
         taxRate: PS_AV_RATE,
+        vpRef: vpTaxOf(/spirit/i),
         footer: 'Prélèvements sociaux 17,2 %',
         lines: [{ label: 'ETF Amundi S&P 500 (500.PA)', val: pSp500.val, pru: pSp500.pru, pv: pSp500.pv, hasPv: pSp500.hasPv }],
       },
@@ -3234,8 +3244,9 @@ function renderEnvelopesTab(data) {
         border: 'rgba(249, 115, 22, 0.72)',
         badgeBg: 'rgba(249, 115, 22, 0.16)',
         badgeColor: '#FB923C',
-        taxRate: PS_AV_RATE,
-        footer: 'PER · IR + PS 17,2 % / 31,4 %',
+        taxRate: PFU_RATE,
+        vpRef: vpTaxOf(/suravenir/i),
+        footer: 'PER · IR + 31,4 %',
         lines: [
           { label: 'MSCI World (WLD.PA)', val: pWld.val, pru: pWld.pru, pv: pWld.pv, hasPv: pWld.hasPv },
           { label: 'Comgest Monde C (FR0000284689)', val: pComgest.val, pru: pComgest.pru, pv: pComgest.pv, hasPv: pComgest.hasPv },
@@ -3249,6 +3260,7 @@ function renderEnvelopesTab(data) {
         badgeBg: 'rgba(16, 185, 129, 0.16)',
         badgeColor: '#34D399',
         taxRate: 0.184,
+        vpRef: vpTaxOf(/^pea$/i),
         footer: 'Prélèvements sociaux 18,4 % (> 5 ans)',
         lines:
           pEwld.val + pDcam.val > 0
@@ -3266,6 +3278,7 @@ function renderEnvelopesTab(data) {
         badgeBg: 'rgba(0, 119, 200, 0.16)',
         badgeColor: '#60A5FA',
         taxRate: PFU_RATE,
+        vpRef: vpTaxOf(/^per$/i),
         footer: 'PER · IR + 31,4 %',
         lines: [
           { label: 'FA Natixis ESG Conserv Fund', val: pNatCons.val, pru: 0, pv: 0, hasPv: false },
@@ -3277,9 +3290,13 @@ function renderEnvelopesTab(data) {
         const activeLines = c.lines.filter((l) => l.val > 0);
         const totalVal = activeLines.reduce((s, l) => s + l.val, 0);
         const totalPru = activeLines.reduce((s, l) => s + l.pru, 0);
-        const totalPv = activeLines.reduce((s, l) => s + l.pv, 0);
-        const hasPv = activeLines.some((l) => l.hasPv);
-        return { ...c, activeLines, totalVal, totalPru, totalPv, hasPv };
+        const vpBen = Number(c.vpRef?.ben);
+        const vpTax = Number(c.vpRef?.tax);
+        const useVpPv = Number.isFinite(vpBen) && Math.abs(vpBen) > 0.01;
+        const totalPv = useVpPv ? vpBen : activeLines.reduce((s, l) => s + l.pv, 0);
+        const exactTax = useVpPv && Number.isFinite(vpTax) ? vpTax : NaN;
+        const hasPv = useVpPv || activeLines.some((l) => l.hasPv);
+        return { ...c, activeLines, totalVal, totalPru, totalPv, exactTax, hasPv };
       })
       .filter((c) => c.totalVal > 0);
 
@@ -3289,12 +3306,18 @@ function renderEnvelopesTab(data) {
     container.innerHTML = cards
       .map((c) => {
         const rawPv = c.hasPv ? c.totalPv : 0;
-        const taxDed = state.taxModeNet && c.hasPv ? getTaxDeduction(rawPv, c.taxRate) : 0;
-        const dispVal = c.totalVal - taxDed;
-        const dispPv = rawPv - taxDed;
+        const hasExactTax = Number.isFinite(c.exactTax) && Math.abs(c.exactTax) > 0.01;
+        const taxAbs = hasExactTax ? Math.abs(c.exactTax) : c.hasPv ? getTaxDeduction(rawPv, c.taxRate) : 0;
+        const pvBrut = rawPv;
+        const pvNet = rawPv - taxAbs;
+        const dispVal = c.totalVal - (state.taxModeNet ? taxAbs : 0);
+        const dispPv = state.taxModeNet ? pvNet : pvBrut;
         const pvPct = c.totalPru > 0 ? (dispPv / c.totalPru) * 100 : 0;
         const share = (c.totalVal / grandTotal) * 100;
         const pvClass = dispPv >= 0 ? 'up' : 'down';
+        const pvBreakdownHtml = c.hasPv
+          ? `<span style="display:block;font-size:10px;color:#94A3B8;margin-top:2px;">Brut ${formatSignedEur(pvBrut, 0)} · Impôts -${formatEur(taxAbs, 0)} · Net ${formatSignedEur(pvNet, 0)}</span>`
+          : '';
         const lineTot = c.totalVal || 1;
         const linesHtml = `
           <div style="margin-top:10px;padding-top:10px;border-top:1px solid rgba(148,163,184,0.14);">
@@ -3343,8 +3366,9 @@ function renderEnvelopesTab(data) {
               <span class="env-metric-val tabular-nums">${formatEur(dispVal, 0)}</span>
             </div>
             <div>
-              <span class="env-metric-label">${c.hasPv ? 'Plus-value latente' : 'Part'}</span>
-              <span class="env-metric-val ${c.hasPv ? pvClass : ''} tabular-nums">${c.hasPv ? `${formatSignedEur(dispPv, 0)} (${formatPct(pvPct, 1)})` : `${share.toFixed(1).replace('.', ',')} %`}</span>
+              <span class="env-metric-label">${c.hasPv ? (state.taxModeNet ? 'Plus-value nette' : 'Plus-value brute') : 'Part'}</span>
+              <span class="env-metric-val ${c.hasPv ? pvClass : ''} tabular-nums">${c.hasPv ? formatSignedEur(dispPv, 0) : `${share.toFixed(1).replace('.', ',')} %`}</span>
+              ${pvBreakdownHtml}
             </div>
             <div>
               <span class="env-metric-label">Capital investi</span>
@@ -6085,7 +6109,7 @@ function syncInsightsCardsForPortfolio(portfolioId) {
         <div class="sub-card-header">
           <div>
             <h3>🏢 Loyers &amp; Détail SCPI — Véro (100 % isolé)</h3>
-            <p class="sub-card-subtitle">Chiffres issus exclusivement des onglets <strong>Vero</strong> (<code>gid=1094575991</code>) et <strong>_DATA_API</strong> — aucune donnée de David affichée.</p>
+            <p class="sub-card-subtitle">Synthèse des SCPI actives de Véro.</p>
           </div>
           <span class="sub-card-badge">VÉRO</span>
         </div>
@@ -6111,7 +6135,7 @@ function syncInsightsCardsForPortfolio(portfolioId) {
         <div class="sub-card-header">
           <div>
             <h3>📊 Analyses Bourse &amp; ETF — Véro (100 % isolé)</h3>
-            <p class="sub-card-subtitle">Répartition exacte depuis l'onglet <strong>Bourse Vero</strong> (<code>gid=1198709616</code>) — aucune carte ni courbe de David affichée.</p>
+            <p class="sub-card-subtitle">Répartition détaillée des ETF et fonds de Véro.</p>
           </div>
           <span class="sub-card-badge">VÉRO</span>
         </div>
@@ -6139,6 +6163,9 @@ function syncInsightsCardsForPortfolio(portfolioId) {
             </tbody>
           </table>
         </div>`;
+      if (typeof window.renderVeroBourseAnalysesPanel === 'function') {
+        window.renderVeroBourseAnalysesPanel(veroNotice, vSum, state.veroPerso);
+      }
     } else {
       const vpEnvs = (state.veroPerso?.envelopes || []).filter((e) => e.latestNet > 0 || e.latestBrut > 0);
       const vTotNet = vpEnvs.reduce((s, e) => s + (e.latestNet || e.latestBrut || 0), 0);

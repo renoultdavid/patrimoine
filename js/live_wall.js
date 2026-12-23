@@ -157,13 +157,14 @@ function renderLiveWall() {
   const rowAeem = findEtfRow("aeem");
   const rowGold = findEtfRow("gold");
 
-  const pCw8 = (rowCw8 && Number.isFinite(rowCw8.parts) ? rowCw8.parts : 0) || sumTxParts("CW8");
-  const pEwld = (rowEwld && Number.isFinite(rowEwld.parts) ? rowEwld.parts : 0) || sumTxParts("EWLD");
-  const pDcam = (rowDcam && Number.isFinite(rowDcam.parts) ? rowDcam.parts : 0) || sumTxParts("DCAM");
+  // Respecte strictement parts = 0 (ex: CW8 vendu) sans retomber sur sumTxParts() qui ajoutait un gain fantôme
+  const pCw8 = rowCw8 && Number.isFinite(rowCw8.parts) ? rowCw8.parts : 0;
+  const pEwld = rowEwld && Number.isFinite(rowEwld.parts) ? rowEwld.parts : sumTxParts("EWLD");
+  const pDcam = rowDcam && Number.isFinite(rowDcam.parts) ? rowDcam.parts : sumTxParts("DCAM");
   const pSp5Av = rowSp5Av && Number.isFinite(rowSp5Av.parts) ? rowSp5Av.parts : 0;
   const pSp5Per = rowSp5Per && Number.isFinite(rowSp5Per.parts) ? rowSp5Per.parts : 0;
-  const pAeem = (rowAeem && Number.isFinite(rowAeem.parts) ? rowAeem.parts : 0) || sumTxParts("AEEM");
-  const pGold = (rowGold && Number.isFinite(rowGold.parts) ? rowGold.parts : 0) || sumTxParts("GOLD");
+  const pAeem = rowAeem && Number.isFinite(rowAeem.parts) ? rowAeem.parts : sumTxParts("AEEM");
+  const pGold = rowGold && Number.isFinite(rowGold.parts) ? rowGold.parts : sumTxParts("GOLD");
 
   // Combine cours live + fallback gainJ du tableur si relay non dispo
   const buildEtfBar = (label, sub, ticker, parts, refRow) => {
