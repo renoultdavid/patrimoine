@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chaînes YouTube — Patrimoine</title>
+  <style>
+    /* Palette mode sombre : gris de Payne (#353B45) + anthracite */
+    :root {
+      --bg-payne: #353B45;
+      --bg-anthracite: #232830;
+      --bg-anthracite-hover: #2C323D;
+      --border-subtle: rgba(226, 232, 240, 0.14);
+      --text-main: #F1F5F9;
+      --text-muted: #CBD5E1;
+      --accent: #38BDF8;
+      --accent-soft: rgba(56, 189, 248, 0.18);
+      --warn: #FBBF24;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg-payne);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+      min-height: 100vh;
+    }
+
+    .container {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 20px 18px 40px;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+
+    .title-group h1 {
+      margin: 0;
+      font-size: 1.35rem;
+      font-weight: 700;
+    }
+
+    .title-group p {
+      margin: 4px 0 0;
+      font-size: 0.86rem;
+      color: var(--text-muted);
+    }
+
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: 10px;
+      background: var(--bg-anthracite);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-main);
+      text-decoration: none;
+      font-size: 0.86rem;
+      font-weight: 500;
+    }
+
+    .back-link:hover {
+      background: var(--bg-anthracite-hover);
+      border-color: rgba(226, 232, 240, 0.3);
+    }
+
+    /* Barre de filtres */
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .filter-btn {
+      appearance: none;
+      cursor: pointer;
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: var(--bg-anthracite);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-muted);
+      font-size: 0.86rem;
+      font-weight: 600;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .filter-btn:hover {
+      background: var(--bg-anthracite-hover);
+      color: var(--text-main);
+    }
+
+    .filter-btn.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: #FFFFFF;
+    }
+
+    /* Lecteur principal */
+    .player-card {
+      background: var(--bg-anthracite);
+      border: 1px solid var(--border-subtle);
+      border-radius: 16px;
+      padding: 12px;
+      margin-bottom: 18px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25);
+    }
+
+    .player-aspect {
+      position: relative;
+      width: 100%;
+      padding-bottom: 56.25%;
+      border-radius: 10px;
+      overflow: hidden;
+      background: #14171D;
+    }
+
+    .player-aspect iframe {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      border: 0;
+    }
+
+    .player-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+      padding: 0 4px;
+    }
+
+    .now-playing {
+      font-size: 0.9rem;
+      color: var(--text-muted);
+      min-width: 0;
+    }
+
+    .now-playing strong {
+      color: var(--text-main);
+    }
+
+    .yt-external {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      background: transparent;
+      border: 1px solid var(--border-subtle);
+      color: var(--text-muted);
+      text-decoration: none;
+      font-size: 0.82rem;
+      white-space: nowrap;
+    }
+
+    .yt-external:hover {
+      color: var(--text-main);
+      border-color: rgba(226, 232, 240, 0.35);
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    /* Bandeau d'état / fallback */
+    .status-banner {
+      display: none;
+      margin-bottom: 14px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: rgba(251, 191, 36, 0.12);
+      border: 1px solid rgba(251, 191, 36, 0.35);
+      color: var(--warn);
+      font-size: 0.84rem;
+    }
+
+    .status-banner.visible { display: block; }
+
+    .loading {
+      text-align: center;
+      padding: 28px 12px;
+      color: var(--text-muted);
+      font-size: 0.92rem;
+    }
+
+    /* Grille de miniatures */
+    .videos-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+      gap: 14px;
+    }
+
+    .video-card {
+      appearance: none;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      text-align: left;
+      padding: 0;
+      border-radius: 12px;
+      overflow: hidden;
+      background: var(--bg-anthracite);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-main);
+      transition: transform 0.12s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .video-card:hover {
+      transform: translateY(-2px);
+      border-color: rgba(226, 232, 240, 0.32);
+    }
+
+    .video-card.active {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.35);
+    }
+
+    .thumb-wrap {
+      position: relative;
+      width: 100%;
+      padding-bottom: 56.25%;
+      background: #14171D;
+      overflow: hidden;
+    }
+
+    .thumb-wrap img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .card-body {
+      padding: 10px 12px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex: 1;
+    }
+
+    .card-title {
+      font-size: 0.88rem;
+      font-weight: 600;
+      line-height: 1.35;
+      color: var(--text-main);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .card-meta {
+      margin-top: auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.76rem;
+      color: var(--text-muted);
+    }
+
+    .card-channel {
+      font-weight: 600;
+      color: #7DD3FC;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    @media (max-width: 640px) {
+      .container { padding: 14px 12px 30px; }
+      .videos-grid { grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 10px; }
+      .player-card { padding: 8px; border-radius: 12px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <header>
+      <div class="title-group">
+        <h1>📺 Chaînes YouTube favorites</h1>
+        <p>Dernières vidéos (RSS public + fallback playlist native <code>UU…</code>), sans clé API.</p>
+      </div>
+      <a class="back-link" href="index.html">← Tableau de bord</a>
+    </header>
+
+    <nav class="filter-bar" id="filter-bar" aria-label="Filtrer par chaîne"></nav>
+
+    <section class="player-card" id="player-card">
+      <div class="player-aspect">
+        <iframe
+          id="yt-player"
+          title="Lecteur YouTube"
+          allow="autoplay; encrypted-media; picture-in-picture"
+          allowfullscreen
+        ></iframe>
+      </div>
+      <div class="player-footer">
+        <span class="now-playing" id="now-playing">Sélection d'une vidéo…</span>
+        <a id="open-yt-link" class="yt-external" href="#" target="_blank" rel="noopener noreferrer">
+          Ouvrir sur YouTube ↗
+        </a>
+      </div>
+    </section>
+
+    <div class="status-banner" id="status-banner"></div>
+    <div class="loading" id="loading-el">Chargement des dernières vidéos…</div>
+    <section class="videos-grid" id="videos-grid" aria-label="Grille des dernières vidéos"></section>
+  </main>
+
+  <script>
+    /* =====================================================================
+     * CONFIGURATION DES CHAÎNES FAVORITES
+     * Remplace simplement les noms et les `id` (commençant par "UC").
+     * ===================================================================== */
+    const CHAINES = [
+      { nom: "Matthieu Louvet - S'investir", id: "UCjKvFMbYVKOnBDarCtXfEww" },
+      { nom: "Xavier Delmas", id: "UCpqxWAAu4VyZ7X3VwHbtZtQ" },
+      { nom: "Hasheur", id: "UChlTcWDE8gd4tsl_L727NrQ" },
+      { nom: "BFM Business", id: "UCUsBMOIUl_ad6JUOC16DpmQ" },
+      { nom: "BFM Crypto", id: "UC9jq6tr49rHZTUK-Jm1hV4w" },
+      { nom: "Boursorama", id: "UCnJ8fyizHQi6A_5_5Im7cVA" },
+      { nom: "Metamorphose 47", id: "UCGG_wbKGKVl5Fc2qgNlkaVA" },
+      { nom: "YRILE", id: "UCyXku-kSJb9JSACGUS99pdg" },
+      { nom: "Bloomberg Television", id: "UCIALMKvObZNtJ6AmdCLP7Lg" },
+    ];
+
+    const STORAGE_KEY = "patrimoine_youtube_last_filter_v2";
+    const filterBarEl = document.getElementById("filter-bar");
+    const playerCardEl = document.getElementById("player-card");
+    const playerEl = document.getElementById("yt-player");
+    const nowPlayingEl = document.getElementById("now-playing");
+    const openLinkEl = document.getElementById("open-yt-link");
+    const statusBannerEl = document.getElementById("status-banner");
+    const loadingEl = document.getElementById("loading-el");
+    const gridEl = document.getElementById("videos-grid");
+
+    let allVideos = [];
+    let failedChannels = [];
+    let activeFilter = "ALL";
+    let activeVideoId = null;
+
+    function toUploadsPlaylistId(channelId) {
+      const clean = String(channelId || "").trim();
+      return clean.startsWith("UC") ? "UU" + clean.slice(2) : clean;
+    }
+
+    function extractVideoId(linkOrGuid) {
+      const s = String(linkOrGuid || "");
+      const m1 = s.match(/yt:video:([a-zA-Z0-9_-]{11})/);
+      if (m1) return m1[1];
+      const m2 = s.match(/[?&]v=([a-zA-Z0-9_-]{11})/);
+      if (m2) return m2[1];
+      const m3 = s.match(/youtu\.be\/([a-zA-Z0-9_-]{11})/);
+      if (m3) return m3[1];
+      const m4 = s.match(/\/shorts\/([a-zA-Z0-9_-]{11})/);
+      if (m4) return m4[1];
+      return null;
+    }
+
+    function formatDateFr(dateStr) {
+      const d = new Date(dateStr);
+      if (Number.isNaN(d.getTime())) return "";
+      return d.toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" });
+    }
+
+    function playVideo(video, shouldScroll = false) {
+      if (!video) return;
+      activeVideoId = video.videoId;
+      playerEl.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(video.videoId)}?autoplay=1`;
+      nowPlayingEl.innerHTML = `<strong>${escapeHtml(video.title)}</strong> · ${escapeHtml(video.channelName)}`;
+      openLinkEl.href = `https://www.youtube.com/watch?v=${encodeURIComponent(video.videoId)}`;
+
+      gridEl.querySelectorAll(".video-card").forEach((card) => {
+        card.classList.toggle("active", card.dataset.videoId === video.videoId);
+      });
+
+      if (shouldScroll) {
+        playerCardEl.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    }
+
+    function playPlaylistFallback(channel) {
+      if (!channel) return;
+      const pl = toUploadsPlaylistId(channel.id);
+      activeVideoId = null;
+      playerEl.src = `https://www.youtube-nocookie.com/embed?listType=playlist&list=${encodeURIComponent(pl)}`;
+      nowPlayingEl.innerHTML = `<strong>${escapeHtml(channel.nom)}</strong> · Mode playlist de secours`;
+      openLinkEl.href = `https://www.youtube.com/channel/${encodeURIComponent(channel.id)}/videos`;
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function renderFilters() {
+      const items = [{ nom: "Toutes les chaînes", id: "ALL" }, ...CHAINES];
+      filterBarEl.innerHTML = "";
+      items.forEach((ch) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "filter-btn" + (activeFilter === ch.id ? " active" : "");
+        btn.textContent = ch.nom;
+        btn.addEventListener("click", () => {
+          activeFilter = ch.id;
+          try { localStorage.setItem(STORAGE_KEY, activeFilter); } catch (_) {}
+          renderFilters();
+          renderGrid();
+        });
+        filterBarEl.appendChild(btn);
+      });
+    }
+
+    function renderGrid() {
+      const list =
+        activeFilter === "ALL"
+          ? allVideos
+          : allVideos.filter((v) => v.channelId === activeFilter);
+
+      if (!list.length) {
+        gridEl.innerHTML = "";
+        const target =
+          activeFilter === "ALL"
+            ? CHAINES[0]
+            : CHAINES.find((c) => c.id === activeFilter) || CHAINES[0];
+        if (target) {
+          statusBannerEl.textContent =
+            "Flux RSS indisponible pour cette chaîne — bascule automatique sur la playlist native YouTube.";
+          statusBannerEl.classList.add("visible");
+          playPlaylistFallback(target);
+        }
+        return;
+      }
+
+      // Masquer la bannière de secours dès qu'on affiche des miniatures valides
+      if (activeFilter !== "ALL" || !failedChannels.length) {
+        statusBannerEl.classList.remove("visible");
+      } else {
+        statusBannerEl.textContent = `Flux temporairement indisponible pour : ${failedChannels.join(", ")} (les autres chaînes restent affichées).`;
+        statusBannerEl.classList.add("visible");
+      }
+
+      gridEl.innerHTML = list
+        .map((v) => {
+          const thumb = `https://i.ytimg.com/vi/${encodeURIComponent(v.videoId)}/hqdefault.jpg`;
+          const activeCls = v.videoId === activeVideoId ? " active" : "";
+          return `
+            <button type="button" class="video-card${activeCls}" data-video-id="${escapeHtml(v.videoId)}">
+              <div class="thumb-wrap">
+                <img src="${thumb}" alt="${escapeHtml(v.title)}" loading="lazy" />
+              </div>
+              <div class="card-body">
+                <span class="card-title">${escapeHtml(v.title)}</span>
+                <div class="card-meta">
+                  <span class="card-channel">${escapeHtml(v.channelName)}</span>
+                  <span>${escapeHtml(formatDateFr(v.pubDate))}</span>
+                </div>
+              </div>
+            </button>`;
+        })
+        .join("");
+
+      gridEl.querySelectorAll(".video-card").forEach((card) => {
+        card.addEventListener("click", () => {
+          const found = list.find((v) => v.videoId === card.dataset.videoId);
+          if (found) playVideo(found, true);
+        });
+      });
+
+      if (!activeVideoId || !list.some((v) => v.videoId === activeVideoId)) {
+        playVideo(list[0], false);
+      }
+    }
+
+    function parseYoutubeXml(xmlText, channel) {
+      const doc = new DOMParser().parseFromString(xmlText, "text/xml");
+      const entries = Array.from(doc.querySelectorAll("entry"));
+      if (!entries.length) throw new Error("XML YouTube vide");
+      return entries
+        .map((entry) => {
+          const vidNode =
+            entry.getElementsByTagName("yt:videoId")[0] ||
+            entry.getElementsByTagNameNS("*", "videoId")[0];
+          const linkNode = entry.querySelector("link[rel='alternate']");
+          const videoId =
+            (vidNode?.textContent || "").trim() ||
+            extractVideoId(linkNode?.getAttribute("href") || "");
+          if (!videoId) return null;
+          const title = entry.querySelector("title")?.textContent?.trim() || "Vidéo sans titre";
+          const pubDate = entry.querySelector("published")?.textContent?.trim() || "";
+          return {
+            videoId,
+            title,
+            pubDate,
+            ts: new Date(pubDate || 0).getTime() || 0,
+            channelId: channel.id,
+            channelName: channel.nom,
+          };
+        })
+        .filter(Boolean);
+    }
+
+    async function fetchChannelVideos(channel) {
+      const rssUrl = `https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(channel.id)}`;
+
+      // 1) Proxy XML direct (allorigins) — pas de quota rss2json
+      try {
+        const res = await fetch(`https://api.allorigins.win/raw?url=${encodeURIComponent(rssUrl)}`, {
+          cache: "no-store",
+        });
+        if (res.ok) {
+          const xmlText = await res.text();
+          if (xmlText && xmlText.includes("<entry>")) {
+            return parseYoutubeXml(xmlText, channel);
+          }
+        }
+      } catch (_) {}
+
+      // 2) Secours via rss2json
+      const apiUrl = `https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(rssUrl)}`;
+      const res = await fetch(apiUrl, { cache: "no-store" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (data.status !== "ok" || !Array.isArray(data.items)) {
+        throw new Error(data.message || "Flux RSS invalide");
+      }
+      return data.items
+        .map((item) => {
+          const videoId = extractVideoId(item.guid) || extractVideoId(item.link);
+          if (!videoId) return null;
+          return {
+            videoId,
+            title: item.title || "Vidéo sans titre",
+            pubDate: item.pubDate || "",
+            ts: new Date(item.pubDate || 0).getTime() || 0,
+            channelId: channel.id,
+            channelName: channel.nom,
+          };
+        })
+        .filter(Boolean);
+    }
+
+    async function init() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved && (saved === "ALL" || CHAINES.some((c) => c.id === saved))) {
+          activeFilter = saved;
+        }
+      } catch (_) {}
+
+      renderFilters();
+
+      // Charge par petits lots de 3 pour éviter les blocages anti-rate-limit
+      const collected = [];
+      failedChannels = [];
+      for (let i = 0; i < CHAINES.length; i += 3) {
+        const batch = CHAINES.slice(i, i + 3);
+        const results = await Promise.allSettled(batch.map((c) => fetchChannelVideos(c)));
+        results.forEach((r, idx) => {
+          if (r.status === "fulfilled" && r.value.length) {
+            collected.push(...r.value);
+          } else {
+            failedChannels.push(batch[idx].nom);
+          }
+        });
+      }
+
+      allVideos = collected.sort((a, b) => b.ts - a.ts);
+      loadingEl.style.display = "none";
+      renderGrid();
+    }
+
+    init();
+  </script>
+</body>
+</html>

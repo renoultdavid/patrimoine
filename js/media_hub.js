@@ -234,15 +234,52 @@
 
     const renderYtSwitcher = () => {
       if (!ytSwitcherEl) return;
-      ytSwitcherEl.innerHTML = ytItems
-        .map(
-          (item) => `
+      ytSwitcherEl.innerHTML =
+        ytItems
+          .map(
+            (item) => `
           <span class="media-yt-chip">
             <button type="button" class="media-yt-btn${activeYtItem?.id === item.id ? " active" : ""}" data-yt-id="${item.id}">${escapeHtml(item.label)}</button>
             ${item.fixed ? "" : `<button type="button" class="media-yt-del" data-yt-del="${item.id}" title="Supprimer">×</button>`}
           </span>`
-        )
-        .join("");
+          )
+          .join("") +
+        `<button type="button" class="media-yt-btn" id="open-yt-modal-btn" style="border-color:rgba(56,189,248,0.45);color:#7DD3FC;">📺 Chaînes</button>`;
+
+      document.getElementById("open-yt-modal-btn")?.addEventListener("click", () => {
+        let modal = document.getElementById("yt-hub-overlay");
+        if (!modal) {
+          modal = document.createElement("div");
+          modal.id = "yt-hub-overlay";
+          modal.style.cssText =
+            "position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,0.88);backdrop-filter:blur(6px);display:flex;flex-direction:column;padding:12px;";
+          modal.innerHTML = `
+            <div style="display:flex;justify-content:flex-end;align-items:center;gap:10px;margin-bottom:8px;">
+              <a href="youtube.html" target="_blank" rel="noopener noreferrer" style="color:#CBD5E1;font-size:12px;text-decoration:none;padding:6px 10px;border:1px solid rgba(148,163,184,0.3);border-radius:8px;background:#232830;">Nouvel onglet ↗</a>
+              <button type="button" id="close-yt-modal-btn" style="cursor:pointer;color:#F8FAFC;font-size:13px;font-weight:600;padding:6px 14px;border:1px solid rgba(148,163,184,0.35);border-radius:8px;background:#232830;">✕ Fermer</button>
+            </div>
+            <iframe src="youtube.html" title="Chaînes YouTube favorites" style="flex:1;width:100%;border:1px solid rgba(148,163,184,0.22);border-radius:14px;background:#353B45;" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>`;
+          document.body.appendChild(modal);
+          modal.querySelector("#close-yt-modal-btn")?.addEventListener("click", () => {
+            modal.style.display = "none";
+            const ifr = modal.querySelector("iframe");
+            if (ifr) ifr.src = "about:blank";
+          });
+          modal.addEventListener("click", (e) => {
+            if (e.target === modal) {
+              modal.style.display = "none";
+              const ifr = modal.querySelector("iframe");
+              if (ifr) ifr.src = "about:blank";
+            }
+          });
+        } else {
+          const ifr = modal.querySelector("iframe");
+          if (ifr && ifr.src !== new URL("youtube.html", location.href).href) {
+            ifr.src = "youtube.html";
+          }
+          modal.style.display = "flex";
+        }
+      });
 
       ytSwitcherEl.querySelectorAll("[data-yt-id]").forEach((btn) => {
         btn.addEventListener("click", () => {

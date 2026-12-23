@@ -823,7 +823,14 @@ function renderMacroWidgets(kv) {
       label: 'EUR / USD',
       sub: 'Taux de change (BCE / Yahoo)',
       val: Number.isFinite(kv.MACRO_EURUSD) ? kv.MACRO_EURUSD.toFixed(4).replace('.', ',') : '--',
-      extra: '',
+      extra: (() => {
+        const pts = state.relayCache['EURUSD=X_1d'] || state.relayCache['EURUSD=X_5d'] || state.macroHistoryCache['eurusd_1J'] || [];
+        const prev = state.relayPrevClose?.['EURUSD=X'] ?? (pts.length >= 2 ? pts[0].value : NaN);
+        const last = pts.length ? pts[pts.length - 1].value : (Number.isFinite(kv.MACRO_EURUSD) ? kv.MACRO_EURUSD : NaN);
+        const pct = Number.isFinite(prev) && prev > 0 && Number.isFinite(last) ? ((last - prev) / prev) * 100 : NaN;
+        if (!Number.isFinite(pct)) return '';
+        return `<span class="crypto-change ${pct >= 0 ? 'up' : 'down'} tabular-nums">${formatPct(pct, 2)}</span>`;
+      })(),
     },
     {
       id: 'us10y',
@@ -831,7 +838,14 @@ function renderMacroWidgets(kv) {
       label: 'Taux US 10 ans',
       sub: 'US10Y Treasury (^TNX)',
       val: Number.isFinite(kv.MACRO_US10Y) ? `${kv.MACRO_US10Y.toFixed(3).replace('.', ',')} %` : '--',
-      extra: '',
+      extra: (() => {
+        const pts = state.relayCache['^TNX_1d'] || state.relayCache['^TNX_5d'] || state.macroHistoryCache['us10y_1J'] || [];
+        const prev = state.relayPrevClose?.['^TNX'] ?? (pts.length >= 2 ? pts[0].value : NaN);
+        const last = pts.length ? pts[pts.length - 1].value : (Number.isFinite(kv.MACRO_US10Y) ? kv.MACRO_US10Y : NaN);
+        const pct = Number.isFinite(prev) && prev > 0 && Number.isFinite(last) ? ((last - prev) / prev) * 100 : NaN;
+        if (!Number.isFinite(pct)) return '';
+        return `<span class="crypto-change ${pct >= 0 ? 'up' : 'down'} tabular-nums">${formatPct(pct, 2)}</span>`;
+      })(),
     },
     {
       id: 'vix',
@@ -873,6 +887,25 @@ function renderMacroWidgets(kv) {
       extra: (() => {
         const pts = state.relayCache['^N225_1d'] || state.relayCache['^N225_5d'] || state.macroHistoryCache['nikkei_1J'] || [];
         const prev = state.relayPrevClose?.['^N225'] ?? (pts.length >= 2 ? pts[0].value : NaN);
+        const last = pts.length ? pts[pts.length - 1].value : NaN;
+        const pct = Number.isFinite(prev) && prev > 0 && Number.isFinite(last) ? ((last - prev) / prev) * 100 : NaN;
+        if (!Number.isFinite(pct)) return '';
+        return `<span class="crypto-change ${pct >= 0 ? 'up' : 'down'} tabular-nums">${formatPct(pct, 2)}</span>`;
+      })(),
+    },
+    {
+      id: 'cac40',
+      icon: '<span style="font-size:15px;line-height:1;">🇫🇷</span>',
+      label: 'CAC 40',
+      sub: 'Euronext Paris (^FCHI)',
+      val: (() => {
+        const pts = state.relayCache['^FCHI_1d'] || state.relayCache['^FCHI_5d'] || state.macroHistoryCache['cac40_1J'];
+        const last = pts && pts.length ? pts[pts.length - 1].value : NaN;
+        return Number.isFinite(last) ? `${Math.round(last).toLocaleString('fr-FR')} pts` : '—';
+      })(),
+      extra: (() => {
+        const pts = state.relayCache['^FCHI_1d'] || state.relayCache['^FCHI_5d'] || state.macroHistoryCache['cac40_1J'] || [];
+        const prev = state.relayPrevClose?.['^FCHI'] ?? (pts.length >= 2 ? pts[0].value : NaN);
         const last = pts.length ? pts[pts.length - 1].value : NaN;
         const pct = Number.isFinite(prev) && prev > 0 && Number.isFinite(last) ? ((last - prev) / prev) * 100 : NaN;
         if (!Number.isFinite(pct)) return '';
@@ -940,8 +973,6 @@ function renderEtfSidebarWidgets() {
   container.innerHTML = etfItems
     .map((item) => {
       const sparkPts = state.macroHistoryCache[`${item.id}_1J`] || state.relayCache[`${item.ticker}_1d`];
-      const sparkUp = sparkPts && sparkPts.length >= 2 ? sparkPts[sparkPts.length - 1].value >= sparkPts[0].value : true;
-      const sparkSvg = sparkPts ? buildMiniSparklineSvg(sparkPts, sparkUp) : '';
       const lastVal = item.isCrypto
         ? (item.cryptoObj?.eur ?? NaN)
         : sparkPts && sparkPts.length
@@ -956,11 +987,20 @@ function renderEtfSidebarWidgets() {
         } else if (Number.isFinite(item.cryptoObj?.changeToday)) {
           dayPct = item.cryptoObj.changeToday;
         }
-      } else if (sparkPts && sparkPts.length >= 2 && Number(sparkPts[0].value) > 0) {
-        dayPct = ((Number(sparkPts[sparkPts.length - 1].value) - Number(sparkPts[0].value)) / Number(sparkPts[0].value)) * 100;
+      } else if (sparkPts && sparkPts.length >= 2) {
+        const lastP = Number(sparkPts[sparkPts.length - 1].value);
+        const realPrev = Number(state.relayPrevClose?.[item.ticker]);
+        const refPrev = Number.isFinite(realPrev) && realPrev > 0 ? realPrev : Number(sparkPts[0].value);
+        if (Number.isFinite(refPrev) && refPrev > 0 && Number.isFinite(lastP)) {
+          dayPct = ((lastP - refPrev) / refPrev) * 100;
+        }
       } else if (item.ref && Number.isFinite(item.ref.varPct)) {
         dayPct = item.ref.varPct;
       }
+      const sparkUp = Number.isFinite(dayPct)
+        ? dayPct >= 0
+        : (sparkPts && sparkPts.length >= 2 ? sparkPts[sparkPts.length - 1].value >= sparkPts[0].value : true);
+      const sparkSvg = sparkPts ? buildMiniSparklineSvg(sparkPts, sparkUp) : '';
       const chgHtml = Number.isFinite(dayPct)
         ? `<span class="crypto-change ${dayPct >= 0 ? 'up' : 'down'} tabular-nums">${formatPct(dayPct, 2)}${item.isCrypto ? ' (24h)' : ''}</span>`
         : '';
@@ -1072,6 +1112,8 @@ function renderHeroHeader(portfolio, kv) {
 
   // PRU pill
   document.getElementById('hero-pru-value').textContent = formatEur(portfolio.pru, 2);
+  document.getElementById("chart-buypoints-btn")?.classList.add("hidden");
+  document.getElementById('us10y-explainer-strip')?.classList.add('hidden');
 
   // ATH Badge universel (tous les portefeuilles)
   const athBadge = document.getElementById('ath-badge');
@@ -4437,6 +4479,16 @@ const MACRO_META = {
     decimals: 0,
     unit: ' pts',
   },
+  cac40: {
+    name: 'CAC 40',
+    tag: 'Indice France',
+    subtitle: 'Euronext Paris — 40 grandes valeurs françaises (^FCHI)',
+    icon: 'globe',
+    yahooSymbol: '^FCHI',
+    tvSymbol: 'EURONEXT:PX1',
+    decimals: 0,
+    unit: ' pts',
+  },
   eth: {
     name: 'Ethereum (ETH)',
     tag: 'Crypto',
@@ -4790,6 +4842,7 @@ async function preloadMacroSparklines() {
     'vix',
     'brent',
     'nikkei',
+    'cac40',
     'btc',
     'eth',
     'etf_sp5',
@@ -5195,6 +5248,35 @@ function renderMacroHero(macroId, points) {
   }
 
   document.getElementById('hero-pru-value').textContent = 'Indice / Marché';
+
+  // Bandeau pédagogique dédié au Taux US 10 ans (même style que les fiches entreprises)
+  const heroHeader = document.querySelector('.hero-header');
+  let us10yStrip = document.getElementById('us10y-explainer-strip');
+  if (macroId === 'us10y' && heroHeader) {
+    if (!us10yStrip) {
+      us10yStrip = document.createElement('div');
+      us10yStrip.id = 'us10y-explainer-strip';
+      us10yStrip.style.cssText =
+        'margin-top:12px;padding-top:12px;border-top:1px solid rgba(148,163,184,0.18);display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;position:relative;z-index:2;';
+      us10yStrip.innerHTML = `
+        <div style="background:rgba(15,23,42,0.58);border:1px solid rgba(56,189,248,0.28);border-radius:10px;padding:9px 12px;">
+          <div style="font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#38BDF8;margin-bottom:3px;">🧭 Pourquoi c'est crucial</div>
+          <div style="font-size:11.5px;color:#E2E8F0;line-height:1.4;">Le « taux sans risque » mondial : il sert de boussole pour valoriser les actions, l'immobilier, les crédits et les obligations.</div>
+        </div>
+        <div style="background:rgba(15,23,42,0.58);border:1px solid rgba(239,68,68,0.32);border-radius:10px;padding:9px 12px;">
+          <div style="font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#F87171;margin-bottom:3px;">↗ Si le taux monte</div>
+          <div style="font-size:11.5px;color:#E2E8F0;line-height:1.4;">Pression sur la Tech / croissance (S&amp;P 500, World), crédits &amp; SCPI plus chers, dollar plus fort, vents contraires sur l'or &amp; la crypto.</div>
+        </div>
+        <div style="background:rgba(15,23,42,0.58);border:1px solid rgba(16,185,129,0.32);border-radius:10px;padding:9px 12px;">
+          <div style="font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#34D399;margin-bottom:3px;">↘ Si le taux baisse</div>
+          <div style="font-size:11.5px;color:#E2E8F0;line-height:1.4;">Soutien fort aux actions (valorisations en hausse), respiration pour l'immobilier / SCPI et contexte favorable à la crypto &amp; l'or.</div>
+        </div>`;
+      heroHeader.appendChild(us10yStrip);
+    }
+    us10yStrip.classList.remove('hidden');
+  } else if (us10yStrip) {
+    us10yStrip.classList.add('hidden');
+  }
 }
 
 function renderMacroChart(macroId, points) {
@@ -5212,7 +5294,11 @@ function renderMacroChart(macroId, points) {
 
   const isIntraday = state.period === '1J' || state.period === '1S';
   const showBaseline = state.period === '1J' && points.length >= 2;
-  const baseline = showBaseline ? points[0].value : null;
+  const isCryptoMacro = macroId === 'btc' || macroId === 'eth';
+  const realPrevClose = !isCryptoMacro && meta?.ticker ? Number(state.relayPrevClose?.[meta.ticker]) : NaN;
+  const baseline = showBaseline
+    ? (Number.isFinite(realPrevClose) && realPrevClose > 0 ? realPrevClose : points[0].value)
+    : null;
   const dates = points.map((p) =>
     state.period === '1J'
       ? p.dateObj.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
@@ -5221,9 +5307,10 @@ function renderMacroChart(macroId, points) {
         : p.dateObj.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: '2-digit' })
   );
   const values = points.map((p) => p.value);
-  const isUp = values[values.length - 1] >= values[0];
+  const isUp = showBaseline && Number.isFinite(baseline)
+    ? values[values.length - 1] >= baseline
+    : values[values.length - 1] >= values[0];
   const lineCol = isUp ? COLORS.up : COLORS.down;
-  const isCryptoMacro = macroId === 'btc' || macroId === 'eth';
   let splitRatioM = 0.5;
   let yMinM = undefined;
   let yMaxM = undefined;
@@ -5446,9 +5533,143 @@ function renderMacroChart(macroId, points) {
     }
   }
 
+  // Points d'achat de parts (option activable via bouton "🛒 Achats", désactivée par défaut)
+  const bpBtn = document.getElementById('chart-buypoints-btn');
+  const buySupportedMap = {
+    etf_sp5: { owner: 'david', match: /^SP5/i },
+    etf_ewld: { owner: 'david', match: /^EWLD/i },
+    etf_dcam: { owner: 'david', match: /^DCAM/i },
+    etf_aeem: { owner: 'david', match: /^AEEM/i },
+    etf_gold: { owner: 'david', match: /^GOLD/i },
+    btc: { owner: 'crypto', match: /BTC/i },
+    eth: { owner: 'crypto', match: /ETH/i },
+  };
+  const bpSpec = buySupportedMap[macroId];
+  if (bpBtn) {
+    bpBtn.classList.toggle('hidden', !bpSpec);
+    bpBtn.classList.toggle('active', Boolean(bpSpec && state.showBuyPoints));
+  }
+  if (bpSpec && state.showBuyPoints && Array.isArray(points) && points.length >= 2) {
+    const txs = (state.transactionsByOwner?.[bpSpec.owner] || []).filter(
+      (t) => bpSpec.match.test(String(t.ticker || '').trim()) && Number.isFinite(t.timestamp) && Number.isFinite(t.nbParts) && t.nbParts > 0
+    );
+    const minTs = points[0].dateObj.getTime() - 4 * 86400000;
+    const maxTs = points[points.length - 1].dateObj.getTime() + 4 * 86400000;
+    const currentPrice = Number(points[points.length - 1].value);
+    const mpData = [];
+    txs.forEach((t) => {
+      if (t.timestamp < minTs || t.timestamp > maxTs) return;
+      let bestIdx = 0;
+      let bestDiff = Infinity;
+      for (let i = 0; i < points.length; i++) {
+        const diff = Math.abs(points[i].dateObj.getTime() - t.timestamp);
+        if (diff < bestDiff) {
+          bestDiff = diff;
+          bestIdx = i;
+        }
+      }
+      const isSell = t.nbParts < 0;
+      const buyPx = Number.isFinite(t.pruUnit) && t.pruUnit > 0 ? t.pruUnit : Number(points[bestIdx].value);
+      const gainEur = Number.isFinite(t.gainEur)
+        ? t.gainEur
+        : Number.isFinite(currentPrice) && Number.isFinite(buyPx)
+          ? (currentPrice - buyPx) * t.nbParts
+          : NaN;
+      const gainPct = Number.isFinite(t.gainPct)
+        ? t.gainPct
+        : Number.isFinite(buyPx) && buyPx > 0 && Number.isFinite(currentPrice)
+          ? ((currentPrice - buyPx) / buyPx) * 100
+          : NaN;
+      mpData.push({
+        name: isSell ? 'Vente' : 'Achat',
+        coord: [bestIdx, Number(points[bestIdx].value)],
+        symbol: 'circle',
+        symbolSize: isSell ? 11 : 12,
+        itemStyle: {
+          color: isSell ? '#EF4444' : '#10B981',
+          borderColor: '#0F172A',
+          borderWidth: 2,
+          shadowBlur: 8,
+          shadowColor: isSell ? 'rgba(239,68,68,0.55)' : 'rgba(16,185,129,0.55)',
+        },
+        txMeta: {
+          dateStr: t.dateStr || '',
+          org: t.organisme || '',
+          parts: t.nbParts,
+          buyPx,
+          valPru: t.valPru,
+          gainEur,
+          gainPct,
+          isSell,
+        },
+      });
+    });
+
+    if (mpData.length > 0 && macroOption.series[0]) {
+      const existingMarkLine = macroOption.series[0].markLine;
+      const existingMarkArea = macroOption.series[0].markArea;
+      macroOption.series[0].markPoint = {
+        silent: false,
+        data: mpData,
+        tooltip: {
+          trigger: 'item',
+          backgroundColor: '#1E222A',
+          borderColor: '#475569',
+          textStyle: { color: '#F8FAFC', fontFamily: 'Inter, sans-serif', fontSize: 12 },
+          formatter: (p) => {
+            const m = p?.data?.txMeta;
+            if (!m) return '';
+            const signParts = m.parts > 0 ? '+' : '';
+            const gainCol = Number.isFinite(m.gainEur) && m.gainEur >= 0 ? '#10B981' : '#EF4444';
+            const gainStr = Number.isFinite(m.gainEur)
+              ? `${m.gainEur >= 0 ? '+' : ''}${formatEur(m.gainEur, 2)}${Number.isFinite(m.gainPct) ? ` (${formatPct(m.gainPct, 1)})` : ''}`
+              : '—';
+            return `
+              <div style="font-weight:700;color:${m.isSell ? '#F87171' : '#34D399'};margin-bottom:4px;">${m.isSell ? '📉 Vente' : '🛒 Achat'} · ${m.dateStr}</div>
+              ${m.org ? `<div style="font-size:11px;color:#94A3B8;margin-bottom:4px;">${m.org}</div>` : ''}
+              <div>Parts : <strong>${signParts}${m.parts.toFixed(m.parts % 1 === 0 ? 0 : 4).replace('.', ',')}</strong></div>
+              <div>Prix unitaire : <strong>${Number.isFinite(m.buyPx) ? formatEur(m.buyPx, 2) : '—'}</strong></div>
+              ${Number.isFinite(m.valPru) ? `<div>Montant : <strong>${formatEur(Math.abs(m.valPru), 2)}</strong></div>` : ''}
+              <div style="margin-top:4px;font-weight:700;color:${gainCol};">Gain depuis achat : ${gainStr}</div>`;
+          },
+        },
+      };
+      if (existingMarkLine) macroOption.series[0].markLine = existingMarkLine;
+      if (existingMarkArea) macroOption.series[0].markArea = existingMarkArea;
+    }
+  }
+
   window.__cleanMainChartOption = macroOption;
   window.__cleanMainChartKey = `${macroId}_${state.period}_${state.assetFilter}_${state.taxModeNet}`;
   state.charts.main.setOption(macroOption, true);
+
+  // Clic sur une bulle d'achat : affiche un bandeau synthétique fixe en bas ou alerte discrète
+  state.charts.main.off('click', window.__buyPointClickHandler);
+  window.__buyPointClickHandler = (params) => {
+    const m = params?.data?.txMeta;
+    if (!m) return;
+    let infoEl = document.getElementById('buypoint-click-card');
+    if (!infoEl) {
+      infoEl = document.createElement('div');
+      infoEl.id = 'buypoint-click-card';
+      infoEl.style.cssText =
+        'position:fixed;bottom:20px;left:50%;transform:translateX(-50%);z-index:9000;background:#1E222A;border:1px solid #38BDF8;border-radius:12px;padding:12px 16px;box-shadow:0 12px 30px rgba(0,0,0,0.45);color:#F8FAFC;font-size:12.5px;min-width:250px;max-width:92vw;';
+      document.body.appendChild(infoEl);
+    }
+    const gainCol = Number.isFinite(m.gainEur) && m.gainEur >= 0 ? '#10B981' : '#EF4444';
+    const gainStr = Number.isFinite(m.gainEur)
+      ? `${m.gainEur >= 0 ? '+' : ''}${formatEur(m.gainEur, 2)}${Number.isFinite(m.gainPct) ? ` (${formatPct(m.gainPct, 1)})` : ''}`
+      : '—';
+    infoEl.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:14px;margin-bottom:6px;">
+        <strong style="color:${m.isSell ? '#F87171' : '#34D399'};">${m.isSell ? '📉 Vente' : '🛒 Achat'} · ${m.dateStr}</strong>
+        <button type="button" onclick="this.closest('#buypoint-click-card').remove()" style="cursor:pointer;background:none;border:none;color:#94A3B8;font-size:16px;line-height:1;">×</button>
+      </div>
+      ${m.org ? `<div style="font-size:11px;color:#94A3B8;margin-bottom:4px;">${m.org}</div>` : ''}
+      <div>Parts : <strong>${m.parts > 0 ? '+' : ''}${m.parts.toFixed(m.parts % 1 === 0 ? 0 : 4).replace('.', ',')}</strong> · Prix : <strong>${Number.isFinite(m.buyPx) ? formatEur(m.buyPx, 2) : '—'}</strong></div>
+      <div style="margin-top:4px;font-weight:700;color:${gainCol};">Gain depuis l'achat : ${gainStr}</div>`;
+  };
+  state.charts.main.on('click', window.__buyPointClickHandler);
 
   renderMacroInsightsPanel(macroId, points);
 }
@@ -5499,6 +5720,7 @@ const TV_SYMBOL_MAP = {
   vix: "TVC:VIX",
   brent: "TVC:UKOIL",
   nikkei: "TVC:NI225",
+  cac40: "EURONEXT:PX1",
   btc: "BINANCE:BTCEUR",
   eth: "BINANCE:ETHEUR",
   etf_sp5: "EURONEXT:SP5",
@@ -5518,6 +5740,7 @@ const RSS_QUERY_MAP = {
   vix: "indice VIX volatilité bourse",
   brent: "cours pétrole Brent baril",
   nikkei: "Nikkei 225 bourse Tokyo Japon",
+  cac40: "CAC 40 bourse Paris Euronext France",
   btc: "Bitcoin BTC crypto",
   eth: "Ethereum ETH crypto",
   etf_sp5: "ETF S&P 500 bourse",
@@ -5755,6 +5978,7 @@ function renderMacroInsightsPanel(macroId, points) {
     vix: "AMEX:SPY",
     brent: "AMEX:BNO",
     nikkei: "AMEX:EWJ",
+    cac40: "EURONEXT:PX1",
     etf_sp5: "AMEX:SPY",
     etf_cw8: "AMEX:URTH",
     etf_ewld: "AMEX:URTH",
@@ -7449,6 +7673,20 @@ function bindEvents() {
   });
 
   // Chart Replay button
+  document.getElementById("chart-buypoints-btn")?.addEventListener("click", () => {
+    state.showBuyPoints = !state.showBuyPoints;
+    const btn = document.getElementById("chart-buypoints-btn");
+    if (btn) btn.classList.toggle("active", Boolean(state.showBuyPoints));
+    if (state.selectedMacroId) {
+      const pts = state.macroHistoryCache?.[`${state.selectedMacroId}_${state.period}`];
+      if (pts && pts.length) {
+        renderMacroChart(state.selectedMacroId, pts);
+      } else {
+        loadMacroChart(state.selectedMacroId);
+      }
+    }
+  });
+
   document.getElementById("chart-replay-btn")?.addEventListener("click", () => {
     toggleChartReplay();
   });
