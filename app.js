@@ -5358,6 +5358,94 @@ function renderMacroChart(macroId, points) {
           : []),
       ],
     };
+
+  // Ligne verticale fermeture Paris (17:30) + badge % depuis fermeture sur S&P 500 (1J)
+  if (macroId === 'sp500' && state.period === '1J' && Array.isArray(points) && points.length >= 2) {
+    const fmtParisHm = new Intl.DateTimeFormat('fr-FR', {
+      timeZone: 'Europe/Paris',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
+    let closeIdx = -1;
+    for (let i = 0; i < points.length; i++) {
+      const d = points[i]?.dateObj;
+      if (!(d instanceof Date) || Number.isNaN(d.getTime())) continue;
+      const hm = fmtParisHm.format(d); // "HH:MM"
+      if (hm >= '17:30') {
+        closeIdx = i;
+        break;
+      }
+    }
+    if (closeIdx >= 0 && closeIdx < points.length - 1) {
+      const closeVal = Number(points[closeIdx].value);
+      const lastVal = Number(points[points.length - 1].value);
+      if (Number.isFinite(closeVal) && closeVal > 0 && Number.isFinite(lastVal)) {
+        const diffPts = lastVal - closeVal;
+        const diffPct = (diffPts / closeVal) * 100;
+        const isPos = diffPts >= 0;
+        const badgeColor = isPos ? '#10B981' : '#EF4444';
+        const badgeBg = isPos ? 'rgba(16, 185, 129, 0.16)' : 'rgba(239, 68, 68, 0.16)';
+        const badgeBorder = isPos ? 'rgba(16, 185, 129, 0.55)' : 'rgba(239, 68, 68, 0.55)';
+        const sign = isPos ? '+' : '';
+        const pctTxt = `${sign}${diffPct.toFixed(2).replace('.', ',')} %`;
+        const ptsTxt = `${sign}${diffPts.toFixed(2).replace('.', ',')} pts`;
+
+        // Ajouter la ligne verticale + zone ombrée après 17:30 sur la série principale
+        const mainSer = macroOption.series[0];
+        if (mainSer) {
+          mainSer.markLine = {
+            silent: true,
+            symbol: ['none', 'none'],
+            data: [
+              {
+                xAxis: closeIdx,
+                lineStyle: { type: 'dashed', color: '#F59E0B', width: 1.8 },
+                label: {
+                  show: true,
+                  position: 'insideStartTop',
+                  formatter: 'Fermeture Paris 17:30',
+                  color: '#FCD34D',
+                  backgroundColor: 'rgba(15, 23, 42, 0.88)',
+                  borderColor: 'rgba(245, 158, 11, 0.55)',
+                  borderWidth: 1,
+                  borderRadius: 4,
+                  padding: [3, 7],
+                  fontSize: 10.5,
+                  distance: 6,
+                },
+              },
+            ],
+          };
+          mainSer.markArea = {
+            silent: true,
+            itemStyle: { color: isPos ? 'rgba(16, 185, 129, 0.05)' : 'rgba(239, 68, 68, 0.05)' },
+            data: [[{ xAxis: closeIdx }, { xAxis: points.length - 1 }]],
+          };
+        }
+
+        macroOption.graphic = [
+          {
+            type: 'text',
+            right: 22,
+            top: 10,
+            z: 20,
+            style: {
+              text: `Depuis clôture Paris (17:30) : ${pctTxt} (${ptsTxt})`,
+              fill: badgeColor,
+              font: '600 12px Inter, system-ui, sans-serif',
+              backgroundColor: badgeBg,
+              borderColor: badgeBorder,
+              borderWidth: 1,
+              borderRadius: 6,
+              padding: [5, 10],
+            },
+          },
+        ];
+      }
+    }
+  }
+
   window.__cleanMainChartOption = macroOption;
   window.__cleanMainChartKey = `${macroId}_${state.period}_${state.assetFilter}_${state.taxModeNet}`;
   state.charts.main.setOption(macroOption, true);
