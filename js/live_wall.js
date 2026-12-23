@@ -265,6 +265,51 @@ function renderLiveWall() {
         <div class="live-ratio-bar"><div class="live-ratio-fill" style="width:${ratioPct}%;"></div></div>
       </div>
     `;
+
+    // Idée 3 : Alertes & Opportunités DCA automatiques (distance au plus haut 52S)
+    const dcaTargets = [
+      { id: "etf_sp5", ticker: "SP5.PA", label: "S&P 500" },
+      { id: "etf_ewld", ticker: "EWLD.PA", label: "EWLD" },
+      { id: "etf_dcam", ticker: "DCAM.PA", label: "DCAM" },
+      { id: "etf_aeem", ticker: "AEEM.PA", label: "AEEM" },
+      { id: "etf_gold", ticker: "GOLD.MI", label: "GOLD" },
+    ];
+    const alerts = [];
+    dcaTargets.forEach((t) => {
+      const meta = state.relayMeta?.[t.ticker];
+      const hi = Number(meta?.fiftyTwoWeekHigh);
+      const px = Number(meta?.regularMarketPrice);
+      if (!Number.isFinite(hi) || hi <= 0 || !Number.isFinite(px) || px <= 0) return;
+      const dd = ((px - hi) / hi) * 100;
+      if (dd <= -10) alerts.push({ ...t, dd, txt: `🔥 ${t.label} ${dd.toFixed(1).replace(".", ",")} %`, col: "#10B981" });
+      else if (dd <= -5) alerts.push({ ...t, dd, txt: `🎯 ${t.label} ${dd.toFixed(1).replace(".", ",")} %`, col: "#38BDF8" });
+      else if (dd >= -0.8) alerts.push({ ...t, dd, txt: `🏆 ${t.label} ATH`, col: "#FBBF24" });
+    });
+    if (alerts.length) {
+      const wrap = document.createElement("div");
+      wrap.style.cssText = "display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:6px;width:100%;";
+      const lbl = document.createElement("span");
+      lbl.textContent = "Opportunités :";
+      lbl.style.cssText = "font-size:11px;font-weight:600;color:#94A3B8;margin-right:2px;";
+      wrap.appendChild(lbl);
+      alerts.forEach((a) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "live-mom-pill";
+        b.style.cssText = `cursor:pointer;border-color:${a.col}66;color:${a.col};font-size:11px;padding:4px 10px;background:rgba(15,23,42,0.55);`;
+        b.textContent = a.txt;
+        b.title = "Cliquer pour ouvrir la courbe";
+        b.addEventListener("click", () => {
+          state.selectedMacroId = a.id;
+          if (typeof setDefaultPeriod === "function") setDefaultPeriod("6M");
+          if (typeof closeLiveWall === "function") closeLiveWall();
+          if (typeof renderAll === "function") renderAll();
+          if (typeof loadMacroChart === "function") loadMacroChart(a.id);
+        });
+        wrap.appendChild(b);
+      });
+      momEl.appendChild(wrap);
+    }
   }
 
   // Échelle commune vs individuelle

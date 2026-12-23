@@ -328,11 +328,38 @@ function buildPortfolios(data) {
     if (!Number.isFinite(bourseDavidJour)) bourseDavidJour = 0;
   }
 
-  const cryptoDavidBrut = kv.CRYPTO_DAVID_BRUT || 0;
-  const cryptoDavidPru = kv.CRYPTO_DAVID_PRU || 0;
-  const cryptoDavidPv = Number.isFinite(kv.CRYPTO_DAVID_PV)
-    ? kv.CRYPTO_DAVID_PV
-    : cryptoDavidBrut - cryptoDavidPru;
+  const cryptoDavidBrutRaw = kv.CRYPTO_DAVID_BRUT || 0;
+  let cryptoDavidBrut = cryptoDavidBrutRaw;
+  try {
+    if (cryptoDavidBrutRaw > 100) {
+      localStorage.setItem('lastGoodCryptoDavidBrut', String(cryptoDavidBrutRaw));
+    } else {
+      const saved = Number(localStorage.getItem('lastGoodCryptoDavidBrut'));
+      if (Number.isFinite(saved) && saved > 100) cryptoDavidBrut = saved;
+    }
+  } catch (_) {}
+
+  const cryptoDavidPruRaw = kv.CRYPTO_DAVID_PRU || 0;
+  let cryptoDavidPru = cryptoDavidPruRaw;
+  try {
+    if (cryptoDavidPruRaw > 100) {
+      localStorage.setItem('lastGoodCryptoDavidPru', String(cryptoDavidPruRaw));
+    } else {
+      const saved = Number(localStorage.getItem('lastGoodCryptoDavidPru'));
+      if (Number.isFinite(saved) && saved > 100) {
+        cryptoDavidPru = saved;
+      } else {
+        cryptoDavidPru = 11758.73; // PRU connu si Google Sheets renvoie 0 / Chargement
+      }
+    }
+  } catch (_) {
+    if (!(cryptoDavidPru > 100)) cryptoDavidPru = 11758.73;
+  }
+
+  const cryptoDavidPv =
+    Number.isFinite(kv.CRYPTO_DAVID_PV) && cryptoDavidPruRaw > 100
+      ? kv.CRYPTO_DAVID_PV
+      : cryptoDavidBrut - cryptoDavidPru;
 
   const bourseVeroBrutRaw =
     state.veroEtfSummary && Number.isFinite(state.veroEtfSummary.totalBrut) && state.veroEtfSummary.totalBrut > 1000
@@ -5636,6 +5663,34 @@ function renderMacroChart(macroId, points) {
       };
       if (existingMarkLine) macroOption.series[0].markLine = existingMarkLine;
       if (existingMarkArea) macroOption.series[0].markArea = existingMarkArea;
+
+      // Idée 1 : ligne horizontale PRM (Prix de Revient Moyen pondéré) sur la courbe
+      const buyOnly = txs.filter((t) => t.nbParts > 0 && Number.isFinite(t.pruUnit) && t.pruUnit > 0);
+      const sumParts = buyOnly.reduce((s, t) => s + t.nbParts, 0);
+      const prmAvg = sumParts > 0 ? buyOnly.reduce((s, t) => s + t.nbParts * t.pruUnit, 0) / sumParts : NaN;
+      if (Number.isFinite(prmAvg) && prmAvg > 0) {
+        const diffPrmPct = Number.isFinite(currentPrice) ? ((currentPrice - prmAvg) / prmAvg) * 100 : NaN;
+        const isBelowPrm = Number.isFinite(diffPrmPct) && diffPrmPct < 0;
+        const prmLine = {
+          yAxis: prmAvg,
+          lineStyle: { type: 'dashed', color: isBelowPrm ? '#10B981' : '#38BDF8', width: 1.6 },
+          label: {
+            show: true,
+            position: 'insideStartTop',
+            formatter: `PRM · ${formatEur(prmAvg, 2)}${Number.isFinite(diffPrmPct) ? ` (${diffPrmPct >= 0 ? '+' : ''}${diffPrmPct.toFixed(1).replace('.', ',')} %${isBelowPrm ? ' · zone renfort' : ''})` : ''}`,
+            color: '#F8FAFC',
+            backgroundColor: isBelowPrm ? 'rgba(16,185,129,0.85)' : 'rgba(14,116,144,0.85)',
+            borderRadius: 4,
+            padding: [2, 7],
+            fontSize: 10.5,
+          },
+        };
+        if (!macroOption.series[0].markLine) {
+          macroOption.series[0].markLine = { silent: true, symbol: ['none', 'none'], data: [prmLine] };
+        } else {
+          macroOption.series[0].markLine.data = [...(macroOption.series[0].markLine.data || []), prmLine];
+        }
+      }
     }
   }
 
@@ -6368,6 +6423,11 @@ function syncInsightsCardsForPortfolio(portfolioId) {
   const etfDetail = document.getElementById('etf-detail-card');
   if (etfDetail) {
     etfDetail.classList.toggle('hidden', portfolioId !== 'david_bourse');
+  }
+
+  // Panneau Records personnels & Effet boule de neige (David & Véro, 100 % isolés)
+  if (typeof window.renderSnowballRecordsPanel === 'function') {
+    window.renderSnowballRecordsPanel(portfolioId);
   }
 
   // Panneau dédié et 100 % isolé dans "Analyses / Loyers" pour Véro (jamais les cartes de David)
