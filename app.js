@@ -2977,16 +2977,13 @@ function renderEnvelopesTab(data) {
         })
         .map((env) => {
           const inst = getVeroInstitution(env.name);
-          const ben = Number(env.latestBen || 0);
+          const rawBen = Number(env.latestBen || 0);
           const tax = Number(env.latestTax || 0);
           const hasTax = Math.abs(tax) > 0.01;
-          const pvBrut = ben;
-          const pvNet = ben + tax;
-          const pvDisplay = state.taxModeNet && hasTax ? pvNet : pvBrut;
-          const hasPv = Math.abs(ben) > 0.01 || hasTax;
-          const pvClass = pvDisplay >= 0 ? 'up' : 'down';
+          const isQuintessa = String(env.name || '').toLowerCase().includes('quintessa');
+          const quintessaInvested = 100000;
           const missingFromNetSum =
-            Math.abs(ben) < 0.01 &&
+            Math.abs(rawBen) < 0.01 &&
             Math.abs(tax) < 0.01 &&
             env.latestBrut > env.latestNet + 10;
           const val = missingFromNetSum
@@ -2994,6 +2991,13 @@ function renderEnvelopesTab(data) {
             : state.taxModeNet
               ? env.latestNet
               : env.latestBrut;
+          const useQuintessaRef = isQuintessa && Math.abs(rawBen) < 0.01 && !hasTax && val > 0;
+          const ben = useQuintessaRef ? val - quintessaInvested : rawBen;
+          const pvBrut = ben;
+          const pvNet = ben + tax;
+          const pvDisplay = state.taxModeNet && hasTax ? pvNet : pvBrut;
+          const hasPv = Math.abs(ben) > 0.01 || hasTax || useQuintessaRef;
+          const pvClass = pvDisplay >= 0 ? 'up' : 'down';
           const share = (val / totalVero) * 100;
           const activeSubLines = (env.subLines || [])
             .filter((s) => s.latestVal > 0)
@@ -3034,7 +3038,9 @@ function renderEnvelopesTab(data) {
             : `<span>${env.emoji || '💼'}</span>`;
           const pvDetailSub = hasTax
             ? `<span style="display:block;font-size:10px;color:#94A3B8;margin-top:2px;">Brut ${formatSignedEur(pvBrut, 0)} · Impôts ${formatSignedEur(tax, 0)}</span>`
-            : '';
+            : useQuintessaRef
+              ? `<span style="display:block;font-size:10px;color:#94A3B8;margin-top:2px;">Versé 100 000 € (${formatPct((pvDisplay / quintessaInvested) * 100, 2)})</span>`
+              : '';
           const rawTax = String(env.taxLabel || '').replace(/\s+/g, ' ').trim();
           const shortTax = rawTax.length > 42
             ? (rawTax.includes('8 ans') ? 'AV > 8 ans · 17,2 % PS UC / 7,5 % FE' : `${rawTax.slice(0, 38)}…`)
@@ -6735,10 +6741,11 @@ function parseVeroPersoRows(rows) {
         });
       }
     } else if (valTypeLow.startsWith('ben')) {
-      const v = firstVal(row, 0);
+      // Lire STRICTEMENT la colonne la plus récente pour ne jamais ressusciter une vieille PV (ex: -3795 de 2024 sur Quintessa 2)
+      const v = dateCols[0] ? parseFrenchNumber(row[dateCols[0].col]) : NaN;
       if (Number.isFinite(v)) current.latestBen += v;
     } else if (valTypeLow.includes('%')) {
-      const v = firstVal(row, 0);
+      const v = dateCols[0] ? parseFrenchNumber(row[dateCols[0].col]) : NaN;
       if (Number.isFinite(v)) current.latestTax += v;
     } else if (valTypeLow === 'net') {
       const v = firstVal(row, 0);
