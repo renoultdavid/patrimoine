@@ -502,7 +502,7 @@ function buildPortfolios(data) {
       id: 'david_bourse',
       owner: 'david',
       name: 'David — Bourse & ETF',
-      shortName: 'David — Bourse & ETF',
+      shortName: 'David — Bourse',
       tag: 'PEA / AV / PER',
       subtitle: 'Fortuneo, Linxea Spirit 2 & PER',
       favicon: 'icons/bourse-candles.svg',
