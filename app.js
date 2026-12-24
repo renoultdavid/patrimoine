@@ -5255,7 +5255,12 @@ function renderMacroHero(macroId, points) {
   pvPill.classList.remove('up', 'down', 'neutral');
 
   if (points && points.length >= 2) {
-    const first = points[0].value;
+    const isCryptoHero = macroId === 'btc' || macroId === 'eth';
+    const realPrev =
+      state.period === '1J' && !isCryptoHero && meta?.ticker
+        ? Number(state.relayPrevClose?.[meta.ticker])
+        : NaN;
+    const first = Number.isFinite(realPrev) && realPrev > 0 ? realPrev : points[0].value;
     const last = points[points.length - 1].value;
     const delta = last - first;
     const pct = first !== 0 ? (delta / first) * 100 : 0;
