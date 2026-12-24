@@ -5256,17 +5256,32 @@ function renderMacroHero(macroId, points) {
 
   if (points && points.length >= 2) {
     const isCryptoHero = macroId === 'btc' || macroId === 'eth';
-    const realPrev =
-      state.period === '1J' && !isCryptoHero && meta?.ticker
-        ? Number(state.relayPrevClose?.[meta.ticker])
-        : NaN;
-    const first = Number.isFinite(realPrev) && realPrev > 0 ? realPrev : points[0].value;
     const last = points[points.length - 1].value;
-    const delta = last - first;
-    const pct = first !== 0 ? (delta / first) * 100 : 0;
-    const cls = delta > 0 ? 'up' : delta < 0 ? 'down' : 'neutral';
-    dayPill.classList.add(cls);
-    dayValEl.textContent = `${delta > 0 ? '+' : ''}${formatMacroValue(delta, meta)} (${formatPct(pct, 2)})`;
+    if (isCryptoHero) {
+      const cKey = macroId === 'btc' ? 'btc' : 'eth';
+      const chg24 = Number(state.cryptoPrices?.[cKey]?.change24h);
+      if (Number.isFinite(chg24)) {
+        const delta = last - last / (1 + chg24 / 100);
+        dayPill.classList.add(chg24 > 0 ? 'up' : chg24 < 0 ? 'down' : 'neutral');
+        dayValEl.textContent = `${delta > 0 ? '+' : ''}${formatMacroValue(delta, meta)} (${formatPct(chg24, 2)} · 24h)`;
+      } else {
+        const first = points[0].value;
+        const delta = last - first;
+        const pct = first !== 0 ? (delta / first) * 100 : 0;
+        dayPill.classList.add(delta > 0 ? 'up' : delta < 0 ? 'down' : 'neutral');
+        dayValEl.textContent = `${delta > 0 ? '+' : ''}${formatMacroValue(delta, meta)} (${formatPct(pct, 2)})`;
+      }
+    } else {
+      const realPrev =
+        state.period === '1J' && meta?.yahooSymbol
+          ? Number(state.relayPrevClose?.[meta.yahooSymbol])
+          : NaN;
+      const first = Number.isFinite(realPrev) && realPrev > 0 ? realPrev : points[0].value;
+      const delta = last - first;
+      const pct = first !== 0 ? (delta / first) * 100 : 0;
+      dayPill.classList.add(delta > 0 ? 'up' : delta < 0 ? 'down' : 'neutral');
+      dayValEl.textContent = `${delta > 0 ? '+' : ''}${formatMacroValue(delta, meta)} (${formatPct(pct, 2)})`;
+    }
 
     const minVal = Math.min(...points.map((p) => p.value));
     const maxVal = Math.max(...points.map((p) => p.value));
@@ -5327,7 +5342,7 @@ function renderMacroChart(macroId, points) {
   const isIntraday = state.period === '1J' || state.period === '1S';
   const showBaseline = state.period === '1J' && points.length >= 2;
   const isCryptoMacro = macroId === 'btc' || macroId === 'eth';
-  const realPrevClose = !isCryptoMacro && meta?.ticker ? Number(state.relayPrevClose?.[meta.ticker]) : NaN;
+  const realPrevClose = !isCryptoMacro && meta?.yahooSymbol ? Number(state.relayPrevClose?.[meta.yahooSymbol]) : NaN;
   const baseline = showBaseline
     ? (Number.isFinite(realPrevClose) && realPrevClose > 0 ? realPrevClose : points[0].value)
     : null;
